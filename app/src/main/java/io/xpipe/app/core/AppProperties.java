@@ -4,6 +4,7 @@ import io.xpipe.app.beacon.BeaconServer;
 import io.xpipe.app.core.check.AppDirectoryPermissionsCheck;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.issue.TrackEvent;
+import io.xpipe.app.process.OsFileSystem;
 import io.xpipe.app.util.FilePath;
 import io.xpipe.app.util.OsType;
 import io.xpipe.app.util.XPipeDaemonMode;
@@ -308,7 +309,14 @@ public class AppProperties {
 
     private static Path getLocalBeaconAuthFile(boolean staging) {
         if (OsType.ofLocal() == OsType.LINUX) {
-            return AppSystemInfo.ofCurrent().getTemp().resolve((staging ? "xpipe-ptb" : "xpipe") + "-" + AppSystemInfo.ofLinux().getUser(), "beacon-auth");
+            return AppSystemInfo.ofCurrent()
+                    .getTemp()
+                    .resolve(
+                            (staging ? "xpipe-ptb" : "xpipe") + "-"
+                                    + OsFileSystem.ofLocal()
+                                            .makeFileSystemCompatible(
+                                                    AppSystemInfo.ofLinux().getUser()),
+                            "beacon-auth");
         } else {
             var path = AppSystemInfo.ofCurrent().getTemp().resolve(staging ? "xpipe-ptb" : "xpipe", "beacon-auth");
             return path;

@@ -15,7 +15,9 @@ public class ShellTemp {
         // Even on macOS as root is technically unique as only root will use /tmp
         if (proc.getOsType() != OsType.WINDOWS && proc.getOsType() != OsType.MACOS) {
             var temp = proc.getSystemTemporaryDirectory();
-            var base = temp.join(AppNames.ofCurrent().getKebapName() + "-" + proc.view().user());
+            // Domain user names can contain a backslash, which FilePath would treat as a path separator
+            var base = temp.join(AppNames.ofCurrent().getKebapName() + "-"
+                    + OsFileSystem.of(proc.getOsType()).makeFileSystemCompatible(proc.view().user()));
             return base;
         } else {
             var temp = proc.getSystemTemporaryDirectory();

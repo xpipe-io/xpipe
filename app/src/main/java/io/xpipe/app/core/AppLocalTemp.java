@@ -1,6 +1,7 @@
 package io.xpipe.app.core;
 
 import io.xpipe.app.issue.ErrorEventFactory;
+import io.xpipe.app.process.OsFileSystem;
 import io.xpipe.app.util.LinuxLibC;
 import io.xpipe.app.util.OsType;
 
@@ -16,8 +17,10 @@ public class AppLocalTemp {
         // On Windows and macOS, we already have user specific temp directories
         // Even on macOS as root we will have a unique directory (in contrast to shell controls)
         if (OsType.ofLocal() == OsType.LINUX) {
+            // Domain user names can contain a backslash, this has to match the shell temp directory
             var temp = AppSystemInfo.ofCurrent().getTemp()
-                    .resolve(AppNames.ofCurrent().getKebapName() + "-" + AppSystemInfo.ofLinux().getUser());
+                    .resolve(AppNames.ofCurrent().getKebapName() + "-"
+                            + OsFileSystem.ofLocal().makeFileSystemCompatible(AppSystemInfo.ofLinux().getUser()));
             try {
                 Files.createDirectories(temp);
             } catch (Throwable e) {
