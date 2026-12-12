@@ -252,12 +252,7 @@ public class AppLayoutModel {
                             });
                         },
                         new KeyCodeCombination(KeyCode.DIGIT1, KeyCombination.SHORTCUT_DOWN)),
-                new Entry(
-                        AppI18n.observable("browser"),
-                        new LabelGraphic.IconGraphic("mdi2f-file-cabinet"),
-                        new BrowserFullSessionComp(BrowserFullSessionModel.DEFAULT),
-                        null,
-                        new KeyCodeCombination(KeyCode.DIGIT2, KeyCombination.SHORTCUT_DOWN)),
+                createBrowserEntry(),
                 new Entry(
                         AppI18n.observable("settings"),
                         new LabelGraphic.IconGraphic("mdsmz-miscellaneous_services"),
@@ -349,12 +344,42 @@ public class AppLayoutModel {
         double browserConnectionsWidth;
     }
 
+    // busy: shows a loading spinner on the sidebar button while true, can be null
     public record Entry(
             ObservableValue<String> name,
             LabelGraphic icon,
             BaseRegionBuilder<?, ?> comp,
             Runnable action,
-            KeyCombination combination) {}
+            KeyCombination combination,
+            ObservableValue<Boolean> busy) {
+
+        public Entry(
+                ObservableValue<String> name,
+                LabelGraphic icon,
+                BaseRegionBuilder<?, ?> comp,
+                Runnable action,
+                KeyCombination combination) {
+            this(name, icon, comp, action, combination, null);
+        }
+    }
+
+    private static Entry createBrowserEntry() {
+        var running = PlatformThread.sync(BrowserFullSessionModel.DEFAULT.getTransferRunning());
+        var base = AppI18n.observable("browser");
+        var name = Bindings.createStringBinding(
+                () -> running.getValue()
+                        ? base.getValue() + " (" + AppI18n.get("transferInProgress") + ")"
+                        : base.getValue(),
+                running,
+                base);
+        return new Entry(
+                name,
+                new LabelGraphic.IconGraphic("mdi2f-file-cabinet"),
+                new BrowserFullSessionComp(BrowserFullSessionModel.DEFAULT),
+                null,
+                new KeyCodeCombination(KeyCode.DIGIT2, KeyCombination.SHORTCUT_DOWN),
+                running);
+    }
 
     @Value
     @NonFinal

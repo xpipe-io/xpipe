@@ -187,6 +187,19 @@ public class SideMenuBarComp extends RegionBuilder<VBox> {
             });
         });
         stack.style("sidebar-button");
+
+        if (e != null && e.busy() != null) {
+            stack.apply(struc -> {
+                var spinner = new LoadingIconComp(e.busy(), AppFontSizes::sm).build();
+                spinner.setMouseTransparent(true);
+                // shortcut: fixed pixel offset to the icon's top right corner, does not follow the font size setting
+                StackPane.setAlignment(spinner, Pos.CENTER);
+                spinner.setTranslateX(10);
+                spinner.setTranslateY(-10);
+                // Added last: the shortcut handler in AppLayoutComp expects the button at index 1
+                struc.getChildren().add(spinner);
+            });
+        }
         return stack;
     }
 }
