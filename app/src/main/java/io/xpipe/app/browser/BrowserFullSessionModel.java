@@ -40,6 +40,18 @@ public class BrowserFullSessionModel extends BrowserAbstractSessionModel<Browser
     private final ObservableMap<BrowserSessionTab, BrowserSessionTab> splits = FXCollections.observableHashMap();
     private final ObservableValue<BrowserSessionTab> effectiveRightTab = createEffectiveRightTab();
     private final SequencedSet<BrowserSessionTab> previousTabs = new LinkedHashSet<>();
+    private final BooleanProperty transferRunning = new SimpleBooleanProperty();
+    private int runningTransfers;
+
+    public synchronized void transferStarted() {
+        runningTransfers++;
+        transferRunning.set(true);
+    }
+
+    public synchronized void transferFinished() {
+        runningTransfers--;
+        transferRunning.set(runningTransfers > 0);
+    }
 
     public BrowserFullSessionModel() {
         sessionEntries.addListener((ListChangeListener<? super BrowserSessionTab>) c -> {
