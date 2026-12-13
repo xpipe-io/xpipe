@@ -165,10 +165,15 @@ processResources {
     doLast {
         def cssFiles = fileTree(dir: "$sourceSets.main.output.resourcesDir/io/xpipe/app/resources/style")
         cssFiles.include "**/*.css"
+        def javafxPath = configurations.javafx.asFileTree.asPath
         cssFiles.each { css ->
             providers.javaexec {
                 workingDir = projectDir
-                jvmArgs += ["--module-path=${configurations.javafx.asFileTree.asPath}", "--add-modules=javafx.graphics"]
+                // With JavaFX bundled in the JDK, the configuration is empty and java rejects an empty module path
+                if (!javafxPath.isEmpty()) {
+                    jvmArgs += "--module-path=${javafxPath}"
+                }
+                jvmArgs += "--add-modules=javafx.graphics"
                 mainClass = "com.sun.javafx.css.parser.Css2Bin"
                 args css
             }.result.get()
