@@ -1,5 +1,6 @@
 package io.xpipe.ext.base.identity;
 
+import io.xpipe.app.secret.EncryptionPrincipal;
 import io.xpipe.app.storage.DataStorage;
 import io.xpipe.app.storage.DataStoreAccessScope;
 import io.xpipe.app.storage.DataStoreEntry;
@@ -78,9 +79,40 @@ public abstract class GroupIdentityStore extends IdentityStore {
         return identities.size() == inaccessibleCount + notFoundCount;
     }
 
+    // Accessible to everyone who can access at least one of the identities.
+    // Requiring access to all of them could result in a scope that nobody can access
     @Override
     public DataStoreAccessScope getAccessScope() {
-        return DataStoreAccessScope.encryption();
+        var visited = new HashSet<UUID>();
+        if (hasSelfEntry()) {
+            visited.add(getSelfEntry().getUuid());
+        }
+        return getAccessScope(visited);
+    }
+
+    private DataStoreAccessScope getAccessScope(Set<UUID> visited) {
+        var principals = new HashSet<EncryptionPrincipal>();
+        for (var uuid : getIdentityUuids()) {
+            if (!visited.add(uuid)) {
+                continue;
+            }
+
+            var entry = DataStorage.get()
+                    .getStoreEntryIfPresent(uuid)
+                    .or(() -> DataStorage.get().getInaccessibleEntry(uuid));
+            if (entry.isEmpty()) {
+                continue;
+            }
+
+            var scope = entry.get().getStore() instanceof GroupIdentityStore g
+                    ? g.getAccessScope(visited)
+                    : entry.get().getAccessScope();
+            if (!scope.isAccessSubRestricted()) {
+                return DataStoreAccessScope.encryption();
+            }
+            principals.addAll(scope.getPrincipals());
+        }
+        return !principals.isEmpty() ? DataStoreAccessScope.of(principals) : DataStoreAccessScope.encryption();
     }
 
     protected Optional<DataStoreEntryRef<IdentityStore>> getIfAvailable(UUID uuid) {
