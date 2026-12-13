@@ -8,9 +8,9 @@ import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.fs.FileEntry;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.platform.DerivedObservableList;
+import io.xpipe.app.platform.LabelGraphic;
 import io.xpipe.app.util.FilePath;
 import io.xpipe.app.util.ThreadHelper;
-
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.collections.FXCollections;
@@ -41,7 +41,8 @@ public class BrowserOverviewComp extends SimpleRegionBuilder {
                 .mapped(s -> FileEntry.ofDirectory(model.getFileSystem(), s.getDirectory()))
                 .getList();
         var recentOverview = new BrowserFileOverviewComp(model, recent, true);
-        var recentPane = new SimpleTitledPaneComp(AppI18n.observable("recent"), recentOverview, false);
+        var recentPane = new SimpleTitledPaneComp(
+                AppI18n.observable("recent"), recentOverview, false, new LabelGraphic.IconGraphic("mdi2h-history"));
         recentPane.hide(Bindings.isEmpty(recent));
         list.add(recentPane);
 
@@ -66,7 +67,11 @@ public class BrowserOverviewComp extends SimpleRegionBuilder {
         });
         var commonOverview = new BrowserFileOverviewComp(model, commonPlatform, true);
         commonOverview.minHeight(160);
-        var commonPane = new SimpleTitledPaneComp(AppI18n.observable("common"), commonOverview, false)
+        var commonPane = new SimpleTitledPaneComp(
+                        AppI18n.observable("common"),
+                        commonOverview,
+                        false,
+                        new LabelGraphic.IconGraphic("mdi2f-folder-star-outline"))
                 .apply(struc -> VBox.setVgrow(struc, Priority.ALWAYS));
         commonPane.hide(Bindings.isEmpty(commonPlatform));
         list.add(commonPane);
@@ -81,7 +86,8 @@ public class BrowserOverviewComp extends SimpleRegionBuilder {
             });
         });
         var rootsOverview = new BrowserFileOverviewComp(model, rootPlatform, false);
-        var rootsPane = new SimpleTitledPaneComp(AppI18n.observable("roots"), rootsOverview, false);
+        var rootsPane = new SimpleTitledPaneComp(
+                AppI18n.observable("roots"), rootsOverview, false, new LabelGraphic.IconGraphic("mdi2h-harddisk"));
         rootsPane.hide(Bindings.isEmpty(rootPlatform));
         list.add(rootsPane);
 

@@ -1,13 +1,5 @@
-.root:key-navigation .toggle-switch-comp:focused > .thumb-area {
+.root .toggle-switch-comp:focused:key-focused > .thumb-area {
     -fx-border-color: -color-accent-emphasis;
-}
-
-.toggle-switch-comp:has-graphic .label {
-    -fx-font-size: 1.7em;
-}
-
-.toggle-switch-comp:has-graphic {
-    -fx-font-size: 0.75em;
 }
 
 .toggle-switch-comp .label-container {

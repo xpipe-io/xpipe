@@ -12,15 +12,8 @@ import java.util.LinkedHashMap;
 public class ServiceProtocolTypeHelper {
 
     private static OptionsBuilder custom(Property<ServiceProtocolType.Custom> p) {
-        var firstFocus = new SimpleBooleanProperty(false);
         var path = new SimpleStringProperty(p.getValue() != null ? p.getValue().getCommandTemplate() : null);
         var comp = new TextFieldComp(path).apply(struc -> {
-            struc.focusedProperty().addListener((observable, oldValue, newValue) -> {
-                if (!firstFocus.get()) {
-                    struc.getParent().requestFocus();
-                    firstFocus.set(true);
-                }
-            });
             struc.setPromptText("mycommand open $ADDRESS");
         });
         return new OptionsBuilder()

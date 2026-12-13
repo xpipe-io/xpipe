@@ -1,15 +1,17 @@
 package io.xpipe.app.terminal;
 
-import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.prefs.ExternalApplicationType;
 import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.process.LocalShell;
 import io.xpipe.app.webtop.WebtopApp;
 
-public interface GhosttyTerminalType extends ExternalTerminalType, TrackableTerminalType {
+import com.fasterxml.jackson.annotation.JsonTypeName;
+import lombok.Builder;
+import lombok.extern.jackson.Jacksonized;
 
-    ExternalTerminalType GHOSTTY_LINUX = new Linux();
-    ExternalTerminalType GHOSTTY_MACOS = new MacOs();
+import java.util.List;
+
+public interface GhosttyTerminalType extends ExternalTerminalType, TrackableTerminalType {
 
     @Override
     default String getWebsite() {
@@ -21,11 +23,14 @@ public interface GhosttyTerminalType extends ExternalTerminalType, TrackableTerm
         return true;
     }
 
+    @JsonTypeName("ghostty")
+    @Builder
+    @Jacksonized
     class Linux implements GhosttyTerminalType, ExternalApplicationType.PathApplication {
 
         @Override
-        public WebtopApp getRequiredWebtopApp() {
-            return WebtopApp.GHOSTTY;
+        public List<WebtopApp> getRequiredWebtopApps() {
+            return List.of(WebtopApp.GHOSTTY);
         }
 
         @Override
@@ -34,20 +39,10 @@ public interface GhosttyTerminalType extends ExternalTerminalType, TrackableTerm
         }
 
         @Override
-        public boolean isRecommended() {
-            return AppPrefs.get().terminalMultiplexer().getValue() != null;
-        }
-
-        @Override
         public void launch(TerminalLaunchConfiguration configuration) throws Exception {
             var builder =
                     CommandBuilder.of().add("-e").addFile(configuration.single().getScriptFile());
             launch(builder);
-        }
-
-        @Override
-        public String getId() {
-            return "app.ghostty";
         }
 
         @Override
@@ -61,16 +56,14 @@ public interface GhosttyTerminalType extends ExternalTerminalType, TrackableTerm
         }
     }
 
+    @JsonTypeName("ghostty")
+    @Builder
+    @Jacksonized
     class MacOs implements ExternalApplicationType.MacApplication, GhosttyTerminalType {
 
         @Override
         public TerminalOpenFormat getOpenFormat() {
             return TerminalOpenFormat.NEW_WINDOW_OR_TABBED;
-        }
-
-        @Override
-        public boolean isRecommended() {
-            return true;
         }
 
         @Override
@@ -91,11 +84,6 @@ public interface GhosttyTerminalType extends ExternalTerminalType, TrackableTerm
         @Override
         public String getApplicationName() {
             return "Ghostty";
-        }
-
-        @Override
-        public String getId() {
-            return "app.ghostty";
         }
     }
 }

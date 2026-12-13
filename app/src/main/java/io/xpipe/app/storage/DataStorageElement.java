@@ -154,18 +154,26 @@ public abstract class DataStorageElement {
         }
     }
 
+    public void removeListener(Listener l) {
+        synchronized (listeners) {
+            this.listeners.remove(l);
+        }
+    }
+
     public final void deleteFromDisk() throws IOException {
         FileUtils.deleteDirectory(directory.toFile());
     }
 
     public abstract void writeDataToDisk() throws Exception;
 
-    public synchronized Instant getLastAccess() {
-        if (getLastUsed() == null) {
-            return getLastModified();
+    public Instant getLastAccess() {
+        var used = getLastUsed();
+        var modified = getLastModified();
+        if (used == null) {
+            return modified;
         }
 
-        return getLastUsed().isAfter(getLastModified()) ? getLastUsed() : getLastModified();
+        return used.isAfter(modified) ? used : modified;
     }
 
     public void setName(String name) {

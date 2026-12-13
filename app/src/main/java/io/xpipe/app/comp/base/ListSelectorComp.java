@@ -17,11 +17,8 @@ import javafx.scene.control.Separator;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
-import lombok.EqualsAndHashCode;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
-import lombok.Value;
-import lombok.experimental.NonFinal;
 import org.int4.fx.builders.pane.HBoxBuilder;
 
 import java.util.ArrayList;

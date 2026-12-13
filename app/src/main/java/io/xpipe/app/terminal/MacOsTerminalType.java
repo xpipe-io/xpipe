@@ -4,16 +4,18 @@ import io.xpipe.app.prefs.ExternalApplicationType;
 import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.process.LocalShell;
 
+import com.fasterxml.jackson.annotation.JsonTypeName;
+import lombok.Builder;
+import lombok.extern.jackson.Jacksonized;
+
+@JsonTypeName("macosTerminal")
+@Builder
+@Jacksonized
 public class MacOsTerminalType implements ExternalApplicationType.MacApplication, TrackableTerminalType {
 
     @Override
     public TerminalOpenFormat getOpenFormat() {
         return TerminalOpenFormat.TABBED;
-    }
-
-    @Override
-    public boolean isRecommended() {
-        return false;
     }
 
     @Override
@@ -40,10 +42,5 @@ public class MacOsTerminalType implements ExternalApplicationType.MacApplication
     @Override
     public String getApplicationName() {
         return "Terminal";
-    }
-
-    @Override
-    public String getId() {
-        return "app.macosTerminal";
     }
 }

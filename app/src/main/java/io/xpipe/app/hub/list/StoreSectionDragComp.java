@@ -1,6 +1,5 @@
 package io.xpipe.app.hub.list;
 
-import io.xpipe.app.comp.RegionBuilder;
 import io.xpipe.app.comp.SimpleRegionBuilder;
 import io.xpipe.app.comp.base.LabelComp;
 import io.xpipe.app.comp.base.ListBoxViewComp;
@@ -77,11 +76,8 @@ public class StoreSectionDragComp extends SimpleRegionBuilder {
                 list,
                 list,
                 entry -> {
-                    return RegionBuilder.of(() -> {
-                        var icon = entry.getIconFile().getValue();
-                        var label = new LabelComp(entry.getName().getValue(), new LabelGraphic.ImageGraphic(icon, 16));
-                        return label.build();
-                    });
+                    var icon = entry.getIconFile().getValue();
+                    return new LabelComp(entry.getName().getValue(), new LabelGraphic.ImageGraphic(icon, 16));
                 },
                 false);
         return c.build();

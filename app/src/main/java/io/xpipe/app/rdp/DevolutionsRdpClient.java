@@ -20,6 +20,11 @@ import java.util.Optional;
 public class DevolutionsRdpClient implements ExternalApplicationType.WindowsType, ExternalRdpClient {
 
     @Override
+    public boolean supportsAdditionalRdpOptions() {
+        return true;
+    }
+
+    @Override
     public boolean detach() {
         return true;
     }
@@ -44,13 +49,14 @@ public class DevolutionsRdpClient implements ExternalApplicationType.WindowsType
 
     @Override
     public void launch(RdpLaunchConfig configuration) throws Exception {
-        var config = writeRdpConfigFile(configuration.getTitle(), configuration.getConfig());
-        launch(CommandBuilder.of().addQuoted(config.toString()));
+        RdpWindowsCredentials.storeForLaunch(configuration);
+        var file = writeRdpConfigFile(configuration.getConfig());
+        launch(CommandBuilder.of().addFile(file.toString()));
     }
 
     @Override
     public boolean supportsPasswordPassing() {
-        return false;
+        return true;
     }
 
     @Override

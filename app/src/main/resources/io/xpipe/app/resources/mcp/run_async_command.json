@@ -1,0 +1,34 @@
+{
+  "name": "run_async_command",
+  "description": "Starts a shell command in the background in a new shell session and returns an id to check on it",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "system": {
+        "type": "string",
+        "description": "The system identifier"
+      },
+      "command": {
+        "type": "string",
+        "description": "The command to execute"
+      },
+      "directory": {
+        "type": "string",
+        "description": "The working directory to run the command in. Defaults to the default directory of a new shell session, usually the home directory"
+      },
+      "interactive": {
+        "type": "boolean",
+        "description": "Runs the command in a terminal and keeps its input open, so that input can be sent to it with the send_async_command_input tool. Use this for interactive programs such as consoles. The command has to be a single line. Supported if the target system runs Linux or macOS, regardless of the system you are running on. On systems without a regular shell that are connected via SSH, e.g. network devices, embedded devices, or appliances, this instead opens an interactive session to the command line of the system and sends the command as the first input once it is ready."
+      }
+    },
+    "required": [
+      "system",
+      "command"
+    ]
+  },
+  "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "openWorldHint": false
+  }
+}

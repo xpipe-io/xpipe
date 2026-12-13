@@ -9,7 +9,6 @@ import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.process.CommandBuilder;
 
-import io.xpipe.app.util.FilePath;
 import javafx.beans.value.ObservableValue;
 
 import lombok.SneakyThrows;

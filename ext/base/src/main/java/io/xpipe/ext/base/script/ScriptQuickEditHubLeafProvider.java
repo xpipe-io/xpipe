@@ -88,12 +88,17 @@ public class ScriptQuickEditHubLeafProvider implements HubLeafProvider<ScriptSto
             var name = OsFileSystem.ofLocal().makeFileSystemCompatible(ref.get().getName());
             FileOpener.openString(
                     name + "." + ext, this, script.getTextSource().getText().getValue(), (s) -> {
+                        // The entry might have been changed while the editor was open
+                        ScriptStore current = ref.get().getStore().asNeeded();
+                        var currentDialect = current.getTextSource() instanceof ScriptTextSource.InPlace ip
+                                ? ip.getDialect()
+                                : dialect;
                         DataStorage.get()
                                 .updateEntryStore(
                                         ref.get(),
-                                        script.toBuilder()
+                                        current.toBuilder()
                                                 .textSource(ScriptTextSource.InPlace.builder()
-                                                        .dialect(dialect)
+                                                        .dialect(currentDialect)
                                                         .text(ShellScript.of(s))
                                                         .build())
                                                 .build());

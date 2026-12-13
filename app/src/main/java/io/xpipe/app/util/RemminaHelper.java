@@ -4,9 +4,10 @@ import io.xpipe.app.core.AppLocalTemp;
 import io.xpipe.app.core.window.AppMainWindow;
 import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.process.LocalShell;
-import io.xpipe.app.process.OsFileSystem;
 import io.xpipe.app.rdp.RdpLaunchConfig;
 import io.xpipe.app.vnc.VncLaunchConfig;
+
+import javafx.stage.Stage;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,6 +15,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import javax.crypto.Cipher;
 import javax.crypto.spec.IvParameterSpec;
@@ -32,14 +34,14 @@ public class RemminaHelper {
                     .readStdoutIfPossible();
 
             // Try to generate secret by running remmina once
-            if (prefSecretBase64.isEmpty()) {
+            if (prefSecretBase64.isEmpty() || prefSecretBase64.get().isBlank()) {
                 sc.command(CommandBuilder.of().add("remmina", "help")).discardAndCheckExit();
                 prefSecretBase64 = sc.command("sed -n 's/^secret=//p' ~/.config/remmina/remmina.pref")
                         .sensitive()
                         .readStdoutIfPossible();
             }
 
-            if (prefSecretBase64.isEmpty()) {
+            if (prefSecretBase64.isEmpty() || prefSecretBase64.get().isBlank()) {
                 return Optional.empty();
             }
 
@@ -63,14 +65,16 @@ public class RemminaHelper {
     }
 
     public static Path writeRemminaRdpConfigFile(RdpLaunchConfig configuration, String options) throws Exception {
-        var w = Math.round(AppMainWindow.get().getStage().getWidth());
+        var mainStage = AppMainWindow.get() != null ? AppMainWindow.get().getStage() : null;
+        var w = mainStage != null ? Math.round(mainStage.getWidth()) : 1280;
         // Remmina's height calculation does not take the titlebar into account
-        var h = Math.round(AppMainWindow.get().getStage().getHeight()) - 38;
+        var h = (mainStage != null ? Math.round(mainStage.getHeight()) : 780) - 38;
         // Use window size as remmina's autosize is broken
         var maximize = "0"; // AppMainWindow.get().getStage().isMaximized() ? "1" : "0";
+        var viewMode = getViewModeLine(mainStage);
 
-        var name = OsFileSystem.ofLocal().makeFileSystemCompatible(configuration.getTitle());
-        var file = AppLocalTemp.getLocalTempDataDirectory("remmina").resolve("xpipe-" + name + ".remmina");
+        // Use a unique name per launch so that launches with the same title don't overwrite each other's file
+        var file = AppLocalTemp.getLocalTempDataDirectory("remmina").resolve(UUID.randomUUID() + ".remmina");
 
         var gateway = new ArrayList<String>();
         if (configuration.getGateway() != null) {
@@ -105,18 +109,19 @@ public class RemminaHelper {
                      scale=2
                      window_width=%s
                      window_height=%s
-                     window_maximize=%s%s%s
+                     window_maximize=%s%s%s%s
                      """.formatted(
                         configuration.getTitle(),
                         configuration.getUsernameWithoutDomain(),
                         configuration.getDomain().orElse(""),
-                        configuration.getHost() + ":" + configuration.getPort(),
+                        configuration.getBracketedHost() + ":" + configuration.getPort(),
                         configuration.getPassword() != null
                                 ? encryptPassword(configuration.getPassword()).orElse("")
                                 : "",
                         w,
                         h,
                         maximize,
+                        viewMode,
                         !gateway.isEmpty() ? "\n" + String.join("\n", gateway) : "",
                         !optionsString.isEmpty() ? "\n" + optionsString : "");
         Files.createDirectories(file.getParent());
@@ -126,14 +131,16 @@ public class RemminaHelper {
 
     public static Path writeRemminaVncConfigFile(VncLaunchConfig configuration, String password, String options)
             throws Exception {
-        var name = OsFileSystem.ofLocal().makeFileSystemCompatible(configuration.getTitle());
-        var file = AppLocalTemp.getLocalTempDataDirectory("remmina").resolve("xpipe-" + name + ".remmina");
+        // Use a unique name per launch so that launches with the same title don't overwrite each other's file
+        var file = AppLocalTemp.getLocalTempDataDirectory("remmina").resolve(UUID.randomUUID() + ".remmina");
 
-        var w = Math.round(AppMainWindow.get().getStage().getWidth());
+        var mainStage = AppMainWindow.get() != null ? AppMainWindow.get().getStage() : null;
+        var w = mainStage != null ? Math.round(mainStage.getWidth()) : 1280;
         // Remmina's height calculation does not take the titlebar into account
-        var h = Math.round(AppMainWindow.get().getStage().getHeight()) - 38;
+        var h = (mainStage != null ? Math.round(mainStage.getHeight()) : 780) - 38;
         // Use window size as remmina's autosize is broken
         var maximize = "0"; // AppMainWindow.get().getStage().isMaximized() ? "1" : "0";
+        var viewMode = getViewModeLine(mainStage);
 
         var optionsString =
                 options != null ? options.lines().filter(s -> !s.isBlank()).collect(Collectors.joining("\n")) : "";
@@ -148,18 +155,24 @@ public class RemminaHelper {
                      colordepth=32
                      window_width=%s
                      window_height=%s
-                     window_maximize=%s%s
+                     window_maximize=%s%s%s
                      """.formatted(
                         configuration.getTitle(),
                         configuration.retrieveUsername().orElse(""),
-                        configuration.getHost() + ":" + configuration.getPort(),
+                        configuration.getBracketedHost() + ":" + configuration.getPort(),
                         password != null ? password : "",
                         w,
                         h,
                         maximize,
+                        viewMode,
                         !optionsString.isEmpty() ? "\n" + optionsString : "");
         Files.createDirectories(file.getParent());
         Files.writeString(file, string);
         return file;
+    }
+
+    // Start in fullscreen if XPipe is fullscreen. 4 is the viewport fullscreen mode, which is the default fullscreen mode
+    private static String getViewModeLine(Stage mainStage) {
+        return mainStage != null && mainStage.isFullScreen() ? "\nviewmode=4" : "";
     }
 }

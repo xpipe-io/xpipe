@@ -1,6 +1,6 @@
 package io.xpipe.ext.base.identity;
 
-import io.xpipe.app.identity.KeyFileStrategy;
+import io.xpipe.app.identity.KeyFileIdentityStrategy;
 import io.xpipe.app.identity.NoIdentityStrategy;
 import io.xpipe.app.identity.SshIdentityStrategy;
 import io.xpipe.app.identity.UsernameStrategy;
@@ -50,10 +50,6 @@ public class SyncedIdentityStore extends IdentityStore {
         return Objects.hash(username, password, sshIdentity, accessScope);
     }
 
-    public DataStoreAccessScope getAccessScopeRaw() {
-        return accessScope;
-    }
-
     @Override
     public DataStoreAccessScope getAccessScope() {
         return accessScope != null ? accessScope : DataStoreAccessScope.encryption();
@@ -72,7 +68,8 @@ public class SyncedIdentityStore extends IdentityStore {
 
     @Override
     public String getName() {
-        return getSelfEntry().getName();
+        var inStorage = hasSelfEntry();
+        return inStorage ? getSelfEntry().getName() : null;
     }
 
     @Override
@@ -102,7 +99,7 @@ public class SyncedIdentityStore extends IdentityStore {
     @Override
     public void checkComplete() throws ValidationException {
         super.checkComplete();
-        if (getSshIdentity() instanceof KeyFileStrategy f) {
+        if (getSshIdentity() instanceof KeyFileIdentityStrategy f) {
             if (!f.getFile().isInDataDirectory()) {
                 throw new ValidationException("Key file is not synced");
             }

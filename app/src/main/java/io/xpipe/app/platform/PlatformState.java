@@ -1,6 +1,7 @@
 package io.xpipe.app.platform;
 
 import io.xpipe.app.core.AppCache;
+import io.xpipe.app.core.AppDisplayScale;
 import io.xpipe.app.core.AppProperties;
 import io.xpipe.app.core.AppRestart;
 import io.xpipe.app.core.check.AppSystemFontCheck;
@@ -21,6 +22,7 @@ import java.awt.*;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public enum PlatformState {
     NOT_INITIALIZED,
@@ -29,10 +31,10 @@ public enum PlatformState {
 
     @Getter
     @Setter
-    private static PlatformState current = PlatformState.NOT_INITIALIZED;
+    private static volatile PlatformState current = PlatformState.NOT_INITIALIZED;
 
     private static Throwable lastError;
-    private static boolean restartQueued;
+    private static final AtomicBoolean restartQueued = new AtomicBoolean();
 
     public static Throwable getLastError() {
         return lastError;
@@ -71,7 +73,7 @@ public enum PlatformState {
     }
 
     public static void handleStderrMessage(String msg) {
-        if (restartQueued) {
+        if (restartQueued.get()) {
             return;
         }
 
@@ -85,8 +87,8 @@ public enum PlatformState {
         if (AppPrefs.get() != null
                 && AppPrefs.get().canSaveLocal()
                 && !AppPrefs.get().disableHardwareAcceleration().get()
-                && l.stream().anyMatch(msg::contains)) {
-            restartQueued = true;
+                && l.stream().anyMatch(msg::contains)
+                && restartQueued.compareAndSet(false, true)) {
             AppCache.update("hardwareAccelerationDisabled", true);
             // Delay this to guarantee that the application starts up as much as possible
             // This is to ensure that any initialization on initial startup is run
@@ -119,7 +121,8 @@ public enum PlatformState {
 
             // Catch more than just the headless exception in case the graphics environment initialization completely
             // fails
-        } catch (HeadlessException | AWTError e) {
+            // LinkageError happens when the awt library is blocked, e.g. by Windows application control
+        } catch (HeadlessException | AWTError | LinkageError e) {
             var msg = getErrorMessage(e.getMessage());
             PlatformState.setCurrent(PlatformState.EXITED);
             lastError = new UnsupportedOperationException(msg, e);
@@ -135,20 +138,18 @@ public enum PlatformState {
         // Check if we have no fonts and set properties to load bundled ones
         AppSystemFontCheck.init();
 
-        if (AppPrefs.get() != null) {
-            var s = AppPrefs.get().uiScale().getValue();
-            if (s != null) {
-                var i = Math.clamp(s, 25, 300);
-                var value = i + "%";
-                switch (OsType.ofLocal()) {
-                    case OsType.Linux ignored -> {
-                        System.setProperty("glass.gtk.uiScale", value);
-                    }
-                    case OsType.Windows ignored -> {
-                        System.setProperty("glass.win.uiScale", value);
-                    }
-                    default -> {}
+        var s = AppDisplayScale.getConfiguredUiScale();
+        if (s != null) {
+            var i = Math.clamp(s, 25, 300);
+            var value = i + "%";
+            switch (OsType.ofLocal()) {
+                case OsType.Linux ignored -> {
+                    System.setProperty("glass.gtk.uiScale", value);
                 }
+                case OsType.Windows ignored -> {
+                    System.setProperty("glass.win.uiScale", value);
+                }
+                default -> {}
             }
         }
 
@@ -197,6 +198,7 @@ public enum PlatformState {
                 // Platform initialization has failed in this case
                 var msg = getErrorMessage(t.getMessage());
                 var ex = new UnsupportedOperationException(msg, t);
+                ErrorEventFactory.expected(t);
                 ErrorEventFactory.expected(ex);
                 PlatformState.setCurrent(PlatformState.EXITED);
                 lastError = ex;
@@ -212,6 +214,8 @@ public enum PlatformState {
             Font.getDefault();
         } catch (Throwable e) {
             var ex = new IllegalStateException("Unable to load fonts. Do you have a valid font package installed?", e);
+            ErrorEventFactory.expected(e);
+            ErrorEventFactory.expected(ex);
             lastError = ex;
             PlatformState.setCurrent(PlatformState.EXITED);
             return;

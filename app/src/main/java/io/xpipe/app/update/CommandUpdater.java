@@ -26,6 +26,12 @@ public class CommandUpdater extends PortableUpdater {
     }
 
     @Override
+    public boolean supportsSpecificReleaseInstallation() {
+        // The package manager always installs its latest version, regardless of which release was offered
+        return false;
+    }
+
+    @Override
     public List<ModalButton> createActions() {
         var l = new ArrayList<ModalButton>();
         l.add(new ModalButton("ignore", null, true, false));

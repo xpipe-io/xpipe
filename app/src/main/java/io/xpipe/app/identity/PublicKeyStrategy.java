@@ -5,7 +5,7 @@ import io.xpipe.app.util.FailableSupplier;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
-import java.util.Optional;
+import java.util.Objects;
 
 public interface PublicKeyStrategy {
 
@@ -21,36 +21,34 @@ public interface PublicKeyStrategy {
 
         private final String publicKey;
 
-        public Fixed(String publicKey) {
+        private Fixed(String publicKey) {
             this.publicKey = publicKey;
-        }
-
-        private Optional<String> getFixedPublicKey() {
-            return Optional.ofNullable(publicKey);
         }
 
         @Override
         public String retrievePublicKey() {
-            return getFixedPublicKey().orElseThrow();
+            return publicKey;
         }
     }
 
     final class Dynamic implements PublicKeyStrategy {
 
+        private final Object source;
         private final FailableSupplier<String> publicKey;
 
-        public Dynamic(FailableSupplier<String> publicKey) {
+        public Dynamic(Object source, FailableSupplier<String> publicKey) {
+            this.source = source;
             this.publicKey = publicKey;
         }
 
         @Override
         public int hashCode() {
-            return getClass().hashCode();
+            return Objects.hashCode(source);
         }
 
         @Override
         public boolean equals(Object obj) {
-            return obj instanceof Dynamic;
+            return obj instanceof Dynamic d && Objects.equals(source, d.source);
         }
 
         @Override
@@ -60,8 +58,7 @@ public interface PublicKeyStrategy {
 
         @Override
         public String retrievePublicKey() throws Exception {
-            var r = publicKey.get();
-            return r;
+            return publicKey.get();
         }
     }
 }

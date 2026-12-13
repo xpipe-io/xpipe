@@ -46,10 +46,10 @@ public class SetupToolActionProvider implements ActionProvider {
             }
 
             if (op.isDisabled()) {
-                if (AppDistributionType.get() == AppDistributionType.WEBTOP
-                        && provider.get().getWebtopApp() != null) {
-                    WebtopAppListManager.get().showDialogIfNeeded(provider.get().getWebtopApp());
-                } else {
+                var showedWebtopDialog = AppDistributionType.get() == AppDistributionType.WEBTOP
+                        && provider.get().getWebtopApp() != null
+                        && WebtopAppListManager.get().showDialogIfNeeded(provider.get().getWebtopApp());
+                if (!showedWebtopDialog) {
                     provider.get().handleUnsupported();
                 }
                 return;

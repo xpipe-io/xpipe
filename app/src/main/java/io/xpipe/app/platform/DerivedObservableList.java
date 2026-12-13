@@ -1,14 +1,19 @@
 package io.xpipe.app.platform;
 
+import javafx.beans.InvalidationListener;
 import javafx.beans.Observable;
+import javafx.beans.WeakInvalidationListener;
 import javafx.beans.binding.Bindings;
+import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.value.ObservableValue;
 import javafx.collections.FXCollections;
 import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
+import javafx.collections.WeakListChangeListener;
 
 import lombok.Getter;
+import lombok.Value;
 
 import java.util.*;
 import java.util.function.Function;
@@ -46,12 +51,26 @@ public class DerivedObservableList<T> {
     private <V> DerivedObservableList<V> createNewDerived() {
         var name = list.getClass().getSimpleName();
         var backingList = new ArrayList<V>();
-        var l = name.toLowerCase().contains("synchronized")
+        var l = name.toLowerCase(Locale.ROOT).contains("synchronized")
                 ? FXCollections.synchronizedObservableList(FXCollections.observableList(backingList))
                 : FXCollections.observableList(backingList);
         var derived = new DerivedObservableList<>(backingList, l, unique);
-        BindingsHelper.preserve(l, this);
         return derived;
+    }
+
+    // Sources only reference derived lists weakly, so each derived list keeps its own listeners to the parent alive
+    // by creating those fake retainer listeners
+    private static void retain(ObservableList<?> list, Object o) {
+        list.addListener(new Retainer(o));
+    }
+
+    @Value
+    private static class Retainer implements InvalidationListener {
+
+        Object retained;
+
+        @Override
+        public void invalidated(Observable observable) {}
     }
 
     public boolean setContent(List<? extends T> newList) {
@@ -94,8 +113,13 @@ public class DerivedObservableList<T> {
                 if (l.size() > 0) {
                     var found = l.iterator().next();
                     var index = newList.indexOf(found);
-                    target.add(index, found);
-                    return;
+                    var candidate = new ArrayList<>(target);
+                    candidate.add(index, found);
+                    // The other elements might have been reordered
+                    if (candidate.equals(newList)) {
+                        target.add(index, found);
+                        return;
+                    }
                 }
             }
 
@@ -104,8 +128,14 @@ public class DerivedObservableList<T> {
                 var l = new HashSet<>(targetSet);
                 l.removeAll(newSet);
                 if (l.size() > 0) {
-                    target.remove(l.iterator().next());
-                    return;
+                    var toRemove = l.iterator().next();
+                    var candidate = new ArrayList<>(target);
+                    candidate.remove(toRemove);
+                    // The other elements might have been reordered
+                    if (candidate.equals(newList)) {
+                        target.remove(toRemove);
+                        return;
+                    }
                 }
             }
 
@@ -199,29 +229,32 @@ public class DerivedObservableList<T> {
             l1.setContent(toApply);
         };
         runnable.run();
-        list.addListener((ListChangeListener<? super T>) c -> {
-            runnable.run();
-        });
+        ListChangeListener<T> listener = c -> runnable.run();
+        list.addListener(new WeakListChangeListener<>(listener));
+        retain(l1.list, listener);
         return l1;
     }
 
     public DerivedObservableList<T> filtered(Predicate<T> predicate) {
-        return filtered(new SimpleObjectProperty<>(predicate));
+        return filtered(new ReadOnlyObjectWrapper<>(predicate));
     }
 
-    public DerivedObservableList<T> filtered(Predicate<T> predicate, ObservableValue<?>... observables) {
+    public DerivedObservableList<T> filtered(Predicate<T> predicate, Observable... observables) {
         var object = new SimpleObjectProperty<>(predicate);
-        for (var observable : observables) {
-            observable.addListener((obs, o, n) -> {
-                object.set(new Predicate<>() {
-                    @Override
-                    public boolean test(T v) {
-                        return predicate.test(v);
-                    }
-                });
+        InvalidationListener listener = obs -> {
+            object.set(new Predicate<>() {
+                @Override
+                public boolean test(T v) {
+                    return predicate.test(v);
+                }
             });
+        };
+        for (var observable : observables) {
+            observable.addListener(new WeakInvalidationListener(listener));
         }
-        return filtered(object);
+        var d = filtered(object);
+        retain(d.list, listener);
+        return d;
     }
 
     public DerivedObservableList<T> filtered(ObservableValue<Predicate<T>> predicate) {
@@ -236,12 +269,12 @@ public class DerivedObservableList<T> {
             d.setContent(toApply);
         };
         runnable.run();
-        list.addListener((ListChangeListener<? super T>) c -> {
-            runnable.run();
-        });
-        predicate.addListener(observable -> {
-            runnable.run();
-        });
+        ListChangeListener<T> listener = c -> runnable.run();
+        list.addListener(new WeakListChangeListener<>(listener));
+        InvalidationListener predicateListener = observable -> runnable.run();
+        predicate.addListener(new WeakInvalidationListener(predicateListener));
+        retain(d.list, listener);
+        retain(d.list, predicateListener);
         return d;
     }
 
@@ -268,12 +301,12 @@ public class DerivedObservableList<T> {
             d.setContent(toApply);
         };
         runnable.run();
-        list.addListener((ListChangeListener<? super T>) c -> {
-            runnable.run();
-        });
-        comp.addListener(observable -> {
-            d.list.sort(comp.getValue());
-        });
+        ListChangeListener<T> listener = c -> runnable.run();
+        list.addListener(new WeakListChangeListener<>(listener));
+        InvalidationListener compListener = observable -> d.list.sort(comp.getValue());
+        comp.addListener(new WeakInvalidationListener(compListener));
+        retain(d.list, listener);
+        retain(d.list, compListener);
         return d;
     }
 }

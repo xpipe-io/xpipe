@@ -9,6 +9,7 @@ import io.xpipe.app.issue.TrackEvent;
 import io.xpipe.app.platform.PlatformThread;
 import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.storage.DataStorage;
+import io.xpipe.app.storage.DataStorageSyncHandler;
 import io.xpipe.app.update.AppDistributionType;
 import io.xpipe.app.util.GlobalTimer;
 import io.xpipe.app.util.NativeWinWindowControl;
@@ -114,6 +115,7 @@ public class AppMainWindow {
         content.prefWidthProperty().bind(scene.widthProperty());
         content.prefHeightProperty().bind(scene.heightProperty());
         AppWindowStyle.setSceneFill(scene);
+        AppWindowStyle.setSidebarLocationPseudoClass(scene);
 
         stage.setScene(scene);
         if (AppPrefs.get() != null) {
@@ -123,7 +125,7 @@ public class AppMainWindow {
         AppWindowStyle.addStylesheets(stage.getScene());
         AppWindowStyle.addClickShield(stage);
         AppWindowStyle.addFontSize(scene);
-        AppTheme.initThemeHandlers(stage);
+        AppThemeHandler.initThemeHandlers(stage);
 
         AppWindowTitle.getTitle().subscribe(s -> {
             PlatformThread.runLaterIfNeeded(() -> {
@@ -163,11 +165,22 @@ public class AppMainWindow {
     public static synchronized void resetContent() {
         PlatformThread.runLaterIfNeededBlocking(() -> {
             loadingText.setValue(AppI18n.get(
-                    DataStorage.get() != null && DataStorage.get().syncEnabled()
+                    DataStorage.get() != null
+                                    && DataStorageSyncHandler.getInstance().supportsSync()
                             ? "synchronizingChanges"
                             : "savingChanges"));
             loadedContent.setValue(null);
         });
+    }
+
+    public static synchronized void reset() {
+        if (INSTANCE == null) {
+            return;
+        }
+
+        var stage = INSTANCE.stage;
+        PlatformThread.runLaterIfNeededBlocking(() -> stage.setScene(null));
+        INSTANCE = null;
     }
 
     public static AppMainWindow get() {
@@ -176,6 +189,7 @@ public class AppMainWindow {
 
     public synchronized void show() {
         stage.show();
+        AppWindowCorners.update(stage);
 
         if (OsType.ofLocal() == OsType.WINDOWS) {
             var currentControl = new NativeWinWindowControl(stage);
@@ -307,7 +321,6 @@ public class AppMainWindow {
 
         stage.addEventHandler(KeyEvent.KEY_PRESSED, event -> {
             if (new KeyCodeCombination(KeyCode.Q, KeyCombination.SHORTCUT_DOWN).match(event)) {
-                stage.close();
                 AppOperationMode.onWindowClose();
                 event.consume();
             }

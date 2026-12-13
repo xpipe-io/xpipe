@@ -31,9 +31,13 @@ public class StoreRemoveExchange extends BeaconInterface<StoreRemoveExchange.Req
     public Object handle(HttpExchange exchange, Request msg) throws BeaconClientException {
         var entries = new ArrayList<DataStoreEntry>();
         for (UUID uuid : msg.getStores()) {
+            if (uuid.equals(DataStorage.LOCAL_ID)) {
+                throw new BeaconClientException("The local machine can not be removed");
+            }
+
             var e = DataStorage.get()
                     .getStoreEntryIfPresent(uuid)
-                    .orElseThrow(() -> new BeaconClientException("Unknown  store: " + uuid));
+                    .orElseThrow(() -> new BeaconClientException("Unknown store: " + uuid));
             entries.add(e);
         }
         DataStorage.get().deleteWithChildren(entries.toArray(DataStoreEntry[]::new));

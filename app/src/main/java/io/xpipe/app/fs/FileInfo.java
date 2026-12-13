@@ -40,7 +40,11 @@ public sealed interface FileInfo permits FileInfo.Windows, FileInfo.Unix {
 
         @Override
         public boolean possiblyExecutable() {
-            return permissions == null || permissions.contains("x");
+            // Lowercase s and t mean that the execute bit is set as well
+            return permissions == null
+                    || permissions.contains("x")
+                    || permissions.contains("s")
+                    || permissions.contains("t");
         }
     }
 }

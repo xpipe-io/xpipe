@@ -3,11 +3,13 @@ package io.xpipe.app.util;
 import lombok.Value;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Stream;
@@ -67,24 +69,25 @@ public class StreamCharset {
     byte[] byteOrderMark;
 
     public static InputStreamReader detectedReader(InputStream inputStream) throws Exception {
-        StreamCharset detected = null;
-        for (var charset : StreamCharset.COMMON) {
-            if (charset.hasByteOrderMark()) {
-                inputStream.mark(charset.getByteOrderMark().length);
-                var bom = inputStream.readNBytes(charset.getByteOrderMark().length);
-                inputStream.reset();
-                if (Arrays.equals(bom, charset.getByteOrderMark())) {
-                    detected = charset;
-                    break;
-                }
-            }
-        }
+        return detect(inputStream).reader(inputStream);
+    }
 
-        if (detected == null) {
-            detected = StreamCharset.UTF8;
-        }
-
-        return detected.reader(inputStream);
+    // Requires a stream that supports mark and reset, as the byte order mark is not consumed.
+    // Longer marks are checked first, as the mark of UTF-32 LE starts with the one of UTF-16 LE
+    public static StreamCharset detect(InputStream inputStream) throws IOException {
+        inputStream.mark(4);
+        var start = inputStream.readNBytes(4);
+        inputStream.reset();
+        return ALL.stream()
+                .filter(StreamCharset::hasByteOrderMark)
+                .sorted(Comparator.comparingInt((StreamCharset c) -> c.getByteOrderMark().length)
+                        .reversed())
+                .filter(c -> {
+                    var bom = c.getByteOrderMark();
+                    return start.length >= bom.length && Arrays.equals(start, 0, bom.length, bom, 0, bom.length);
+                })
+                .findFirst()
+                .orElse(UTF8);
     }
 
     public String read(byte[] b) throws Exception {

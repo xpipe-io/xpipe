@@ -1,10 +1,8 @@
 package io.xpipe.app.storage;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Value;
-import lombok.With;
 import lombok.extern.jackson.Jacksonized;
 
 import java.util.List;
@@ -16,13 +14,12 @@ import java.util.UUID;
 @AllArgsConstructor
 public class DataStoreCategoryConfig {
 
-    @With
     DataStoreColor color;
 
     Boolean dontAllowScripts;
     Boolean confirmAllModifications;
+    Boolean disableAgentInteraction;
 
-    @With
     Boolean sync;
 
     Boolean confirmAllConfigurationChanges;
@@ -30,13 +27,14 @@ public class DataStoreCategoryConfig {
     UUID defaultGatewayStore;
 
     public static DataStoreCategoryConfig empty() {
-        return new DataStoreCategoryConfig(null, null, null, null, null, null, null);
+        return new DataStoreCategoryConfig(null, null, null, null, null, null, null, null);
     }
 
     public static DataStoreCategoryConfig merge(List<DataStoreCategoryConfig> configs) {
         DataStoreColor color = null;
         Boolean dontAllowScripts = null;
         Boolean warnOnAllModifications = null;
+        Boolean disableAgentInteraction = null;
         Boolean sync = null;
         Boolean confirmAllConfigurationChanges = null;
         UUID defaultIdentityStore = null;
@@ -51,6 +49,9 @@ public class DataStoreCategoryConfig {
             }
             if (warnOnAllModifications == null) {
                 warnOnAllModifications = config.confirmAllModifications;
+            }
+            if (disableAgentInteraction == null) {
+                disableAgentInteraction = config.disableAgentInteraction;
             }
             if (defaultIdentityStore == null) {
                 defaultIdentityStore = config.defaultIdentityStore;
@@ -69,6 +70,7 @@ public class DataStoreCategoryConfig {
                 color,
                 dontAllowScripts,
                 warnOnAllModifications,
+                disableAgentInteraction,
                 sync,
                 confirmAllConfigurationChanges,
                 defaultIdentityStore,

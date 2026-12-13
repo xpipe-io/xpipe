@@ -33,32 +33,60 @@ public class HttpProxy {
         var envOrder = List.of("HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy");
         for (String s : envOrder) {
             var env = System.getenv(s);
-            if (env != null) {
-                try {
-                    var parsed = URI.create(env);
-                    var isSocks = parsed.getScheme() != null && parsed.getScheme().equals("socks5");
-                    var host = parsed.getHost();
-                    var port = parsed.getPort() != -1 ? parsed.getPort() : isSocks ? 1080 : 8080;
-                    var userInfo = parsed.getRawUserInfo();
-                    var separatorIndex = userInfo != null ? userInfo.indexOf(':') : -1;
-                    var user = userInfo != null
-                            ? decodeUserInfo(separatorIndex != -1 ? userInfo.substring(0, separatorIndex) : userInfo)
-                            : null;
-                    if (user != null && user.isBlank()) {
-                        user = null;
+            var parsed = env != null ? parseProxyUrl(env) : Optional.<HttpProxy>empty();
+            if (parsed.isPresent()) {
+                return parsed;
+            }
+        }
+
+        if (OsType.ofLocal() == OsType.WINDOWS) {
+            var enabled = WindowsRegistry.local().readIntegerValueIfPresent(WindowsRegistry.HKEY_CURRENT_USER,
+                    "Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings", "ProxyEnable");
+            if (enabled.orElse(0) != 0) {
+                var server = WindowsRegistry.local().readStringValueIfPresent(WindowsRegistry.HKEY_CURRENT_USER,
+                        "Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings", "ProxyServer");
+                // Either host:port or a list like http=host:port;https=host:port;socks=host:port
+                for (String part : server.orElse("").split(";")) {
+                    if (!part.contains("=") || part.startsWith("http")) {
+                        var parsed = parseProxyUrl(part.substring(part.indexOf('=') + 1));
+                        if (parsed.isPresent()) {
+                            return parsed;
+                        }
                     }
-                    var pass = separatorIndex != -1 ? decodeUserInfo(userInfo.substring(separatorIndex + 1)) : null;
-                    if (pass != null && pass.isBlank()) {
-                        pass = null;
-                    }
-                    return Optional.of(new HttpProxy(
-                            host, port, user, pass != null ? InPlaceSecretValue.of(pass) : null, isSocks));
-                } catch (IllegalArgumentException ignored) {
                 }
             }
         }
 
         return Optional.empty();
+    }
+
+    private static Optional<HttpProxy> parseProxyUrl(String value) {
+        try {
+            var parsed = URI.create(value.contains("://") ? value.strip() : "http://" + value.strip());
+            var host = parsed.getHost();
+            if (host == null) {
+                return Optional.empty();
+            }
+
+            var isSocks = parsed.getScheme().startsWith("socks");
+            var port = parsed.getPort() != -1 ? parsed.getPort() : isSocks ? 1080 : 8080;
+            var userInfo = parsed.getRawUserInfo();
+            var separatorIndex = userInfo != null ? userInfo.indexOf(':') : -1;
+            var user = userInfo != null
+                    ? decodeUserInfo(separatorIndex != -1 ? userInfo.substring(0, separatorIndex) : userInfo)
+                    : null;
+            if (user != null && user.isBlank()) {
+                user = null;
+            }
+            var pass = separatorIndex != -1 ? decodeUserInfo(userInfo.substring(separatorIndex + 1)) : null;
+            if (pass != null && pass.isBlank()) {
+                pass = null;
+            }
+            return Optional.of(
+                    new HttpProxy(host, port, user, pass != null ? InPlaceSecretValue.of(pass) : null, isSocks));
+        } catch (IllegalArgumentException ignored) {
+            return Optional.empty();
+        }
     }
 
     public static Map<String, String> getEnvironmentVariables() {

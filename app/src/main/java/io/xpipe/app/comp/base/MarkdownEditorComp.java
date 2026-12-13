@@ -7,10 +7,8 @@ import io.xpipe.app.util.FileOpener;
 import javafx.application.Platform;
 import javafx.beans.property.Property;
 import javafx.scene.control.Button;
-import javafx.scene.control.TextArea;
 import javafx.scene.layout.AnchorPane;
 import javafx.scene.layout.Region;
-import javafx.scene.layout.StackPane;
 
 import atlantafx.base.theme.Styles;
 import lombok.Builder;
@@ -48,18 +46,6 @@ public class MarkdownEditorComp extends RegionStructureBuilder<AnchorPane, Markd
         markdown.prefWidthProperty().bind(pane.prefWidthProperty());
         markdown.prefHeightProperty().bind(pane.prefHeightProperty());
         return new Structure(pane, markdown, editButton);
-    }
-
-    @Value
-    @Builder
-    public static class TextAreaStructure implements RegionStructure<StackPane> {
-        StackPane pane;
-        TextArea textArea;
-
-        @Override
-        public StackPane get() {
-            return pane;
-        }
     }
 
     @Value

@@ -4,6 +4,7 @@ import io.xpipe.app.comp.base.ModalButton;
 import io.xpipe.app.core.AppCache;
 import io.xpipe.app.core.AppProperties;
 import io.xpipe.app.issue.ErrorEventFactory;
+import io.xpipe.app.prefs.UpdateChannel;
 import io.xpipe.app.util.Hyperlinks;
 import io.xpipe.app.util.OsType;
 
@@ -61,7 +62,7 @@ public class GitHubUpdater extends UpdateHandler {
                 downloadFile,
                 changelogString,
                 lastUpdateCheckResult.getValue().getAssetType(),
-                lastUpdateCheckResult.getValue().isSecurityOnly());
+                lastUpdateCheckResult.getValue().getChannel());
         preparedUpdate.setValue(rel);
     }
 
@@ -78,7 +79,14 @@ public class GitHubUpdater extends UpdateHandler {
             AppCache.update("performedUpdate", performedUpdate);
 
             var a = p.getAssetType();
-            a.installLocal(downloadFile);
+            // If the last update did not succeed, an incremental msi update might not work again
+            var lastFailed = getPerformedUpdate() != null && !isUpdateSucceeded();
+            if (lastFailed && a instanceof AppInstaller.InstallerAssetType.Msi msi) {
+                event("Last update failed, performing reinstall");
+                msi.installLocal(downloadFile, true);
+            } else {
+                a.installLocal(downloadFile);
+            }
         } catch (Throwable t) {
             ErrorEventFactory.fromThrowable(t).handle();
             preparedUpdate.setValue(null);
@@ -109,8 +117,8 @@ public class GitHubUpdater extends UpdateHandler {
         }
     }
 
-    public synchronized AvailableRelease refreshUpdateCheckImpl(boolean first, boolean securityOnly) throws Exception {
-        var rel = AppDownloads.queryLatestVersion(first, securityOnly);
+    public synchronized AvailableRelease refreshUpdateCheckImpl(boolean first, UpdateChannel channel) throws Exception {
+        var rel = AppDownloads.queryLatestVersion(first, channel);
         event("Determined latest suitable release " + rel.getTag());
         var isUpdate = isUpdate(rel.getTag());
         var assetType = AppInstaller.getSuitablePlatformAsset();
@@ -124,7 +132,7 @@ public class GitHubUpdater extends UpdateHandler {
                 assetType,
                 Instant.now(),
                 isUpdate,
-                securityOnly));
+                channel));
         return lastUpdateCheckResult.getValue();
     }
 }

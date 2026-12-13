@@ -1,7 +1,7 @@
 package io.xpipe.ext.system.podman;
 
 import io.xpipe.app.issue.ErrorEventFactory;
-import io.xpipe.app.process.CommandSupport;
+import io.xpipe.app.process.ExecutableLookup;
 import io.xpipe.app.process.ShellControl;
 import io.xpipe.app.storage.DataStoreEntry;
 import io.xpipe.app.storage.DataStoreEntryRef;
@@ -31,6 +31,11 @@ public class PodmanCmdStore
     }
 
     @Override
+    public void enableShowAll() {
+        setState(getState().toBuilder().showNonRunning(true).build());
+    }
+
+    @Override
     public boolean removeLeftovers() {
         return false;
     }
@@ -56,9 +61,7 @@ public class PodmanCmdStore
                         .toList());
         return l.stream()
                 .map(s -> {
-                    boolean running = s.getStatus().startsWith("running")
-                            || s.getStatus().startsWith("up")
-                            || s.getStatus().startsWith("Up");
+                    boolean running = s.getStatus().startsWith("Up");
                     var c = PodmanContainerStore.builder()
                             .cmd(getSelfEntry().ref())
                             .containerName(s.getName())
@@ -82,13 +85,15 @@ public class PodmanCmdStore
     private void updateState(ShellControl host) throws Exception {
         var out = new PodmanCommandView(host).version();
 
-        var namePattern = Pattern.compile("Server:\\s+(.+)");
-        var nameMatcher = namePattern.matcher(out);
-        var name = nameMatcher.find() ? nameMatcher.group(1) : null;
+        // With a remote connection, the output contains a client and a server section with their own versions
+        var nameMatcher = Pattern.compile("(?m)^Server:\\s+(.+)$").matcher(out);
+        var hasServer = nameMatcher.find();
+        var name = hasServer ? nameMatcher.group(1).strip() : null;
 
-        var versionPattern = Pattern.compile("Version:\\s+(.+)");
-        var versionMatcher = versionPattern.matcher(out);
-        var version = versionMatcher.find() ? versionMatcher.group(1) : null;
+        var versionMatcher = Pattern.compile("(?m)^Version:\\s+(.+)$").matcher(out);
+        var version = versionMatcher.find(hasServer ? nameMatcher.end() : 0)
+                ? versionMatcher.group(1).strip()
+                : null;
 
         setState(getState().toBuilder()
                 .running(true)
@@ -101,7 +106,7 @@ public class PodmanCmdStore
     public List<? extends DataStoreEntryRef<? extends FixedChildStore>> listChildren() throws Exception {
         var sc = getHost().getStore().getOrStartSession();
         var view = new PodmanCommandView(sc);
-        CommandSupport.isSupported(() -> view.isSupported(), "Podman CLI", host.get());
+        ExecutableLookup.isSupported(() -> view.isSupported(), sc, "podman", "Podman CLI", host.get());
         var running = view.isDaemonRunning();
         if (!running) {
             setState(getState().toBuilder().running(false).build());
@@ -119,7 +124,7 @@ public class PodmanCmdStore
     public static class State extends DataStoreState {
         String serverName;
         String version;
-        boolean running;
+        Boolean running;
         boolean showNonRunning;
     }
 }

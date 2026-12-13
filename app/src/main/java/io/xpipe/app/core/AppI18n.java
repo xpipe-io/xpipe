@@ -13,14 +13,17 @@ import javafx.beans.binding.Bindings;
 import javafx.beans.property.Property;
 import javafx.beans.value.ObservableValue;
 
+import java.lang.ref.WeakReference;
 import java.util.*;
 
 public class AppI18n {
 
     private static AppI18n INSTANCE;
+    // Captured before the default locale is overridden, so that formatting can keep following the OS settings
+    private static final Locale OS_FORMAT_LOCALE = Locale.getDefault(Locale.Category.FORMAT);
     private final Property<AppI18nData> currentLanguage = new GlobalObjectProperty<>();
     private final Property<SupportedLocale> currentLocale = new GlobalObjectProperty<>();
-    private final Map<String, ObservableValue<String>> observableCache = new HashMap<>();
+    private final Map<String, WeakReference<ObservableValue<String>>> observableCache = new HashMap<>();
     private AppI18nData english;
 
     public AppI18n() {
@@ -53,7 +56,7 @@ public class AppI18n {
     }
 
     public static ObservableValue<String> observable(ObservableValue<String> s, Object... vars) {
-        return BindingsHelper.flatMap(s, v -> v != null ? INSTANCE.observableImpl(v, vars) : null);
+        return BindingsHelper.flatMapNullable(s, v -> v != null ? INSTANCE.observableImpl(v, vars) : null);
     }
 
     public static String get(String s, Object... vars) {
@@ -78,7 +81,8 @@ public class AppI18n {
                 return binding;
             }
 
-            var found = observableCache.get(key);
+            var ref = observableCache.get(key);
+            var found = ref != null ? ref.get() : null;
             if (found != null) {
                 return found;
             }
@@ -88,7 +92,8 @@ public class AppI18n {
                         return getLocalised(key, vars);
                     },
                     currentLanguage);
-            observableCache.put(key, binding);
+            observableCache.values().removeIf(r -> r.get() == null);
+            observableCache.put(key, new WeakReference<>(binding));
             return binding;
         }
     }
@@ -96,7 +101,7 @@ public class AppI18n {
     private void load() throws Exception {
         if (english == null) {
             english = AppI18nData.load(SupportedLocale.getEnglish());
-            Locale.setDefault(Locale.ENGLISH);
+            setDefaultLocale(Locale.ENGLISH);
 
             // Load bundled JDK locale resources by initializing the classes
             for (var value : SupportedLocale.values()) {
@@ -113,7 +118,7 @@ public class AppI18n {
                             var newValue = n != null ? AppI18nData.load(n) : null;
                             PlatformThread.runLaterIfNeeded(() -> {
                                 currentLanguage.setValue(newValue);
-                                Locale.setDefault(n != null ? n.getLocale() : Locale.ENGLISH);
+                                setDefaultLocale(n != null ? n.getLocale() : Locale.ENGLISH);
                             });
                         } catch (Exception e) {
                             ErrorEventFactory.fromThrowable(e).handle();
@@ -122,6 +127,11 @@ public class AppI18n {
                 });
             }
         }
+    }
+
+    private static void setDefaultLocale(Locale locale) {
+        Locale.setDefault(locale);
+        Locale.setDefault(Locale.Category.FORMAT, OS_FORMAT_LOCALE);
     }
 
     private String getKey(String s) {

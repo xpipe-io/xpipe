@@ -16,13 +16,6 @@ public class RemoteDesktopDockEntry {
     ControllableWindowProcess process;
     RemoteDesktopDockContentEntry internal;
 
-    Integer initialWidth;
-    Integer initialHeight;
-
-    public boolean requiresRestart(int w, int h) {
-        return isExternal() && (w != getInitialWidth() || h != getInitialHeight());
-    }
-
     public boolean isInternal() {
         return internal != null;
     }

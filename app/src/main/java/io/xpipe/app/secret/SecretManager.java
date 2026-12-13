@@ -3,7 +3,6 @@ package io.xpipe.app.secret;
 import io.xpipe.app.issue.TrackEvent;
 import io.xpipe.app.process.CountDown;
 import io.xpipe.app.process.SecretReference;
-import io.xpipe.app.util.GlobalTimer;
 import io.xpipe.app.util.SecretValue;
 import lombok.Value;
 
@@ -94,10 +93,12 @@ public class SecretManager {
                 CountDown.of(),
                 interactive,
                 false);
-        p.preAdvance(sub);
-        var r = p.process(prompt);
-        completeRequest(uuid);
-        return r;
+        try {
+            p.preAdvance(sub);
+            return p.process(prompt);
+        } finally {
+            completeRequest(uuid);
+        }
     }
 
     public static synchronized List<SecretQueryProgress> completeRequest(UUID request) {

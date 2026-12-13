@@ -1,8 +1,8 @@
 package io.xpipe.app.hub.list;
 
 import io.xpipe.app.comp.SimpleRegionBuilder;
-import io.xpipe.app.hub.entry.StoreEntryWrapper;
 import io.xpipe.app.hub.section.StoreSection;
+import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.storage.DataStoreEntry;
 import io.xpipe.app.util.BooleanScope;
 
@@ -42,17 +42,15 @@ public class StoreEntryBatchSelectComp extends SimpleRegionBuilder {
             });
         });
 
-        StoreViewState.get().getBatchModeSelection().getList().addListener((ListChangeListener<
-                        ? super StoreEntryWrapper>)
-                c -> {
-                    if (selfUpdate.get()) {
-                        return;
-                    }
+        Listeners.listenListWeak(cb, StoreViewState.get().getBatchModeSelection().getList(), (box, ignored) -> {
+            if (selfUpdate.get()) {
+                return;
+            }
 
-                    Platform.runLater(() -> {
-                        externalUpdate(cb);
-                    });
-                });
+            Platform.runLater(() -> {
+                externalUpdate(box);
+            });
+        });
         section.getShownChildren().getList().addListener((ListChangeListener<? super StoreSection>) c -> {
             if (selfUpdate.get()) {
                 return;

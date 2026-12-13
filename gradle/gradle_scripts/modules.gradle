@@ -34,12 +34,6 @@ extraJavaModuleInfo {
 }
 
 extraJavaModuleInfo {
-    module("io.sentry:sentry", "io.sentry") {
-        exportAllPackages()
-    }
-}
-
-extraJavaModuleInfo {
     module("io.modelcontextprotocol.sdk:mcp-core", "io.modelcontextprotocol.sdk.mcp") {
         mergeJar("io.modelcontextprotocol.sdk:mcp-json-jackson3")
         overrideModuleName()
@@ -67,12 +61,6 @@ extraJavaModuleInfo {
 
 extraJavaModuleInfo {
     module("org.reactivestreams:reactive-streams", "org.reactivestreams") {
-        exportAllPackages()
-    }
-}
-
-extraJavaModuleInfo {
-    module("com.google.zxing:core", "com.google.zxing") {
         exportAllPackages()
     }
 }

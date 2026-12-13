@@ -1,10 +1,7 @@
-import org.gradle.nativeplatform.platform.internal.DefaultNativePlatform
-
-def currentOS = DefaultNativePlatform.currentOperatingSystem
 def platform = null
-if (currentOS.isWindows()) {
+if (os.isWindows()) {
     platform = 'win'
-} else if (currentOS.isMacOsX()) {
+} else if (os.isMacOsX()) {
     platform = 'mac'
 } else {
     platform = 'linux'

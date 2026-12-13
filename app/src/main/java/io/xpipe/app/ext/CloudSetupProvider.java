@@ -7,10 +7,12 @@ import java.util.*;
 
 public interface CloudSetupProvider {
 
-    List<CloudSetupProvider> ALL = new ArrayList<>();
+    static List<CloudSetupProvider> getAll() {
+        return Loader.ALL;
+    }
 
     static Optional<CloudSetupProvider> byId(String id) {
-        return ALL.stream().filter(d -> d.getId().equalsIgnoreCase(id)).findAny();
+        return getAll().stream().filter(d -> d.getId().equalsIgnoreCase(id)).findAny();
     }
 
     String getId();
@@ -27,17 +29,14 @@ public interface CloudSetupProvider {
 
     class Loader implements ModuleLayerLoader {
 
-        @Override
-        public void init(ModuleLayer layer) {
-            ALL.addAll(ServiceLoader.load(layer, CloudSetupProvider.class).stream()
-                    .sorted(Comparator.comparing(p -> p.type().getModule().getName()))
-                    .map(p -> p.get())
-                    .toList());
-        }
+        private static List<CloudSetupProvider> ALL = List.of();
 
         @Override
-        public boolean initForCli() {
-            return false;
+        public void init(ModuleLayer layer) {
+            ALL = ServiceLoader.load(layer, CloudSetupProvider.class).stream()
+                    .sorted(Comparator.comparing(p -> p.type().getModule().getName()))
+                    .map(p -> p.get())
+                    .toList();
         }
     }
 }

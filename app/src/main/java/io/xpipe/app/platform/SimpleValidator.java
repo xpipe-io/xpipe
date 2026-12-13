@@ -9,6 +9,7 @@ import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.value.ChangeListener;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 public class SimpleValidator implements Validator {
@@ -60,6 +61,13 @@ public class SimpleValidator implements Validator {
      */
     public ValidationResult getValidationResult() {
         return validationResultProperty.get();
+    }
+
+    @Override
+    public List<Check> getFailedChecks() {
+        return checks.keySet().stream()
+                .filter(check -> !check.getValidationResult().getMessages().isEmpty())
+                .toList();
     }
 
     /**

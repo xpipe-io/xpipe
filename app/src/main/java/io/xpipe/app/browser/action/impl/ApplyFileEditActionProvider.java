@@ -35,14 +35,18 @@ public class ApplyFileEditActionProvider implements ActionProvider {
 
         @Override
         public void executeImpl() throws Exception {
-            output.beforeTransfer();
-            try (var out = output.open()) {
-                input.open().transferTo(out);
-            }
             try {
-                output.onFinish();
+                output.beforeTransfer();
+                try (var out = output.open()) {
+                    input.open().transferTo(out);
+                }
             } finally {
-                input.onFinish();
+                // Also run on failure to close elevated shells and restore a broken sudoers file
+                try {
+                    output.onFinish();
+                } finally {
+                    input.onFinish();
+                }
             }
         }
 

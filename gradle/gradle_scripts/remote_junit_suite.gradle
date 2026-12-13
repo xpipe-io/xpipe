@@ -5,8 +5,6 @@ apply from: "$rootDir/gradle/gradle_scripts/junit.gradle"
 testing {
     suites {
         remoteTest(JvmTestSuite) {
-            useJUnitJupiter()
-
             dependencies {
                 implementation project()
             }
@@ -24,7 +22,7 @@ testing {
                                 propertyName("writeSysOut"), "true",
                                 propertyName("writeLogs"), "false",
                                 propertyName("logLevel"), "trace",
-                                propertyName("beacon", "port"), "21723",
+                                propertyName("beaconPort"), "21723",
                                 propertyName("beacon", "printMessages"), "true"
                         )
                         def daemonArgsString = daemonArgs.entrySet().stream()
@@ -32,7 +30,7 @@ testing {
                                 .collect(Collectors.joining(" "))
 
                         systemProperty propertyName("beacon", "daemonArgs"), daemonArgsString
-                        systemProperty propertyName("beacon", "port"), "21723"
+                        systemProperty propertyName("beaconPort"), "21723"
                     }
                 }
             }

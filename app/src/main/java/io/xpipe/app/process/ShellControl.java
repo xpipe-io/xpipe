@@ -1,5 +1,6 @@
 package io.xpipe.app.process;
 
+import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.store.DataStore;
 import io.xpipe.app.store.StatefulDataStore;
 import io.xpipe.app.util.FailableConsumer;
@@ -298,6 +299,39 @@ public interface ShellControl extends ProcessControl {
     CommandControl command(CommandBuilder builder);
 
     void exitAndWait() throws IOException;
+
+    default void finalize(boolean force) {
+        if (!getLock().tryLock()) {
+            killExternal();
+            return;
+        }
+
+        try {
+            if (isSubShellActive()) {
+                killExternal();
+                return;
+            }
+
+            if (force) {
+                kill();
+                return;
+            }
+
+            try {
+                exitAndWait();
+                var parent = getParentControl();
+                while (parent.isPresent()) {
+                    parent.get().exitAndWait();
+                    parent = parent.get().getParentControl();
+                }
+            } catch (Exception e) {
+                ErrorEventFactory.fromThrowable(e).omit().handle();
+                kill();
+            }
+        } finally {
+            getLock().unlock();
+        }
+    }
 
     SudoCache getSudoCache();
 }

@@ -91,7 +91,7 @@ public class TerminalLauncher {
         }
 
         if (formatScript) {
-            content = t.prepareScriptContent(processControl, content);
+            content = t.prepareTerminalInitScriptContent(processControl, content);
         }
 
         return content;
@@ -112,7 +112,8 @@ public class TerminalLauncher {
                             type.shouldClear()
                                     && AppPrefs.get().clearTerminalOnInit().get()
                                     && !AppPrefs.get().developerPrintInitFiles().get(),
-                            TerminalInitFunction.none()),
+                            TerminalInitFunction.none(),
+                            true),
                     true,
                     false);
             var singlePane = new TerminalPaneConfiguration(UUID.randomUUID(), title, 0, script, sc.getShellDialect());
@@ -153,7 +154,8 @@ public class TerminalLauncher {
                     !log && clear,
                     config.getProcessControl() instanceof ShellControl
                             ? type.additionalInitCommands()
-                            : TerminalInitFunction.none());
+                            : TerminalInitFunction.none(),
+                    true);
             TerminalLauncherManager.submitAsync(
                     config.getRequest(), config.getProcessControl(), terminalConfig, config.getDirectory());
 
@@ -255,7 +257,7 @@ public class TerminalLauncher {
                 && TerminalProxyManager.getProxy().isEmpty()) {
             throw ErrorEventFactory.expected(
                     new IllegalStateException(
-                            "The currently active terminal multiplexer is only supported with a WSL terminal environment on Windows"));
+                            "The currently active terminal multiplexer is only supported with a WSL terminal environment on Windows. Select one above this setting to make it work"));
         }
 
         var control = TerminalProxyManager.getProxy().orElse(LocalShell.getShell());
@@ -376,14 +378,13 @@ public class TerminalLauncher {
             return Optional.empty();
         }
 
-        // We can't track sessions inside another environment, so map the ids to the proxy container process
-        var proxyContainerLaunchRequest = UUID.randomUUID();
-        for (TerminalPaneConfiguration pane : launchConfiguration.getPanes()) {
-            TerminalView.get().addSubstitution(pane.getRequest(), proxyContainerLaunchRequest);
-        }
-
         var panes = new ArrayList<TerminalPaneConfiguration>();
         for (TerminalPaneConfiguration pane : launchConfiguration.getPanes()) {
+            // We can't track sessions inside another environment, so map the id to the proxy container process
+            // Each pane runs its own container process, so they can't share one id
+            var proxyContainerLaunchRequest = UUID.randomUUID();
+            TerminalView.get().addSubstitution(pane.getRequest(), proxyContainerLaunchRequest);
+
             var openCommand = pane.getDialectLaunchCommand().buildSimple();
             var launchCommand = proxyControl
                     .get()

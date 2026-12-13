@@ -7,20 +7,18 @@ import io.xpipe.app.core.AppFontSizes;
 import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.hub.creation.StoreChoicePopover;
 import io.xpipe.app.hub.creation.StoreCreationDialog;
-import io.xpipe.app.hub.entry.StoreEntryWrapper;
 import io.xpipe.app.hub.list.StoreViewState;
 import io.xpipe.app.identity.NoIdentityStrategy;
 import io.xpipe.app.identity.SshIdentityStrategy;
 import io.xpipe.app.platform.LabelGraphic;
-import io.xpipe.app.platform.MenuHelper;
+import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.PlatformThread;
-import io.xpipe.app.prefs.AppPrefs;
-import io.xpipe.app.prefs.DataStorageAccessType;
-import io.xpipe.app.secret.DataStorageAccessHandler;
 import io.xpipe.app.secret.OptionalEncryptedValue;
 import io.xpipe.app.secret.SecretNoneStrategy;
 import io.xpipe.app.secret.SecretRetrievalStrategy;
+import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.storage.DataStorage;
+import io.xpipe.app.storage.DataStorageSyncHandler;
 import io.xpipe.app.storage.DataStoreAccessScope;
 import io.xpipe.app.storage.DataStoreEntry;
 import io.xpipe.app.storage.DataStoreEntryRef;
@@ -31,9 +29,9 @@ import javafx.beans.binding.Bindings;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.Property;
 import javafx.beans.property.SimpleStringProperty;
+import javafx.beans.value.ObservableBooleanValue;
 import javafx.beans.value.ObservableValue;
 import javafx.collections.FXCollections;
-import javafx.collections.ListChangeListener;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.skin.ComboBoxListViewSkin;
 import javafx.scene.input.KeyCode;
@@ -47,6 +45,7 @@ import atlantafx.base.theme.Styles;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public class IdentitySelectComp extends RegionBuilder<HBox> {
 
@@ -55,34 +54,32 @@ public class IdentitySelectComp extends RegionBuilder<HBox> {
     private final Property<SecretRetrievalStrategy> password;
     private final Property<SshIdentityStrategy> identityStrategy;
     private final boolean allowUserInput;
+    private final ObservableBooleanValue syncedBase;
 
     public IdentitySelectComp(
             ObjectProperty<DataStoreEntryRef<IdentityStore>> selectedReference,
             Property<String> inPlaceUser,
             Property<SecretRetrievalStrategy> password,
             Property<SshIdentityStrategy> identityStrategy,
-            boolean allowUserInput) {
+            boolean allowUserInput,
+            ObservableBooleanValue syncedBase) {
         this.selectedReference = selectedReference;
         this.inPlaceUser = inPlaceUser;
         this.password = password;
         this.identityStrategy = identityStrategy;
         this.allowUserInput = allowUserInput;
+        this.syncedBase = syncedBase;
     }
 
     private void addNamedIdentity() {
-        var synced = DataStorage.get().getStoreEntries().stream()
-                .map(entry -> entry.getStore() instanceof SyncedIdentityStore p ? p : null)
-                .filter(s -> s != null)
-                .findFirst();
-        if (synced.isPresent() && AppPrefs.get().enableGitStorage().get()) {
-            var pass = OptionalEncryptedValue.of(password.getValue(), DataStoreAccessScope.encryption());
-            if (pass == null) {
-                pass = OptionalEncryptedValue.of(new SecretNoneStrategy(), DataStoreAccessScope.encryption());
-            }
-            var ssh = OptionalEncryptedValue.of(identityStrategy.getValue(), DataStoreAccessScope.encryption());
-            if (ssh == null) {
-                ssh = OptionalEncryptedValue.of(new NoIdentityStrategy(), DataStoreAccessScope.encryption());
-            }
+        var pass = OptionalEncryptedValue.of(
+                password.getValue() != null ? password.getValue() : new SecretNoneStrategy(),
+                DataStoreAccessScope.encryption());
+        var ssh = OptionalEncryptedValue.of(
+                identityStrategy.getValue() != null ? identityStrategy.getValue() : new NoIdentityStrategy(),
+                DataStoreAccessScope.encryption());
+
+        if (DataStorageSyncHandler.getInstance().getSettings().isEnabled() && syncedBase.get()) {
             var id = SyncedIdentityStore.builder()
                     .username(inPlaceUser.getValue())
                     .password(pass)
@@ -92,14 +89,6 @@ public class IdentitySelectComp extends RegionBuilder<HBox> {
             return;
         }
 
-        var pass = OptionalEncryptedValue.of(password.getValue(), DataStoreAccessScope.encryption());
-        if (pass == null) {
-            pass = OptionalEncryptedValue.of(new SecretNoneStrategy(), DataStoreAccessScope.encryption());
-        }
-        var ssh = OptionalEncryptedValue.of(identityStrategy.getValue(), DataStoreAccessScope.encryption());
-        if (ssh == null) {
-            ssh = OptionalEncryptedValue.of(new NoIdentityStrategy(), DataStoreAccessScope.encryption());
-        }
         var id = LocalIdentityStore.builder()
                 .username(inPlaceUser.getValue())
                 .password(pass)
@@ -127,6 +116,13 @@ public class IdentitySelectComp extends RegionBuilder<HBox> {
             return;
         }
 
+        if (DataStorage.get().getEffectiveReadOnlyState(id.get())) {
+            ErrorEventFactory.fromMessage("Unable to edit " + id.get().getName() + " as it is read-only")
+                    .expected()
+                    .handle();
+            return;
+        }
+
         StoreCreationDialog.showEdit(id.get(), id.get().getStore(), true, false, ignored -> {
             PlatformThread.runLaterIfNeeded(() -> {
                 selectedReference.set(null);
@@ -151,7 +147,10 @@ public class IdentitySelectComp extends RegionBuilder<HBox> {
                 addNamedIdentity();
             }
         });
-        addButton.describe(d -> d.nameKey("addReusableIdentity"));
+        addButton.describe(d -> d.name(Bindings.createStringBinding(
+                () -> AppI18n.get(selectedReference.get() != null ? "identityEdit" : "addReusableIdentity"),
+                selectedReference,
+                AppI18n.activeLanguage())));
 
         var nodes = new ArrayList<BaseRegionBuilder<?, ?>>();
         nodes.add(createComboBox());
@@ -169,21 +168,25 @@ public class IdentitySelectComp extends RegionBuilder<HBox> {
         return layout.build();
     }
 
-    private String formatName(DataStoreEntry storeEntry) {
+    private static String formatName(DataStoreEntry storeEntry) {
         if (storeEntry.getValidity() == DataStoreEntry.Validity.LOAD_FAILED) {
             return storeEntry.getName();
         }
 
-        IdentityStore id = storeEntry.getStore().asNeeded();
-        var suffix = id instanceof LocalIdentityStore
-                ? AppI18n.get("localIdentity")
-                : id.getClass().getSimpleName().equals("PasswordManagerIdentityStore")
-                        ? AppI18n.get("passwordManagerIdentity")
-                        : id.getClass().getSimpleName().equals("MultiIdentityStore") ?
-                AppI18n.get("multiIdentity") : AppI18n.get("syncedIdentity");
+        // The provider ids of all identity types are also their translation keys
+        var suffix = AppI18n.get(storeEntry.getProvider().getId());
         var restricted = storeEntry.getAccessScope().isAccessSubRestricted();
         var restrictedSuffix = restricted ? " [" + AppI18n.get("restrictedAccess") + "]" : "";
         return storeEntry.getName() + " [" + suffix + "]" + restrictedSuffix;
+    }
+
+    private static void fillMap(Map<String, DataStoreEntryRef<IdentityStore>> map) {
+        map.clear();
+        for (DataStoreEntry storeEntry : DataStorage.get().getStoreEntries()) {
+            if (storeEntry.getValidity().isUsable() && storeEntry.getStore() instanceof IdentityStore) {
+                map.put(formatName(storeEntry), storeEntry.ref());
+            }
+        }
     }
 
     private void applyRef(DataStoreEntryRef<IdentityStore> newRef) {
@@ -192,25 +195,10 @@ public class IdentitySelectComp extends RegionBuilder<HBox> {
 
     private BaseRegionBuilder<?, ?> createComboBox() {
         var map = new LinkedHashMap<String, DataStoreEntryRef<IdentityStore>>();
-        for (DataStoreEntry storeEntry : DataStorage.get().getStoreEntries()) {
-            if (storeEntry.getValidity().isUsable() && storeEntry.getStore() instanceof IdentityStore) {
-                map.put(formatName(storeEntry), storeEntry.ref());
-            }
-        }
+        fillMap(map);
+        Runnable updateMap = () -> fillMap(map);
 
-        Runnable updateMap = () -> {
-            map.clear();
-            for (DataStoreEntry storeEntry : DataStorage.get().getStoreEntries()) {
-                if (storeEntry.getValidity().isUsable() && storeEntry.getStore() instanceof IdentityStore) {
-                    map.put(formatName(storeEntry), storeEntry.ref());
-                }
-            }
-        };
-
-        StoreViewState.get().getAllEntries().getList().addListener((ListChangeListener<? super StoreEntryWrapper>)
-                c -> {
-                    updateMap.run();
-                });
+        Listeners.listenListWeak(map, StoreViewState.get().getAllEntries().getList(), (m, ignored) -> fillMap(m));
 
         selectedReference.addListener((observable, oldValue, newValue) -> {
             updateMap.run();
@@ -293,12 +281,12 @@ public class IdentitySelectComp extends RegionBuilder<HBox> {
             });
         });
 
-        combo.apply(struc -> {
+        combo.setSkinFactory(struc -> {
             var popover = new StoreChoicePopover<>(
                     null,
                     selectedReference,
                     IdentityStore.class,
-                    ref -> !MultiIdentityStore.isExclusivelyHeld(ref),
+                    ref -> !GroupIdentityStore.isExclusivelyHeld(ref),
                     StoreViewState.get().getAllIdentitiesCategory(),
                     null,
                     true,
@@ -315,6 +303,20 @@ public class IdentitySelectComp extends RegionBuilder<HBox> {
                 });
             });
 
+            return new ComboBoxListViewSkin<>(struc) {
+                @Override
+                public void show() {
+                    popover.show(struc);
+                }
+
+                @Override
+                public void hide() {
+                    popover.hide();
+                }
+            };
+        });
+
+        combo.apply(struc -> {
             struc.setOnKeyPressed(event -> {
                 if (!event.getCode().equals(KeyCode.ENTER)) {
                     return;
@@ -327,20 +329,6 @@ public class IdentitySelectComp extends RegionBuilder<HBox> {
                 struc.show();
                 event.consume();
             });
-
-            var skin = new ComboBoxListViewSkin<>(struc) {
-                @Override
-                public void show() {
-                    popover.show(struc);
-                }
-
-                @Override
-                public void hide() {
-                    popover.hide();
-                }
-            };
-            MenuHelper.fixComboBoxSkin(skin);
-            struc.setSkin(skin);
         });
 
         combo.apply(struc -> {

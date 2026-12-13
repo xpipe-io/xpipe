@@ -13,7 +13,8 @@ public class PropertiesFormatsParser {
     @SneakyThrows
     public static Map<String, String> parseLine(String line, String split, String quotes) {
         var map = new LinkedHashMap<String, String>();
-        var pattern = Pattern.compile("(\\w+?)\\s*" + split + "\\s*" + quotes + "(.+?)" + quotes);
+        var q = Pattern.quote(quotes);
+        var pattern = Pattern.compile("(\\w+?)\\s*" + Pattern.quote(split) + "\\s*" + q + "(.+?)" + q);
         var matcher = pattern.matcher(line);
         while (matcher.find()) {
             map.put(matcher.group(1), matcher.group(2));
@@ -41,7 +42,7 @@ public class PropertiesFormatsParser {
             }
 
             var keyName = line.substring(0, line.indexOf(split)).strip();
-            var value = line.substring(line.indexOf(split) + 1).strip();
+            var value = line.substring(line.indexOf(split) + split.length()).strip();
             if (value.startsWith("\"") && value.endsWith("\"")) {
                 value = value.substring(1, value.length() - 1);
             }

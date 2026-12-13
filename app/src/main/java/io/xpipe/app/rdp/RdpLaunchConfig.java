@@ -21,6 +21,11 @@ public class RdpLaunchConfig {
     SecretValue password;
     RdpLaunchConfigGateway gateway;
 
+    // IPv6 addresses need brackets so that their colons are not mistaken for the port separator
+    public String getBracketedHost() {
+        return host.contains(":") && !host.startsWith("[") ? "[" + host + "]" : host;
+    }
+
     public Optional<String> getDomain() {
         var domain = username.contains("\\") ? username.split("\\\\", 2)[0] : null;
         return Optional.ofNullable(domain);

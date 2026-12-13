@@ -1,7 +1,10 @@
 package io.xpipe.app.core;
 
+import io.xpipe.app.core.window.AppMainWindow;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.prefs.AppPrefs;
+import io.xpipe.app.update.AppDistributionType;
+import io.xpipe.app.webtop.WebtopDisplayScale;
 
 import javafx.stage.Screen;
 
@@ -10,31 +13,31 @@ import java.util.stream.IntStream;
 
 public class AppDisplayScale {
 
-    private static Double screenOutputScale;
-    private static Boolean defaultDisplayScale;
+    private static Double primaryScreenScale;
+    private static Boolean defaultUiScale;
 
     public static void init() {
         try {
             Screen primary = Screen.getPrimary();
             if (primary != null) {
-                screenOutputScale = primary.getOutputScaleX();
+                primaryScreenScale = primary.getOutputScaleX();
             }
 
-            var s = AppPrefs.get() != null ? AppPrefs.get().uiScale().getValue() : null;
+            var s = getConfiguredUiScale();
             if (s != null && s == 100) {
-                defaultDisplayScale = true;
+                defaultUiScale = true;
             }
 
             var allScreensDefault = Screen.getScreens().stream().allMatch(screen -> screen.getOutputScaleX() == 1.0);
             if (allScreensDefault) {
-                defaultDisplayScale = true;
+                defaultUiScale = true;
             }
         } catch (Exception e) {
             ErrorEventFactory.fromThrowable(e).omit().expected().handle();
         }
     }
 
-    public static Integer clampValue(Integer input) {
+    public static Integer snapUiScale(Integer input) {
         if (input == null) {
             return null;
         }
@@ -52,29 +55,47 @@ public class AppDisplayScale {
         }
     }
 
-    public static boolean hasOnlyDefaultDisplayScale() {
-        return defaultDisplayScale != null ? defaultDisplayScale : false;
+    public static boolean isDefaultUiScale() {
+        return defaultUiScale != null ? defaultUiScale : false;
     }
 
-    public static double getEffectiveDisplayScale() {
-        if (AppPrefs.get() != null) {
-            var s = AppPrefs.get().uiScale().getValue();
-            if (s != null) {
-                var i = Math.clamp(s, 25, 300);
-                var percent = i / 100.0;
-                return percent;
-            }
+    public static Integer getConfiguredUiScale() {
+        // Webtops are always scaled according to the DPI of the connected client
+        if (AppDistributionType.get() == AppDistributionType.WEBTOP) {
+            return WebtopDisplayScale.getStartupScale();
         }
 
-        return screenOutputScale != null ? screenOutputScale : 1.0;
+        return AppPrefs.get() != null ? AppPrefs.get().uiScale().getValue() : null;
     }
 
-    public static int getEffectiveIntegerDisplayScale() {
-        var scale = (int) Math.round(getEffectiveDisplayScale() * 100);
+    // The scale XPipe's own UI is rendered at
+    public static double getUiScale() {
+        var s = getConfiguredUiScale();
+        if (s != null) {
+            var i = Math.clamp(s, 25, 300);
+            return i / 100.0;
+        }
+
+        return primaryScreenScale != null ? primaryScreenScale : 1.0;
+    }
+
+    // The actual DPI scale of the screen the main window is on, independent of the configured UI scale.
+    // External windows like terminals are scaled by this
+    public static double getScreenScale() {
+        var window = AppMainWindow.get();
+        if (window != null && window.getStage().getOutputScaleX() > 0) {
+            return window.getStage().getOutputScaleX();
+        }
+
+        return primaryScreenScale != null ? primaryScreenScale : 1.0;
+    }
+
+    public static int roundToRdpScalePercent(double scale) {
+        var percent = (int) Math.round(scale * 100);
         // mstsc only accepts these values
         return IntStream.of(100, 125, 150, 175, 200, 250, 300, 400, 500)
                 .boxed()
-                .min(Comparator.comparingInt(v -> Math.abs(v - scale)))
+                .min(Comparator.comparingInt(v -> Math.abs(v - percent)))
                 .orElseThrow();
     }
 }

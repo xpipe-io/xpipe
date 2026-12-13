@@ -132,20 +132,26 @@ public class TerminalPaneConfiguration {
                         new IllegalStateException("Logging requires the script command to be installed. " + suffix));
             }
 
-            var launcherScript = ScriptHelper.createExecScript(
-                    LocalShell.getShell(),
-                    LocalShell.getShell()
-                            .getShellDialect()
-                            .terminalLauncherScript(sc, request, title, exitBehavior));
+            // The launcher script always runs in the local shell, even when it is started from within a proxy
+            var launcherContent = LocalShell.getShell()
+                    .getShellDialect()
+                    .terminalLauncherScript(LocalShell.getShell(), request, title, exitBehavior);
+            if (sc != LocalShell.getShell()) {
+                // Environment variables of the proxy shell are not passed on to the local shell
+                launcherContent = getEnvOptionsResetCommand(LocalShell.getDialect()) + "\n"
+                        + (debugMode
+                                ? LocalShell.getDialect().getSetEnvironmentVariableCommand("XPIPE_DEBUG", "true") + "\n"
+                                : "")
+                        + launcherContent;
+            }
+            var launcherScript = ScriptHelper.createExecScript(LocalShell.getShell(), launcherContent);
             var command = sc == LocalShell.getShell()
                     ? launcherScript
                     : LocalShell.getShell()
                             .getShellDialect()
                             .getOpenScriptCommand(launcherScript.toString())
                             .buildFull(LocalShell.getShell());
-            var cliExecutable = TerminalProxyManager.getProxy()
-                    .orElse(LocalShell.getShell())
-                    .getLocalSystemAccess()
+            var cliExecutable = sc.getLocalSystemAccess()
                     .translateFromLocalSystemPath(
                             FilePath.of(AppInstallation.ofCurrent().getCliExecutablePath()));
             var scriptCommand = sc.getOsType() == OsType.MACOS || sc.getOsType() == OsType.BSD
@@ -162,8 +168,7 @@ public class TerminalPaneConfiguration {
                           cat "%s" | "%s" terminal-clean > "%s.txt"
                           """.formatted(
                             getEnvOptionsResetCommand(sc.getShellDialect()),
-                            debugMode ? LocalShell.getShell()
-                                        .getShellDialect().getSetEnvironmentVariableCommand("XPIPE_DEBUG", "true") : "",
+                            debugMode ? sc.getShellDialect().getSetEnvironmentVariableCommand("XPIPE_DEBUG", "true") : "",
                             TerminalLauncher.getTerminalRegisterCommand(request, sc),
                             clearScreen ? sc.getShellDialect().clearDisplayCommand() : "",
                             logFile.getFileName(),

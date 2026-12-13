@@ -51,7 +51,7 @@ public class BrowserFileOverviewComp extends SimpleRegionBuilder {
         var c = new ListBoxViewComp<>(list, list, factory, true).style("overview-file-list");
         c.disable(model.getBusy());
         if (!grow) {
-            c.apply(struc -> struc.setFitToHeight(true));
+            c.applyStructure(struc -> struc.getScrollPane().setFitToHeight(true));
         }
         return c.build();
     }

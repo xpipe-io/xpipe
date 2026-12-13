@@ -7,6 +7,7 @@ import io.xpipe.app.fs.FileEntry;
 import io.xpipe.app.fs.FileKind;
 import io.xpipe.app.platform.BooleanAnimationTimer;
 import io.xpipe.app.platform.InputHelper;
+import io.xpipe.app.platform.JfxHelper;
 import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.util.BooleanScope;
 import io.xpipe.app.util.ContextMenuWrapper;
@@ -44,9 +45,8 @@ public class BrowserQuickAccessContextMenu extends ContextMenu {
         this.base = base;
         this.model = model;
 
-        addEventFilter(Menu.ON_SHOWING, e -> {
-            Node content = getSkin().getNode();
-            if (content instanceof Region r) {
+        skinProperty().subscribe(skin -> {
+            if (skin != null && skin.getNode() instanceof Region r) {
                 r.setMaxWidth(500);
             }
         });
@@ -102,6 +102,10 @@ public class BrowserQuickAccessContextMenu extends ContextMenu {
 
                 // Prevent NPE in show()
                 if (getScene() == null || anchor == null || anchor.getScene() == null) {
+                    return;
+                }
+
+                if (!JfxHelper.isInFocusedWindow(anchor)) {
                     return;
                 }
                 show(anchor, Side.RIGHT, 0, 0);
@@ -172,17 +176,7 @@ public class BrowserQuickAccessContextMenu extends ContextMenu {
             this.menu = new Menu(
                     // Use original name, not the link target
                     browserEntry.getRawFileEntry().getName(),
-                    BrowserIcons.createIcon(browserEntry.getIcon()).build()) {
-                @Override
-                public void show() {
-                    try {
-                        // When we push the nested context menus pretty hard, we sometimes get a NPE,
-                        // probably due to the Scene being removed at the same as show() is called
-                        // It's very rare though
-                        super.show();
-                    } catch (NullPointerException ignored) {}
-                }
-            };
+                    BrowserIcons.createIcon(browserEntry.getIcon()).build());
             createMenu();
             addInputListeners();
         }

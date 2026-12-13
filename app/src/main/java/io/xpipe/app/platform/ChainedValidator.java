@@ -46,6 +46,13 @@ public class ChainedValidator implements Validator {
     }
 
     @Override
+    public List<Check> getFailedChecks() {
+        return validators.stream()
+                .flatMap(val -> val.getFailedChecks().stream())
+                .toList();
+    }
+
+    @Override
     public ObservableValue<ValidationResult> validationResultProperty() {
         var list = new ArrayList<ObservableValue<ValidationResult>>();
         for (var val : validators) {
@@ -107,15 +114,16 @@ public class ChainedValidator implements Validator {
 
     @Override
     public StringBinding createStringBinding(String prefix, String separator) {
-        var list = new ArrayList<Observable>(
-                validators.stream().map(Validator::createStringBinding).toList());
-        Observable[] observables = list.toArray(Observable[]::new);
+        var bindings = validators.stream()
+                .map(v -> v.createStringBinding(prefix, separator))
+                .toList();
         return Bindings.createStringBinding(
                 () -> {
-                    return validators.stream()
-                            .map(v -> v.createStringBinding(prefix, separator).get())
-                            .collect(Collectors.joining("\n"));
+                    return bindings.stream()
+                            .map(StringBinding::get)
+                            .filter(s -> s != null && !s.isEmpty())
+                            .collect(Collectors.joining(separator));
                 },
-                observables);
+                bindings.toArray(Observable[]::new));
     }
 }

@@ -23,7 +23,7 @@ public class WebtopMode {
 
     public static void set(boolean mobile) {
         AppOperationMode.executeAfterShutdown(() -> {
-            var exec = AppInstallation.ofCurrent().getCliExecutablePath();
+            var exec = "'" + AppInstallation.ofCurrent().getCliExecutablePath() + "'";
             if (!mobile) {
                 ExternalApplicationHelper.startAsync(CommandBuilder.of()
                         .add("bash", "-c")

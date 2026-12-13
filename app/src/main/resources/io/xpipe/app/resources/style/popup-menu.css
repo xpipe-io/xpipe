@@ -75,6 +75,10 @@
     -fx-border-radius: 0;
 }
 
+.root:performance .popover {
+    -fx-effect: NONE;
+}
+
 .root .menu-item:focused{
     -fx-background-color: -color-context-menu;
 }

@@ -4,6 +4,13 @@ import io.xpipe.app.prefs.ExternalApplicationType;
 import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.process.LocalShell;
 
+import com.fasterxml.jackson.annotation.JsonTypeName;
+import lombok.Builder;
+import lombok.extern.jackson.Jacksonized;
+
+@JsonTypeName("iterm2")
+@Builder
+@Jacksonized
 public class ITerm2TerminalType implements ExternalApplicationType.MacApplication, TrackableTerminalType {
 
     @Override
@@ -14,11 +21,6 @@ public class ITerm2TerminalType implements ExternalApplicationType.MacApplicatio
     @Override
     public String getWebsite() {
         return "https://iterm2.com/";
-    }
-
-    @Override
-    public boolean isRecommended() {
-        return true;
     }
 
     @Override
@@ -45,10 +47,5 @@ public class ITerm2TerminalType implements ExternalApplicationType.MacApplicatio
     @Override
     public String getApplicationName() {
         return "iTerm";
-    }
-
-    @Override
-    public String getId() {
-        return "app.iterm2";
     }
 }

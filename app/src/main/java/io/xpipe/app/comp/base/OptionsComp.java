@@ -5,19 +5,20 @@ import io.xpipe.app.core.AppFontSizes;
 import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.platform.BindingsHelper;
 import io.xpipe.app.platform.Check;
+import io.xpipe.app.platform.JfxHelper;
+import io.xpipe.app.platform.Validator;
 import io.xpipe.app.util.Hyperlinks;
 
 import javafx.application.Platform;
 import javafx.beans.Observable;
 import javafx.beans.binding.Bindings;
-import javafx.beans.property.SimpleStringProperty;
+import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.beans.value.ObservableValue;
 import javafx.geometry.Insets;
 import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
 import javafx.scene.AccessibleRole;
 import javafx.scene.Node;
-import javafx.scene.TraversalDirection;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.Tooltip;
@@ -31,13 +32,16 @@ import org.int4.fx.builders.common.AbstractRegionBuilder;
 import org.kordamp.ikonli.javafx.FontIcon;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Comparator;
 import java.util.List;
 
 @Getter
 public class OptionsComp extends RegionBuilder<VBox> {
 
     private final List<Entry> entries;
+    // Stored on the content region so that nested options can be resolved to their label
+    private static final String NAME_LABEL_KEY = "optionsNameLabel";
+
     private final List<Check> checks;
 
     public OptionsComp(List<Entry> entries, List<Check> checks) {
@@ -51,7 +55,6 @@ public class OptionsComp extends RegionBuilder<VBox> {
         pane.getStyleClass().add("options-comp");
 
         var nameRegions = new ArrayList<Region>();
-        var nameMap = new HashMap<Node, Node>();
 
         Region firstComp = null;
         for (var entry : getEntries()) {
@@ -66,9 +69,10 @@ public class OptionsComp extends RegionBuilder<VBox> {
                     && (entry.description() != null || entry.comp() instanceof SimpleTitledPaneComp));
             if (showVertical) {
                 var line = new VBox();
+                line.getStyleClass().add("entry");
                 line.prefWidthProperty().bind(pane.widthProperty());
 
-                var name = new Label();
+                var name = new CachedHeightLabel();
                 name.setWrapText(true);
                 name.getStyleClass().add("name");
                 name.textProperty().bind(entry.name());
@@ -81,19 +85,18 @@ public class OptionsComp extends RegionBuilder<VBox> {
                                     return name.isManaged() ? 2.0 : 0.0;
                                 },
                                 name.managedProperty()));
-                name.visibleProperty().bind(compRegion.visibleProperty());
-                name.managedProperty().bind(compRegion.managedProperty());
+                line.visibleProperty().bind(compRegion.visibleProperty());
+                line.managedProperty().bind(compRegion.managedProperty());
                 VBox.setMargin(name, new Insets(0, 0, 0, 1));
 
                 if (entry.description() != null) {
-                    var description = new Label();
+                    var description = new CachedHeightLabel();
                     description.setWrapText(true);
                     description.getStyleClass().add("description");
+                    AppFontSizes.sm(description);
                     description.textProperty().bind(entry.description());
                     description.setAlignment(Pos.CENTER_LEFT);
                     description.setMinHeight(Region.USE_PREF_SIZE);
-                    description.visibleProperty().bind(compRegion.visibleProperty());
-                    description.managedProperty().bind(compRegion.managedProperty());
 
                     var vbox = new VBox();
                     vbox.getChildren().add(name);
@@ -138,7 +141,7 @@ public class OptionsComp extends RegionBuilder<VBox> {
                             e.consume();
                         });
 
-                        var tt = TooltipHelper.create(new SimpleStringProperty(entry.documentationLink()));
+                        var tt = TooltipHelper.create(new ReadOnlyStringWrapper(entry.documentationLink()));
                         tt.setShowDelay(Duration.millis(1));
                         Tooltip.install(link, tt);
 
@@ -149,27 +152,26 @@ public class OptionsComp extends RegionBuilder<VBox> {
                         descriptionBox.setAlignment(Pos.TOP_LEFT);
                         vbox.getChildren().add(descriptionBox);
                         VBox.setMargin(descriptionBox, new Insets(0, 0, 0, 1));
-                        descriptionBox.visibleProperty().bind(compRegion.visibleProperty());
-                        descriptionBox.managedProperty().bind(compRegion.managedProperty());
                     } else {
                         var descriptionBox = new HBox(description);
                         descriptionBox.getStyleClass().add("description-box");
                         vbox.getChildren().add(descriptionBox);
                         vbox.getChildren().add(new Spacer(2, Orientation.VERTICAL));
                         VBox.setMargin(descriptionBox, new Insets(0, 0, 0, 1));
-                        descriptionBox.visibleProperty().bind(compRegion.visibleProperty());
-                        descriptionBox.managedProperty().bind(compRegion.managedProperty());
                     }
 
                     line.getChildren().add(vbox);
-                    nameMap.put(compRegion, vbox);
+                    compRegion.getProperties().put(NAME_LABEL_KEY, vbox);
                 } else {
                     line.getChildren().add(name);
-                    nameMap.put(compRegion, name);
+                    compRegion.getProperties().put(NAME_LABEL_KEY, name);
                 }
 
                 line.getChildren().add(compRegion);
                 compRegion.getStyleClass().add("options-content");
+                if (!AppFontSizes.hasSize(compRegion)) {
+                    AppFontSizes.sm(compRegion);
+                }
 
                 pane.getChildren().add(line);
             } else if (entry.name() != null) {
@@ -188,10 +190,10 @@ public class OptionsComp extends RegionBuilder<VBox> {
                 name.setAccessibleRole(AccessibleRole.TEXT);
                 name.accessibleTextProperty().bind(entry.name());
                 nameRegions.add(name);
-                name.visibleProperty().bind(compRegion.visibleProperty());
-                name.managedProperty().bind(compRegion.managedProperty());
+                line.visibleProperty().bind(compRegion.visibleProperty());
+                line.managedProperty().bind(compRegion.managedProperty());
                 line.getChildren().add(name);
-                nameMap.put(compRegion, name);
+                compRegion.getProperties().put(NAME_LABEL_KEY, name);
 
                 line.getChildren().add(compRegion);
                 HBox.setHgrow(compRegion, Priority.ALWAYS);
@@ -267,20 +269,44 @@ public class OptionsComp extends RegionBuilder<VBox> {
 
             if (target != null) {
                 var a18y = Platform.accessibilityActiveProperty().get();
-                if (a18y) {
-                    if (nameMap.containsKey(target)) {
-                        nameMap.get(target).requestFocus();
-                    } else {
-                        target.requestFocus();
-                        target.requestFocusTraversal(TraversalDirection.UP);
-                    }
-                } else {
-                    target.requestFocus();
-                }
+                var label = a18y ? findNameLabel(target, pane) : null;
+                (label != null ? label : target).requestFocus();
             }
         });
 
         return pane;
+    }
+
+    public static void scrollToFirstFailedCheck(Validator validator) {
+        validator.getFailedChecks().stream()
+                .flatMap(check -> check.getTargets().stream())
+                .filter(OptionsComp::isShowing)
+                .min(Comparator.comparingDouble(
+                        n -> n.localToScene(n.getLayoutBounds()).getMinY()))
+                .ifPresent(target -> JfxHelper.scrollIntoView(target, findNameLabel(target, null)));
+    }
+
+    private static boolean isShowing(Node node) {
+        if (node.getScene() == null) {
+            return false;
+        }
+
+        for (Node n = node; n != null; n = n.getParent()) {
+            if (!n.isVisible()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Stop at the pane, otherwise an unnamed nested target would resolve to the label of an outer entry
+    private static Node findNameLabel(Node target, Node pane) {
+        for (Node n = target; n != null && n != pane; n = n.getParent()) {
+            if (n.getProperties().get(NAME_LABEL_KEY) instanceof Node label) {
+                return label;
+            }
+        }
+        return null;
     }
 
     public record Entry(

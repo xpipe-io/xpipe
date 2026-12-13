@@ -24,6 +24,8 @@ public interface CommandControl extends ProcessControl {
 
     CommandBuilder getTerminalCommand();
 
+    ElevationFunction getElevationFunction();
+
     CommandControl sensitive();
 
     CommandControl noActivity();

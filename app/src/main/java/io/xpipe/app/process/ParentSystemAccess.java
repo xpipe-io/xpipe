@@ -9,7 +9,7 @@ public interface ParentSystemAccess {
                 && access1.samePermissions() == access2.samePermissions()
                 && access1.supportsSameUsers() == access2.supportsSameUsers()
                 && access1.supportsFileSystemAccess() == access2.supportsFileSystemAccess()
-                && access1.supportsFileSystemAccess() == access2.supportsFileSystemAccess()
+                && access1.supportsSharedNetwork() == access2.supportsSharedNetwork()
                 && access1.supportsExecutables() == access2.supportsExecutables()
                 && access1.supportsExecutableEnvironment() == access2.supportsExecutableEnvironment()
                 && access1.isIdentity() == access2.isIdentity();
@@ -39,6 +39,11 @@ public interface ParentSystemAccess {
 
             @Override
             public boolean supportsExecutableEnvironment() {
+                return false;
+            }
+
+            @Override
+            public boolean supportsSharedNetwork() {
                 return false;
             }
 
@@ -87,6 +92,11 @@ public interface ParentSystemAccess {
             }
 
             @Override
+            public boolean supportsSharedNetwork() {
+                return true;
+            }
+
+            @Override
             public FilePath translateFromLocalSystemPath(FilePath path) {
                 return path;
             }
@@ -128,6 +138,11 @@ public interface ParentSystemAccess {
             @Override
             public boolean supportsExecutableEnvironment() {
                 return a1.supportsExecutableEnvironment() && a2.supportsExecutableEnvironment();
+            }
+
+            @Override
+            public boolean supportsSharedNetwork() throws Exception {
+                return a1.supportsSharedNetwork() && a2.supportsSharedNetwork();
             }
 
             @Override
@@ -175,6 +190,11 @@ public interface ParentSystemAccess {
             }
 
             @Override
+            public boolean supportsSharedNetwork() {
+                return true;
+            }
+
+            @Override
             public FilePath translateFromLocalSystemPath(FilePath path) {
                 return path;
             }
@@ -204,6 +224,9 @@ public interface ParentSystemAccess {
     boolean supportsExecutables() throws Exception;
 
     boolean supportsExecutableEnvironment();
+
+    // Whether services that listen on localhost of the parent system can be reached via localhost
+    boolean supportsSharedNetwork() throws Exception;
 
     FilePath translateFromLocalSystemPath(FilePath path) throws Exception;
 

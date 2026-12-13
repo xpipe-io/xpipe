@@ -54,8 +54,7 @@ public interface ShellStoreProvider extends DataStoreProvider {
 
     @Override
     default StoreEntryInformation buildInformation(StoreSection section) {
-        var st = (ShellStore) section.getEntry().getStore();
-        if (st instanceof StatefulDataStore<?> sds && sds.getState() instanceof SystemState ss) {
+        if (section.getEntry().getStore() instanceof StatefulDataStore<?> sds && sds.getState() instanceof SystemState ss) {
             var base = StoreEntryInformation.ofSystemState(ss);
             return base.append(buildAdditionalInformation(section, ss));
         } else {

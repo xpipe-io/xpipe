@@ -4,6 +4,8 @@ import io.xpipe.app.comp.BaseRegionBuilder;
 import io.xpipe.app.comp.RegionStructure;
 import io.xpipe.app.comp.RegionStructureBuilder;
 import io.xpipe.app.core.AppLayoutModel;
+import io.xpipe.app.platform.Listeners;
+import io.xpipe.app.platform.PlatformThread;
 
 import javafx.application.Platform;
 import javafx.beans.property.SimpleDoubleProperty;
@@ -31,8 +33,7 @@ public class LeftSplitPaneComp extends RegionStructureBuilder<SplitPane, LeftSpl
     @Override
     public Structure createBase() {
         var c = center.build();
-        var sidebar =
-                left.hide(AppLayoutModel.get().getPortraitLayoutCollapsed()).build();
+        var sidebar = left.build();
         if (initialWidth != null) {
             sidebar.setPrefWidth(initialWidth);
         }
@@ -76,20 +77,30 @@ public class LeftSplitPaneComp extends RegionStructureBuilder<SplitPane, LeftSpl
             } else if (!r.getItems().contains(sidebar)) {
                 r.getItems().addFirst(sidebar);
                 var oldPos = dividerPosition.get();
-                var d = oldPos / r.getWidth();
-                divs.getFirst().setPosition(d);
-                r.layout();
-                Platform.runLater(() -> {
-                    // Div might be removed again since last time
-                    if (divs.size() > 0) {
-                        divs.getFirst().setPosition(oldPos / r.getWidth());
+                // Without a width, the position is applied by the initial width listener instead
+                if (r.getWidth() > 0) {
+                    divs.getFirst().setPosition(oldPos / r.getWidth());
+                    r.layout();
+                    Platform.runLater(() -> {
+                        // Div might be removed again since last time
+                        if (divs.size() > 0 && r.getWidth() > 0) {
+                            divs.getFirst().setPosition(oldPos / r.getWidth());
+                        }
+                    });
+                    if (onDividerChange != null) {
+                        onDividerChange.accept(oldPos);
                     }
-                });
-                if (onDividerChange != null) {
-                    onDividerChange.accept(d);
                 }
                 divs.getFirst().positionProperty().addListener(changeListener);
             }
+        });
+
+        // Bound via the split pane as the sidebar loses its scene while removed, which would detach the listener
+        Listeners.subscribeWithScene(r, AppLayoutModel.get().getPortraitLayoutCollapsed(), collapsed -> {
+            PlatformThread.runLaterIfNeeded(() -> {
+                sidebar.setVisible(!collapsed);
+                sidebar.setManaged(!collapsed);
+            });
         });
 
         SplitPane.setResizableWithParent(sidebar, false);

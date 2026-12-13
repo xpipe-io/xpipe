@@ -1,34 +1,77 @@
 package io.xpipe.app.pwman;
 
-import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.core.AppProperties;
 import io.xpipe.app.ext.AuthModuleProvider;
 import io.xpipe.app.issue.ErrorEventFactory;
+import io.xpipe.app.prefs.PrefsCapabilities;
+import io.xpipe.app.prefs.PrefsCapability;
+import io.xpipe.app.prefs.PrefsCapabilityProvider;
 import io.xpipe.app.process.LocalShell;
 import io.xpipe.app.process.ShellControl;
 import io.xpipe.app.secret.InPlaceSecretValue;
+import io.xpipe.app.util.Checkable;
+import io.xpipe.app.util.LombokHelper;
 import io.xpipe.app.util.SecretValue;
+import io.xpipe.app.util.ValidationException;
 import io.xpipe.app.webtop.WebtopApp;
 
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
-import com.fasterxml.jackson.annotation.JsonTypeName;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
-import lombok.SneakyThrows;
 import lombok.experimental.FieldDefaults;
 
+import java.nio.CharBuffer;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
-public interface PasswordManager {
+public interface PasswordManager<K extends PasswordManagerKey> extends PrefsCapabilityProvider, Checkable {
 
-    default PasswordManager validated() {
+    @Override
+    default PrefsCapabilities getCapabilities() {
+        var listing = supportsList();
+        var keys = supportsKeyConfiguration();
+        return PrefsCapabilities.of(
+                PrefsCapability.of("pwmanCapabilityListing", PrefsCapability.Type.of(listing)),
+                PrefsCapability.of("pwmanCapabilitySshKeys", PrefsCapability.Type.of(keys))
+        );
+    }
+
+    default PasswordManager<K> validated() {
         return this;
     }
 
+    @Override
+    default void checkComplete() throws ValidationException {}
+
+    default boolean checkCompleteOrHandle() {
+        try {
+            checkComplete();
+            return true;
+        } catch (ValidationException e) {
+            ErrorEventFactory.fromThrowable(e)
+                    .expected()
+                    .handle();
+            return false;
+        }
+    }
+
+    default void checkCompleteOrThrow() {
+        try {
+            checkComplete();
+        } catch (ValidationException e) {
+            throw ErrorEventFactory.expected(new IllegalStateException(e.getMessage(), e));
+        }
+    }
+
     default boolean supportsList() {
+        return false;
+    }
+
+    default boolean supportsMultipleInstances() {
         return false;
     }
 
@@ -36,25 +79,35 @@ public interface PasswordManager {
         return false;
     }
 
+    default boolean isSynchronous() {
+        return false;
+    }
+
     default List<ListEntry> listKeys() {
         return List.of();
     }
 
-    default WebtopApp getRequiredWebtopApp() {
-        return null;
+    default List<WebtopApp> getRequiredWebtopApps() {
+        return List.of();
     }
 
-    default String getDisplayName() {
-        var a = getClass().getAnnotation(JsonTypeName.class);
-        if (a != null) {
-            return AppI18n.get(a.value());
-        } else {
-            return "?";
+    default String getId() {
+        return LombokHelper.getJsonTypeId(getClass());
+    }
+
+    static boolean isPasswordManagerSshAgent(String s) {
+        for (Class<?> c : AuthModuleProvider.get().getPasswordManagerClasses()) {
+            var defValue = (PasswordManager<?>) LombokHelper.build(c);
+            var config = defValue.getKeyConfiguration();
+            if (config.getDefaultSocketLocation() != null
+                    && config.getDefaultSocketLocation().toString().equals(s)) {
+                return true;
+            }
         }
+        return false;
     }
 
-    @SneakyThrows
-    static PasswordManager determineDefault(PasswordManager existing) {
+    static PasswordManager<?> determineDefault(PasswordManager<?> existing) {
         if (existing != null) {
             return existing;
         }
@@ -65,15 +118,9 @@ public interface PasswordManager {
 
         try {
             for (Class<?> c : AuthModuleProvider.get().getPasswordManagerClasses()) {
-                var bm = c.getDeclaredMethod("builder");
-                bm.setAccessible(true);
-                var b = bm.invoke(null);
-
-                var m = b.getClass().getDeclaredMethod("build");
-                m.setAccessible(true);
-                var defValue = (PasswordManager) c.cast(m.invoke(b));
+                var defValue = (PasswordManager<?>) LombokHelper.build(c);
                 if (defValue.selectInitial()) {
-                    return defValue;
+                    return defValue.validated();
                 }
             }
         } catch (Exception e) {
@@ -82,7 +129,57 @@ public interface PasswordManager {
         return null;
     }
 
-    Result query(String key);
+    K parseKey(String key);
+
+    default Result query(String key) {
+        try {
+            return queryOrThrow(key);
+        } catch (Exception e) {
+            ErrorEventFactory.fromThrowable(e).handle();
+            return null;
+        }
+    }
+
+    // For callers that report the failure themselves
+    default Result queryOrThrow(String key) throws Exception {
+        if (key == null) {
+            return null;
+        }
+
+        var parsed = parseKey(key);
+        try {
+            parsed.checkComplete();
+        } catch (ValidationException e) {
+            throw ErrorEventFactory.expected(e);
+        }
+
+        try {
+            var r = query(parsed);
+            if (r != null && r.getCredentials() != null && r.getCredentials().getPassword() != null) {
+                var multiline = new AtomicBoolean();
+                r.getCredentials().getPassword().withSecretValue(chars -> {
+                    multiline.set(CharBuffer.wrap(chars).chars().anyMatch(c -> c == '\n' || c == '\r'));
+                });
+                if (multiline.get()) {
+                    throw ErrorEventFactory.expected(new IllegalStateException("Password manager returned a password"
+                            + " that spans multiple lines."
+                            + "\n\n"
+                            + "XPipe requires your password manager command to output only the raw password."
+                            + " If the output includes any formatting, messages, or your password key either matched multiple entries or "
+                            + "none,"
+                            + " you will have to change the command and/or password key."));
+                }
+            }
+            return r;
+        } catch (Exception e) {
+            ErrorEventFactory.preconfigure(
+                    ErrorEventFactory.fromThrowable(e).description("Unable to retrieve password manager entry " + key));
+            throw e;
+        }
+    }
+
+    // Errors are thrown to be reported with the key, null is returned for cases that need no error, e.g. a pending login
+    Result query(K key) throws Exception;
 
     String getKeyPlaceholder();
 
@@ -99,7 +196,7 @@ public interface PasswordManager {
     }
 
     default ShellControl getShell() throws Exception {
-        return LocalShell.get(getClass());
+        return LocalShell.getInstance(getClass());
     }
 
     enum ListEntryType {
@@ -122,10 +219,15 @@ public interface PasswordManager {
         List<String> urls;
 
         public boolean matches(String filter) {
-            return listTitle.toLowerCase().contains(filter.toLowerCase())
-                    || key.toLowerCase().contains(filter.toLowerCase())
-                    || urls.stream().anyMatch(url -> url.toLowerCase().contains(filter.toLowerCase()))
+            var lower = filter.toLowerCase(Locale.ROOT);
+            return contains(listTitle, lower)
+                    || contains(key, lower)
+                    || (urls != null && urls.stream().anyMatch(url -> contains(url, lower)))
                     || (internalId != null && internalId.equalsIgnoreCase(filter));
+        }
+
+        private static boolean contains(String s, String lowerFilter) {
+            return s != null && s.toLowerCase(Locale.ROOT).contains(lowerFilter);
         }
     }
 

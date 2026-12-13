@@ -102,7 +102,7 @@ public class AppMainWindowContentComp extends SimpleRegionBuilder {
             var version = new LabelComp(
                     (AppNames.ofCurrent().getName()) + " " + AppProperties.get().getVersion());
             version.apply(struc -> {
-                AppFontSizes.apply(struc, appFontSizes -> "15");
+                AppFontSizes.xxxl(struc);
                 struc.setOpacity(0.65);
             });
 
@@ -181,7 +181,11 @@ public class AppMainWindowContentComp extends SimpleRegionBuilder {
             AppDialog.getModalOverlaysRaw().addListener((ListChangeListener<? super ModalOverlay>) c -> {
                 // Hiding replaces with null. Don't use getAddedSubList, other listeners can modify the list during this change
                 if (c.next() && c.wasAdded() && !c.wasReplaced()) {
-                    AppMainWindow.get().focus();
+                    // The window might already be reset during shutdown
+                    var mainWindow = AppMainWindow.get();
+                    if (mainWindow != null) {
+                        mainWindow.focus();
+                    }
 
                     // Close blocking modal windows
                     var childWindows = Window.getWindows().stream()

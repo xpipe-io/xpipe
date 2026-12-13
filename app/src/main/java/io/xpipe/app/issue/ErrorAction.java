@@ -1,6 +1,7 @@
 package io.xpipe.app.issue;
 
 import io.xpipe.app.core.AppI18n;
+import io.xpipe.app.core.AppProperties;
 import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.util.FailableSupplier;
 import io.xpipe.app.util.Hyperlinks;
@@ -65,11 +66,21 @@ public interface ErrorAction {
         @Override
         public boolean handle(ErrorEvent event) {
             if (!event.isReportable()
+                    || (AppProperties.get() != null && AppProperties.get().isDevelopmentEnvironment())
                     || (LicenseProvider.get() != null && !LicenseProvider.get().shouldReportError())) {
                 return true;
             }
 
-            SentryErrorHandler.getInstance().handle(event);
+            // An explicit user report or an earlier automatic send already included this event
+            if (ReportErrorHandler.wasSent(event)) {
+                return true;
+            }
+
+            if (!ReportErrorHandler.claimDebouncedSend(event)) {
+                return true;
+            }
+
+            ReportErrorHandler.getInstance().handle(event);
             return true;
         }
     }

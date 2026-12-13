@@ -18,7 +18,7 @@ public class ExtensionException extends RuntimeException {
 
     public static ExtensionException corrupt(String message, Throwable cause) {
         if (AppProperties.get().isDevelopmentEnvironment()) {
-            var full = message + ".\n\n" + "Please check whether you followed the dev build setups instructions and installed" +
+            var full = message + ".\n\n" + "Please check whether you followed the dev build setup instructions and installed" +
                     " a local XPipe production build with matching version";
             return new ExtensionException(full, cause);
         }

@@ -4,7 +4,6 @@ import io.xpipe.app.comp.RegionBuilder;
 import io.xpipe.app.comp.RegionDescriptor;
 import io.xpipe.app.comp.SimpleRegionBuilder;
 import io.xpipe.app.comp.base.*;
-import io.xpipe.app.core.AppFontSizes;
 import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.hub.list.StoreSectionDrag;
 import io.xpipe.app.hub.list.StoreViewState;
@@ -18,6 +17,7 @@ import io.xpipe.app.util.OsType;
 
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.css.PseudoClass;
@@ -44,31 +44,37 @@ public class StoreCategoryComp extends SimpleRegionBuilder {
     private static final PseudoClass ROOT = PseudoClass.getPseudoClass("root");
     private static final PseudoClass FLAT = PseudoClass.getPseudoClass("flat");
     private static final PseudoClass RECURSIVE = PseudoClass.getPseudoClass("recursive");
+    private static final PseudoClass COLORED = PseudoClass.getPseudoClass("colored");
 
     StoreCategoryWrapper category;
 
     @Override
     protected Region createSimple() {
         var prop = new SimpleStringProperty();
-        category.getName().subscribe(prop::setValue);
-        AppPrefs.get().censorMode().subscribe(aBoolean -> {
-            var n = category.getName().getValue();
-            prop.setValue(aBoolean ? "*".repeat(n.length()) : n);
+        var category = this.category;
+        Listeners.subscribeWeak(prop, category.getName(), (p, v) -> p.setValue(v));
+        Listeners.subscribeWeak(prop, category, AppPrefs.get().censorMode(), (p, c, aBoolean) -> {
+            var n = c.getName().getValue();
+            p.setValue(aBoolean ? "*".repeat(n.length()) : n);
         });
         prop.addListener((observable, oldValue, newValue) -> {
             if (!AppPrefs.get().censorMode().get()) {
+                if (newValue == null) {
+                    prop.setValue(category.getName().getValue());
+                    return;
+                }
+
                 category.getName().setValue(newValue);
             }
         });
         var name = new LazyTextFieldComp(prop)
                 .style("name")
                 .applyStructure(struc -> {
-                    category.getRenameTrigger().onFire(() -> {
-                        struc.get().requestFocus();
-                        struc.getTextField().selectAll();
+                    Listeners.triggerWeak(category.getRenameTrigger(), struc.getTextField(), tf -> {
+                        tf.getParent().requestFocus();
+                        tf.selectAll();
                     });
-                })
-                .build();
+                });
 
         var contextMenuShowing = new SimpleBooleanProperty();
         var contextMenu = new ContextMenuWrapper(() -> {
@@ -126,7 +132,7 @@ public class StoreCategoryComp extends SimpleRegionBuilder {
                 hover,
                 focus);
         var statusButton = new IconButtonComp(statusIcon)
-                .apply(struc -> AppFontSizes.xs(struc))
+                .fontXs()
                 .apply(struc -> {
                     struc.setAlignment(Pos.CENTER);
                     struc.setPadding(new Insets(0, 0, 0, 0));
@@ -160,7 +166,7 @@ public class StoreCategoryComp extends SimpleRegionBuilder {
         var dragOver = new SimpleBooleanProperty();
         var dragIntoIndicator = createDragIntoIndicator(dragOver);
 
-        var showStatus = hover.or(new SimpleBooleanProperty(DataStorage.get().syncEnabled()))
+        var showStatus = hover.or(new ReadOnlyBooleanWrapper(DataStorage.get().syncEnabled()))
                 .or(contextMenuShowing)
                 .or(focus);
         var indentSpacer = RegionBuilder.hspacer(Bindings.createDoubleBinding(() -> {
@@ -172,7 +178,7 @@ public class StoreCategoryComp extends SimpleRegionBuilder {
                 RegionBuilder.hspacer(3),
                 iconButton,
                 RegionBuilder.hspacer(4),
-                RegionBuilder.of(() -> name).hgrow(),
+                name.hgrow(),
                 orderIndex,
                 dragIntoIndicator,
                 RegionBuilder.hspacer(4),
@@ -239,12 +245,13 @@ public class StoreCategoryComp extends SimpleRegionBuilder {
             setupDragAndDrop(struc, dragOver);
 
             struc.pseudoClassStateChanged(ROOT, category.getCategory().getParentCategory() == null);
-            StoreViewState.get().getActiveCategory().subscribe(val -> {
-                struc.pseudoClassStateChanged(SELECTED, val.equals(category));
+            Listeners.subscribeWeak(struc, StoreViewState.get().getActiveCategory(), (s, val) -> {
+                s.pseudoClassStateChanged(SELECTED, val.equals(category));
             });
 
-            category.getColor().subscribe((c) -> {
-                DataStoreColor.applyStyleClasses(c, struc);
+            Listeners.subscribeWeak(struc, category.getColor(), (s, c) -> {
+                DataStoreColor.applyStyleClasses(c, s);
+                s.pseudoClassStateChanged(COLORED, c != null);
             });
 
             Listeners.subscribeWeak(struc, AppPrefs.get().showChildCategoriesInParentCategory(), (vBox, aBoolean) -> {
@@ -500,7 +507,7 @@ public class StoreCategoryComp extends SimpleRegionBuilder {
             case OsType.Windows ignored -> new KeyCodeCombination(KeyCode.F2);
         });
         rename.setOnAction(event -> {
-            category.getRenameTrigger().fire(null);
+            category.getRenameTrigger().trigger();
             event.consume();
         });
         contextMenu.getItems().add(rename);
@@ -509,7 +516,7 @@ public class StoreCategoryComp extends SimpleRegionBuilder {
         var none = new MenuItem();
         none.textProperty().bind(AppI18n.observable("none"));
         none.setOnAction(event -> {
-            category.updateConfig(category.getCategory().getConfig().withColor(null));
+            category.updateConfig(category.getCategory().getConfig().toBuilder().color(null).build());
             event.consume();
         });
         none.setGraphic(DataStoreColor.createDisplayGraphic(null));
@@ -518,7 +525,7 @@ public class StoreCategoryComp extends SimpleRegionBuilder {
             MenuItem m = new MenuItem();
             m.textProperty().bind(AppI18n.observable(dataStoreColor.getId()));
             m.setOnAction(event -> {
-                category.updateConfig(category.getCategory().getConfig().withColor(dataStoreColor));
+                category.updateConfig(category.getCategory().getConfig().toBuilder().color(dataStoreColor).build());
                 event.consume();
             });
             m.setGraphic(DataStoreColor.createDisplayGraphic(dataStoreColor));

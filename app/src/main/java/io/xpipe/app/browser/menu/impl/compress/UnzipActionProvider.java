@@ -70,9 +70,9 @@ public class UnzipActionProvider implements BrowserActionProvider {
             var command = CommandBuilder.of().add("Expand-Archive", "-Force");
             if (toDirectory) {
                 var target = getTarget(entry.getRawFileEntry().getPath());
-                command.add("-DestinationPath").addFile(target);
+                command.add("-DestinationPath").addCmdletFile(target);
             }
-            command.add("-Path").addFile(entry.getRawFileEntry().getPath());
+            command.add("-Path").addCmdletFile(entry.getRawFileEntry().getPath());
             sc.command(command)
                     .withWorkingDirectory(
                             model.getTargetDirectoryPath(getEntries().getFirst()))

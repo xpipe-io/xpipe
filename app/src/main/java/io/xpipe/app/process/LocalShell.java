@@ -2,7 +2,6 @@ package io.xpipe.app.process;
 
 import io.xpipe.app.ext.ProcModuleProvider;
 import io.xpipe.app.issue.ErrorEventFactory;
-import io.xpipe.app.util.FailableConsumer;
 
 import lombok.SneakyThrows;
 
@@ -14,34 +13,21 @@ public class LocalShell {
 
     private static ShellControl local;
     private static ShellControl localPowershell;
+    private static ShellControl localPowershellHandle;
     private static boolean powershellInitialized;
     private static final Map<Object, ShellControl> localShellInstances = new HashMap<>();
 
-    public static synchronized ShellControl get(Object key) throws Exception {
+    public static ShellControl getInstance() throws Exception {
+        return ProcModuleProvider.get().createLocalProcessControl(true).start();
+    }
+
+    public static synchronized ShellControl getInstance(Object key) throws Exception {
         var found = localShellInstances.get(key);
         if (found != null) {
             return found.start();
         }
 
         var sc = ProcModuleProvider.get().createLocalProcessControl(true).start();
-        localShellInstances.put(key, sc);
-        return sc;
-    }
-
-    public static synchronized ShellControl get(Object key, FailableConsumer<ShellControl, Exception> func)
-            throws Exception {
-        var found = localShellInstances.get(key);
-        if (found != null) {
-            var wasRunning = found.isRunning(true);
-            if (!wasRunning) {
-                found.start();
-                func.accept(found);
-            }
-            return found;
-        }
-
-        var sc = ProcModuleProvider.get().createLocalProcessControl(true).start();
-        func.accept(sc);
         localShellInstances.put(key, sc);
         return sc;
     }
@@ -59,62 +45,51 @@ public class LocalShell {
 
     public static synchronized void reset(boolean force) {
         if (local != null) {
-            if (!force) {
-                try {
-                    local.exitAndWait();
-                } catch (Exception e) {
-                    ErrorEventFactory.fromThrowable(e).omit().handle();
-                    local.kill();
-                }
-            } else {
-                local.kill();
-            }
+            local.finalize(force);
             local = null;
         }
         if (localPowershell != null) {
-            if (!force) {
-                try {
-                    localPowershell.exitAndWait();
-                    var p = localPowershell.getParentControl();
-                    if (p.isPresent()) {
-                        p.get().exitAndWait();
-                    }
-                } catch (Exception e) {
-                    ErrorEventFactory.fromThrowable(e).omit().handle();
-                    localPowershell.kill();
-                }
-            } else {
-                localPowershell.kill();
-            }
+            localPowershell.finalize(force);
             localPowershell = null;
-            powershellInitialized = false;
+            localPowershellHandle = null;
         }
+        powershellInitialized = false;
+
+        localShellInstances.values().forEach(sc -> sc.finalize(force));
+        localShellInstances.clear();
+
+        LocalShellPool.reset(force);
     }
 
     public static synchronized Optional<ShellControl> getLocalPowershell() {
         if (local != null && ShellDialects.isPowershell(local)) {
-            return Optional.of(local);
+            return Optional.of(new StubShellControl(local));
         }
 
         try {
             if (powershellInitialized) {
-                return Optional.ofNullable(localPowershell != null ? localPowershell.start() : null);
+                return Optional.ofNullable(localPowershellHandle != null ? localPowershellHandle.start() : null);
             }
 
             powershellInitialized = true;
-            localPowershell = ProcModuleProvider.get()
-                    .createLocalProcessControl(false)
-                    .subShell(ShellDialects.POWERSHELL)
-                    .start();
+            localPowershell =
+                    ProcModuleProvider.get().createLocalProcessControl(false).subShell(ShellDialects.POWERSHELL);
+            localPowershell.start();
             localPowershell.getShellDialect().getDumbMode().throwIfUnsupported();
+            // Shared instance, so callers must not be able to close it
+            localPowershellHandle = new StubShellControl(localPowershell);
         } catch (Exception ex) {
+            if (localPowershell != null) {
+                localPowershell.kill();
+            }
             localPowershell = null;
+            localPowershellHandle = null;
             ErrorEventFactory.fromThrowable(ex)
                     .description("Failed to start local powershell process")
                     .handle();
         }
 
-        return Optional.ofNullable(localPowershell);
+        return Optional.ofNullable(localPowershellHandle);
     }
 
     @SneakyThrows

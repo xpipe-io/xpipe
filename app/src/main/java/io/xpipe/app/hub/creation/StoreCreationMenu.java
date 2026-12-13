@@ -212,7 +212,7 @@ public class StoreCreationMenu {
         menu.setGraphic(new FontIcon("mdi2t-toy-brick-plus-outline"));
         menu.textProperty().bind(AppI18n.observable("addCloud"));
 
-        for (var p : CloudSetupProvider.ALL) {
+        for (var p : CloudSetupProvider.getAll()) {
             var item = new MenuItem();
             item.textProperty().bind(AppI18n.observable(p.getNameKey()));
             item.setGraphic(p.getGraphic().createGraphicNode());

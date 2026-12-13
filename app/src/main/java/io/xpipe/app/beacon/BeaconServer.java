@@ -14,8 +14,8 @@ public class BeaconServer {
         var local = Inet4Address.getByAddress(new byte[] {0x7f, 0x00, 0x00, 0x01});
 
         try (var socket = new Socket(Proxy.NO_PROXY)) {
-            InetSocketAddress adress = new InetSocketAddress(local, port);
-            socket.connect(adress, 5000);
+            InetSocketAddress address = new InetSocketAddress(local, port);
+            socket.connect(address, 5000);
         } catch (Exception e) {
             if (AppProperties.get().isDebugCli()) {
                 e.printStackTrace();

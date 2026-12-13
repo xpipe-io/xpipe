@@ -24,6 +24,11 @@ public interface BatchHubProvider<T extends DataStore> extends ActionProvider {
         return true;
     }
 
+    // Independent of the selection, unlike isApplicable(), which leaf providers might share
+    default boolean isAvailable() {
+        return true;
+    }
+
     default boolean isApplicable(DataStoreEntryRef<T> o) {
         return true;
     }
@@ -33,7 +38,10 @@ public interface BatchHubProvider<T extends DataStore> extends ActionProvider {
     }
 
     default void execute(List<DataStoreEntryRef<T>> refs) {
-        createBatchAction(refs).executeAsync();
+        var action = createBatchAction(refs);
+        if (action != null) {
+            action.executeAsync();
+        }
     }
 
     default AbstractAction createBatchAction(List<DataStoreEntryRef<T>> refs) {
@@ -43,6 +51,10 @@ public interface BatchHubProvider<T extends DataStore> extends ActionProvider {
                 })
                 .filter(action -> action != null)
                 .toList();
+        if (individual.isEmpty()) {
+            return null;
+        }
+
         return BatchStoreAction.<T>builder()
                 .actions(individual)
                 .parallel(runParallel())

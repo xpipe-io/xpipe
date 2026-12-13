@@ -135,6 +135,13 @@ public class ScanDialogBase {
     }
 
     public BaseRegionBuilder<?, ?> createComp() {
+        var comp = new LoadingOverlayComp(RegionBuilder.of(() -> createStackPane()), busy, true)
+                .minHeight(100)
+                .vgrow();
+        return comp;
+    }
+
+    private StackPane createStackPane() {
         StackPane stackPane = new StackPane();
         stackPane.getStyleClass().add("scan-list");
         VBox.setVgrow(stackPane, ALWAYS);
@@ -148,11 +155,11 @@ public class ScanDialogBase {
 
         Function<ScanProvider.ScanOpportunity, String> nameFunc = (ScanProvider.ScanOpportunity s) -> {
             var n = s.getName().getValue();
-            if (s.getLicensedFeatureId() == null || s.isDisabled()) {
+            if (s.getLicenseFeatureId() == null || s.isDisabled()) {
                 return n;
             }
 
-            var suffix = LicenseProvider.get().getFeature(s.getLicensedFeatureId());
+            var suffix = LicenseProvider.get().getFeature(s.getLicenseFeatureId());
             return n + suffix.getDescriptionSuffix().map(d -> " (" + d + ")").orElse("");
         };
         var r = new ListSelectorComp<>(
@@ -192,9 +199,6 @@ public class ScanDialogBase {
             entries.addListener((ListChangeListener<? super DataStoreEntryRef<ShellStore>>) c -> onUpdate());
         }
 
-        var comp = new LoadingOverlayComp(RegionBuilder.of(() -> stackPane), busy, true)
-                .minHeight(100)
-                .vgrow();
-        return comp;
+        return stackPane;
     }
 }

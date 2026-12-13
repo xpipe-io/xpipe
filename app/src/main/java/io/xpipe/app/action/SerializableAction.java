@@ -77,7 +77,7 @@ public abstract class SerializableAction extends AbstractAction {
             } else if (property.getValue().isArray()) {
                 var list = new ArrayList<String>();
                 for (JsonNode jsonNode : property.getValue()) {
-                    var s = jsonNode.asString();
+                    var s = jsonNode.isValueNode() ? jsonNode.asString() : jsonNode.toString();
                     if (!s.isEmpty()) {
                         list.add(s);
                     }
@@ -89,7 +89,10 @@ public abstract class SerializableAction extends AbstractAction {
             } else if (property.getValue().isBoolean()) {
                 map.put(name, property.getValue().booleanValue() ? "Yes" : "No");
             } else {
-                var value = property.getValue().asString();
+                // asString() throws for objects in Jackson 3
+                var value = property.getValue().isValueNode()
+                        ? property.getValue().asString()
+                        : property.getValue().toString();
                 map.put(name, value);
             }
         }

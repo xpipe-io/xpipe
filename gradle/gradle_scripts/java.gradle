@@ -1,6 +1,11 @@
 tasks.withType(JavaCompile).configureEach {
-    sourceCompatibility = JavaVersion.VERSION_26
-    targetCompatibility = JavaVersion.VERSION_26
+    // With --release, javac only sees the platform modules of the JDK release, which excludes bundled JavaFX modules
+    if (bundledJdkJavaFx) {
+        sourceCompatibility = JavaVersion.VERSION_27
+        targetCompatibility = JavaVersion.VERSION_27
+    } else {
+        options.release = 27
+    }
     modularity.inferModulePath = true
     options.encoding = 'UTF-8'
     options.compilerArgs << "-Xlint:unchecked" << "-Xdiags:verbose" << "-Xlint:deprecation"
@@ -18,8 +23,8 @@ tasks.withType(JavaExec).configureEach {
 javadoc{
     source = sourceSets.main.allJava
     options {
-        addStringOption('-release', '25')
-        addStringOption('link', 'https://docs.oracle.com/en/java/javase/25/docs/api/')
+        addStringOption('-release', '27')
+        addStringOption('link', 'https://docs.oracle.com/en/java/javase/27/docs/api/')
         addBooleanOption('html5', true)
         addStringOption('Xdoclint:none', '-quiet')
         // addBooleanOption('-enable-preview', true)
@@ -28,7 +33,4 @@ javadoc{
 
 repositories {
     mavenCentral()
-    flatDir {
-        dirs "$rootDir/gradle/gradle_scripts"
-    }
 }

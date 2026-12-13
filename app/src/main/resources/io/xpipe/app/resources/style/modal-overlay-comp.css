@@ -1,3 +1,10 @@
+.root:macos .modal-overlay-comp .modal-box > .content > .title {
+    -fx-font-weight: BOLD;
+    -fx-opacity: 0.8;
+    -fx-alignment: center;
+    -fx-max-width: 100000;
+}
+
 .modal-overlay-comp .modal-box {
     -fx-border-width: 1;
     -fx-border-color: -color-border-default;
@@ -11,16 +18,17 @@
     -fx-background-radius: 0;
 }
 
-.modal-overlay-comp .modal-box > .content {
-    -fx-padding: 15 27 10 27;
+.root:macos .modal-overlay-comp .modal-box {
+    -fx-border-radius: 15;
+    -fx-background-radius: 15;
 }
 
-.modal-overlay-comp:portrait .modal-box > .content {
-    -fx-padding: 10 18 10 18;
+.modal-overlay-comp .modal-box > .content {
+    -fx-padding: 18 27 16 27;
 }
 
 .modal-overlay-comp .modal-box .button-bar .button {
-    -fx-padding: 0.45em 0.8em 0.45em 0.8em;
+    -fx-padding: 6 11 6 11;
     -fx-border-width: 1px;
     -fx-border-radius: 2px;
     -fx-background-radius: 2px;
@@ -31,16 +39,30 @@
     -fx-background-radius: 0;
 }
 
+.root:macos .modal-overlay-comp .modal-box .button-bar .button {
+    -fx-padding: 5 8 5 8;
+    -fx-border-radius: 5px;
+    -fx-background-radius: 5px;
+}
+
 .root:dark .modal-overlay-comp.modal-pane {
     -color-modal-pane-overlay: rgba(0, 0, 0, 0.4);
 }
 
-.modal-overlay-stack-element:loaded > .modal-overlay-comp.modal-pane > .modal-pane-content {
-    -fx-background-insets: 0 3.2em 0 0;
+.root:sidebar-right .modal-overlay-stack-element:loaded > .modal-overlay-comp.modal-pane > .modal-pane-content {
+    -fx-background-insets: 0 45 0 0;
 }
 
-.root:seamless-frame .modal-overlay-stack-element:loaded > .modal-overlay-comp.modal-pane > .modal-pane-content {
+.root:sidebar-left .modal-overlay-stack-element:loaded > .modal-overlay-comp.modal-pane > .modal-pane-content {
+    -fx-background-insets: 0 0 0 45;
+}
+
+.root:seamless-frame:sidebar-right .modal-overlay-stack-element:loaded > .modal-overlay-comp.modal-pane > .modal-pane-content {
     -fx-background-radius: 0 6 0 0;
+}
+
+.root:seamless-frame:sidebar-left .modal-overlay-stack-element:loaded > .modal-overlay-comp.modal-pane > .modal-pane-content {
+    -fx-background-radius: 6 0 0 0;
 }
 
 .root:seamless-frame:nord .modal-overlay-stack-element:loaded > .modal-overlay-comp.modal-pane > .modal-pane-content {

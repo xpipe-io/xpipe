@@ -2,6 +2,7 @@ package io.xpipe.app.vnc;
 
 import io.xpipe.app.core.AppSystemInfo;
 import io.xpipe.app.issue.ErrorEventFactory;
+import io.xpipe.app.prefs.ExternalApplicationHelper;
 import io.xpipe.app.prefs.ExternalApplicationType;
 import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.process.LocalShell;
@@ -21,7 +22,8 @@ import java.util.Optional;
 public abstract class TigerVncClient implements ExternalVncClient {
 
     protected CommandBuilder createBuilder(VncLaunchConfig configuration) {
-        var builder = CommandBuilder.of().addQuoted(configuration.getHost() + ":" + configuration.getPort());
+        // A single colon is interpreted as a display number for values below 100
+        var builder = CommandBuilder.of().addQuoted(configuration.getBracketedHost() + "::" + configuration.getPort());
         builder.addQuotedKeyValue("-ReconnectOnError", "off");
         return builder;
     }
@@ -84,7 +86,7 @@ public abstract class TigerVncClient implements ExternalVncClient {
         }
 
         @Override
-        public boolean supportsPasswords() {
+        public boolean supportsPasswordPassing() {
             return true;
         }
     }
@@ -98,11 +100,19 @@ public abstract class TigerVncClient implements ExternalVncClient {
         public void launch(VncLaunchConfig configuration) throws Exception {
             var builder = createBuilder(configuration);
             addCredentialsEnvironment(builder, configuration);
+            var nativeExecutable = LinuxVncViewers.findTigerVnc();
+            if (nativeExecutable.isPresent()) {
+                builder.add(0, sc -> sc.getShellDialect()
+                        .fileArgument(nativeExecutable.get().toString()));
+                ExternalApplicationHelper.startAsync(builder);
+                return;
+            }
+
             launch(builder);
         }
 
         @Override
-        public boolean supportsPasswords() {
+        public boolean supportsPasswordPassing() {
             return true;
         }
 
@@ -138,7 +148,7 @@ public abstract class TigerVncClient implements ExternalVncClient {
         }
 
         @Override
-        public boolean supportsPasswords() {
+        public boolean supportsPasswordPassing() {
             return true;
         }
 

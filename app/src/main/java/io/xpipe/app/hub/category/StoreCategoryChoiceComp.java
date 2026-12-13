@@ -3,12 +3,13 @@ package io.xpipe.app.hub.category;
 import io.xpipe.app.comp.SimpleRegionBuilder;
 import io.xpipe.app.comp.base.PrettyImageHelper;
 import io.xpipe.app.hub.list.StoreViewState;
+import io.xpipe.app.platform.Listeners;
+import io.xpipe.app.platform.MenuHelper;
 import io.xpipe.app.platform.PlatformThread;
 
 import javafx.beans.property.Property;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.geometry.Insets;
-import javafx.scene.control.ComboBox;
 import javafx.scene.control.ListCell;
 import javafx.scene.layout.Region;
 
@@ -42,24 +43,26 @@ public class StoreCategoryChoiceComp extends SimpleRegionBuilder {
     protected Region createSimple() {
         var initialized = new SimpleBooleanProperty();
         var last = value.getValue();
-        external.subscribe(newValue -> {
+        var root = this.root;
+        Listeners.subscribeWeak(value, external, (v, newValue) -> {
             if (newValue == null) {
-                value.setValue(root);
+                v.setValue(root);
             } else if (root == null) {
-                value.setValue(newValue);
+                v.setValue(newValue);
             } else if (!newValue.getRoot().equals(root)) {
                 if (!initialized.get()) {
-                    value.setValue(root);
+                    v.setValue(root);
                 }
             } else {
-                value.setValue(newValue);
+                v.setValue(newValue);
             }
             initialized.set(true);
         });
         if (!applyExternalInitially) {
             value.setValue(last);
         }
-        var box = new ComboBox<>(StoreViewState.get()
+        var box = MenuHelper.<StoreCategoryWrapper>createComboBox();
+        box.setItems(StoreViewState.get()
                 .getSortedCategories(root, true)
                 .filtered(filter)
                 .getList());

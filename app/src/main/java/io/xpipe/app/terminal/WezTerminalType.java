@@ -6,7 +6,7 @@ import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.prefs.ExternalApplicationHelper;
 import io.xpipe.app.prefs.ExternalApplicationType;
 import io.xpipe.app.process.CommandBuilder;
-import io.xpipe.app.process.CommandSupport;
+import io.xpipe.app.process.ExecutableLookup;
 import io.xpipe.app.process.LocalShell;
 import io.xpipe.app.util.FilePath;
 import io.xpipe.app.util.NativeWinWindowControl;
@@ -15,7 +15,10 @@ import io.xpipe.app.util.ThreadHelper;
 import io.xpipe.app.util.WindowsRegistry;
 import io.xpipe.app.webtop.WebtopApp;
 
+import com.fasterxml.jackson.annotation.JsonTypeName;
+import lombok.Builder;
 import lombok.SneakyThrows;
+import lombok.extern.jackson.Jacksonized;
 
 import java.io.IOException;
 import java.net.StandardProtocolFamily;
@@ -25,15 +28,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 public interface WezTerminalType extends ExternalTerminalType, TrackableTerminalType {
-
-    ExternalTerminalType WEZTERM_WINDOWS = new Windows();
-    ExternalTerminalType WEZTERM_LINUX = new Linux();
-    ExternalTerminalType WEZTERM_MAC_OS = new MacOs();
 
     @Override
     default TerminalOpenFormat getOpenFormat() {
@@ -43,11 +43,6 @@ public interface WezTerminalType extends ExternalTerminalType, TrackableTerminal
     @Override
     default String getWebsite() {
         return "https://wezfurlong.org/wezterm/index.html";
-    }
-
-    @Override
-    default boolean isRecommended() {
-        return true;
     }
 
     @Override
@@ -148,10 +143,11 @@ public interface WezTerminalType extends ExternalTerminalType, TrackableTerminal
             var command = CommandBuilder.of().add(gui).add("start");
 
             if (configuration.isDock()) {
-                var bounds = NativeWinWindowControl.MAIN_WINDOW.getBounds();
+                var dockBounds = TerminalDockHubManager.getDockLaunchBounds();
+                var bounds = dockBounds.orElseGet(() -> NativeWinWindowControl.MAIN_WINDOW.getBounds());
                 // WezTerm does not launch with negative coordinates
                 var x = Math.max(bounds.getX(), 0);
-                var y = Math.max(bounds.getY() + 28, 0);
+                var y = Math.max(bounds.getY() + (dockBounds.isPresent() ? 0 : 28), 0);
                 command.add("--position").addQuoted(x + "," + y);
             }
 
@@ -219,6 +215,9 @@ public interface WezTerminalType extends ExternalTerminalType, TrackableTerminal
 
     CommandBuilder getWeztermCommandBase() throws Exception;
 
+    @JsonTypeName("wezterm")
+    @Builder
+    @Jacksonized
     class Windows implements ExternalApplicationType.WindowsType, ExternalTerminalType, WezTerminalType {
 
         @Override
@@ -262,7 +261,7 @@ public interface WezTerminalType extends ExternalTerminalType, TrackableTerminal
             }
 
             try {
-                if (CommandSupport.isInLocalPath("wezterm")) {
+                if (ExecutableLookup.isInLocalPath("wezterm")) {
                     return Optional.of(Path.of("wezterm"));
                 }
             } catch (Exception e) {
@@ -270,11 +269,6 @@ public interface WezTerminalType extends ExternalTerminalType, TrackableTerminal
             }
 
             return Optional.empty();
-        }
-
-        @Override
-        public String getId() {
-            return "app.wezterm";
         }
 
         @Override
@@ -297,11 +291,14 @@ public interface WezTerminalType extends ExternalTerminalType, TrackableTerminal
         }
     }
 
+    @JsonTypeName("wezterm")
+    @Builder
+    @Jacksonized
     class Linux implements ExternalApplicationType.LinuxApplication, WezTerminalType {
 
         @Override
-        public WebtopApp getRequiredWebtopApp() {
-            return WebtopApp.WEZTERM;
+        public List<WebtopApp> getRequiredWebtopApps() {
+            return List.of(WebtopApp.WEZTERM);
         }
 
         @Override
@@ -321,16 +318,11 @@ public interface WezTerminalType extends ExternalTerminalType, TrackableTerminal
 
         public boolean isAvailable() {
             try {
-                return CommandSupport.isInLocalPath("wezterm");
+                return ExecutableLookup.isInLocalPath("wezterm");
             } catch (Exception e) {
                 ErrorEventFactory.fromThrowable(e).omit().handle();
                 return false;
             }
-        }
-
-        @Override
-        public String getId() {
-            return "app.wezterm";
         }
 
         @Override
@@ -339,6 +331,9 @@ public interface WezTerminalType extends ExternalTerminalType, TrackableTerminal
         }
     }
 
+    @JsonTypeName("wezterm")
+    @Builder
+    @Jacksonized
     class MacOs implements ExternalApplicationType.MacApplication, WezTerminalType {
 
         @Override
@@ -372,11 +367,6 @@ public interface WezTerminalType extends ExternalTerminalType, TrackableTerminal
         @Override
         public String getApplicationName() {
             return "WezTerm";
-        }
-
-        @Override
-        public String getId() {
-            return "app.wezterm";
         }
     }
 }

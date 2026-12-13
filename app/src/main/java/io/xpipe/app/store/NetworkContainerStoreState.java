@@ -19,7 +19,10 @@ public class NetworkContainerStoreState extends ContainerStoreState {
 
     @Override
     public DataStoreState mergeCopy(DataStoreState newer) {
-        var n = (NetworkContainerStoreState) newer;
+        if (!(newer instanceof NetworkContainerStoreState n)) {
+            return super.mergeCopy(newer);
+        }
+
         var b = toBuilder();
         mergeBuilder(n, b);
         return b.build();

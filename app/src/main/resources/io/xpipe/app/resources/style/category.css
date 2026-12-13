@@ -21,16 +21,16 @@
 }
 
 .category-button .name .text-field {
-    -fx-padding: 0.25em 0.1em;
+    -fx-padding: 4 1;
     -fx-background-color: transparent;
 }
 
-.root .category .category-button:hover, .root:key-navigation .category-button:focused {
+.root .category .category-button:hover, .root .category-button:focused:key-focused {
     -fx-background-color: -color-accent-muted, -color-bg-default;
     -fx-background-insets: 0, 1;
 }
 
-.root .category .category-button:hover:drag-over, .root:key-navigation .category-button:focused:drag-over {
+.root .category .category-button:hover:drag-over, .root .category-button:focused:key-focused:drag-over {
     -fx-background-color: transparent;
 }
 
@@ -55,7 +55,6 @@
 
 .category .count {
     -fx-font-family: Roboto;
-    -fx-font-size: 1.0em;
 }
 
 .category:root .category-button .name {
@@ -70,101 +69,82 @@
     -fx-opacity: 0.3;
 }
 
-.root:light .category.yellow > .category-button .expand-button .ikonli-font-icon {
-    -fx-icon-color: #bc9925;
+.category:colored > .category-button .expand-button.icon-button-comp .ikonli-font-icon {
+    -fx-icon-color: -category-icon-color;
 }
 
-.root:light .category.yellow > .category-button .expand-button:disabled .ikonli-font-icon {
-    -fx-icon-color: #887028;
+.category:colored > .category-button .expand-button.icon-button-comp:disabled .ikonli-font-icon {
+    -fx-icon-color: -category-icon-color-disabled;
 }
 
-.root:light .category.green > .category-button .expand-button .ikonli-font-icon {
-    -fx-icon-color: #0d770d;
+.root:light .category.orange {
+    -category-icon-color: #c86414;
+    -category-icon-color-disabled: #9a4d10;
 }
 
-.root:light .category.green > .category-button .expand-button:disabled .ikonli-font-icon {
-    -fx-icon-color: #085908;
+.root:light .category.yellow {
+    -category-icon-color: #9c8000;
+    -category-icon-color-disabled: #887028;
 }
 
-.root:light .category.blue > .category-button  .expand-button .ikonli-font-icon {
-    -fx-icon-color: #1c62be;
+.root:light .category.green {
+    -category-icon-color: #0d770d;
+    -category-icon-color-disabled: #085908;
 }
 
-.root:light .category.blue > .category-button  .expand-button:disabled .ikonli-font-icon {
-    -fx-icon-color: #124d98;
+.root:light .category.blue {
+    -category-icon-color: #1c62be;
+    -category-icon-color-disabled: #124d98;
 }
 
-
-.root:light .category.cyan > .category-button  .expand-button .ikonli-font-icon {
-    -fx-icon-color: #00c5e1;
+.root:light .category.cyan {
+    -category-icon-color: #08899c;
+    -category-icon-color-disabled: #076d7c;
 }
 
-.root:light .category.cyan > .category-button  .expand-button:disabled .ikonli-font-icon {
-    -fx-icon-color: #108d91;
+.root:light .category.purple {
+    -category-icon-color: #8353f3;
+    -category-icon-color-disabled: #6436c5;
 }
 
-.root:light .category.purple > .category-button  .expand-button .ikonli-font-icon {
-    -fx-icon-color: #8353f3;
+.root:light .category.red {
+    -category-icon-color: #a40000;
+    -category-icon-color-disabled: #800000;
 }
 
-.root:light .category.purple > .category-button  .expand-button:disabled .ikonli-font-icon {
-    -fx-icon-color: #6436c5;
+.root:dark .category.orange {
+    -category-icon-color: #f08c28;
+    -category-icon-color-disabled: #b5691e;
 }
 
-.root:light .category.red > .category-button  .expand-button .ikonli-font-icon {
-    -fx-icon-color: #a40000;
+.root:dark .category.yellow {
+    -category-icon-color: yellow;
+    -category-icon-color-disabled: #a1a116;
 }
 
-.root:light .category.red > .category-button  .expand-button:disabled .ikonli-font-icon {
-    -fx-icon-color: #800000;
+.root:dark .category.green {
+    -category-icon-color: #00a300;
+    -category-icon-color-disabled: #007000;
 }
 
-.root:dark .category.yellow > .category-button .expand-button .ikonli-font-icon {
-    -fx-icon-color: yellow;
+.root:dark .category.blue {
+    -category-icon-color: #2a78da;
+    -category-icon-color-disabled: #2459a1;
 }
 
-.root:dark .category.yellow > .category-button .expand-button:disabled .ikonli-font-icon {
-    -fx-icon-color: #a1a116;
+.root:dark .category.cyan {
+    -category-icon-color: #25c9d8;
+    -category-icon-color-disabled: #21afaf;
 }
 
-.root:dark .category.green > .category-button .expand-button .ikonli-font-icon {
-    -fx-icon-color: #00a300;
+.root:dark .category.purple {
+    -category-icon-color: #8f61f6;
+    -category-icon-color-disabled: #7447d5;
 }
 
-.root:dark .category.green > .category-button .expand-button:disabled .ikonli-font-icon {
-    -fx-icon-color: #007000;
-}
-
-.root:dark .category.blue > .category-button  .expand-button .ikonli-font-icon {
-    -fx-icon-color: #2a78da;
-}
-
-.root:dark .category.blue > .category-button  .expand-button:disabled .ikonli-font-icon {
-    -fx-icon-color: #2459a1;
-}
-
-.root:dark .category.cyan > .category-button  .expand-button .ikonli-font-icon {
-    -fx-icon-color: #25c9d8;
-}
-
-.root:dark .category.cyan > .category-button  .expand-button:disabled .ikonli-font-icon {
-    -fx-icon-color: #21afaf;
-}
-
-.root:dark .category.purple > .category-button  .expand-button .ikonli-font-icon {
-    -fx-icon-color: #8f61f6;
-}
-
-.root:dark .category.purple > .category-button  .expand-button:disabled .ikonli-font-icon {
-    -fx-icon-color: #7447d5;
-}
-
-.root:dark .category.red > .category-button  .expand-button .ikonli-font-icon {
-    -fx-icon-color: red;
-}
-
-.root:dark .category.red > .category-button  .expand-button:disabled .ikonli-font-icon {
-    -fx-icon-color: darkred;
+.root:dark .category.red {
+    -category-icon-color: red;
+    -category-icon-color-disabled: darkred;
 }
 
 .category-button  .expand-button:disabled {
@@ -172,5 +152,26 @@
 }
 
 .category-config > .options-comp {
-    -fx-padding: 0 0 0 1em;
+    -fx-padding: 2 16 14 16;
+     -fx-background-radius: 4px;
+     -fx-border-color: -color-border-muted;
+      -fx-border-radius: 4px;
+    -fx-border-width: 1;
+}
+
+.root:light .category-config > .options-comp {
+    -fx-background-color: derive(-color-bg-default, -3%);
+}
+
+.root:dark .category-config > .options-comp {
+    -fx-background-color: derive(-color-bg-default, 5%);
+}
+
+.root:nord .category-config > .options-comp {
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+}
+
+.category-config > .title-header {
+    -fx-padding: 15 0 3 17;
 }

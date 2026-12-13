@@ -2,6 +2,8 @@ package io.xpipe.app.storage;
 
 import io.xpipe.app.ext.ProcModuleProvider;
 
+import javafx.beans.value.ObservableValue;
+
 import java.nio.file.Path;
 import java.util.List;
 
@@ -10,6 +12,10 @@ public interface DataStorageSyncHandler {
     static DataStorageSyncHandler getInstance() {
         return (DataStorageSyncHandler) ProcModuleProvider.get().getStorageSyncHandler();
     }
+
+    ObservableValue<DataStorageSyncStatus> getStatus();
+
+    DataStorageSyncSettings getSettings();
 
     void pullManually();
 
@@ -32,6 +38,8 @@ public interface DataStorageSyncHandler {
     void refreshRemoteData();
 
     void afterStorageLoad();
+
+    void setSaving(boolean saving);
 
     void beforeStorageSave();
 

@@ -1,6 +1,6 @@
 package io.xpipe.app.store;
 
-public interface SingletonSessionStore<T extends Session>
+public interface SingletonSessionStore<T extends StoreSession>
         extends ExpandedLifecycleStore, InternalCacheDataStore, SessionListener {
 
     @Override
@@ -43,7 +43,13 @@ public interface SingletonSessionStore<T extends Session>
                     return s;
                 }
 
-                s.start();
+                try {
+                    s.start();
+                } catch (Exception ex) {
+                    onStateChange(false);
+                    throw ex;
+                }
+                onStateChange(true);
                 return s;
             }
 
@@ -51,12 +57,11 @@ public interface SingletonSessionStore<T extends Session>
                 s = newSession();
                 if (s != null) {
                     setSessionEnabled(true);
+                    // Register before starting so state changes during startup are not missed
+                    s.addListener(this);
                     s.start();
                     setCache("session", s);
                     onStateChange(true);
-                    s.addListener(running -> {
-                        onStateChange(running);
-                    });
                     return s;
                 } else {
                     setSessionEnabled(false);
@@ -82,6 +87,14 @@ public interface SingletonSessionStore<T extends Session>
                     setCache("session", null);
                 }
             }
+        }
+    }
+
+    default void clearSession() {
+        synchronized (this) {
+            setSessionEnabled(false);
+            onStateChange(false);
+            setCache("session", null);
         }
     }
 }

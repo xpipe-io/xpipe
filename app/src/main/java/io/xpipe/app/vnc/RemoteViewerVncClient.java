@@ -5,21 +5,19 @@ import io.xpipe.app.core.AppSystemInfo;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.prefs.ExternalApplicationType;
 import io.xpipe.app.process.CommandBuilder;
-import io.xpipe.app.process.OsFileSystem;
-import io.xpipe.app.util.GlobalTimer;
+import io.xpipe.app.util.LocalFileTracker;
 
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import lombok.Builder;
 import lombok.extern.jackson.Jacksonized;
-import org.apache.commons.io.FileUtils;
-
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermissions;
-import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 public abstract class RemoteViewerVncClient implements ExternalVncClient {
 
@@ -36,6 +34,7 @@ public abstract class RemoteViewerVncClient implements ExternalVncClient {
     @Override
     public void launch(VncLaunchConfig configuration) throws Exception {
         var file = writeVncConfigFile(configuration);
+        LocalFileTracker.deleteOnExit(file);
         launchApplication(CommandBuilder.of().addFile(file));
     }
 
@@ -60,8 +59,8 @@ public abstract class RemoteViewerVncClient implements ExternalVncClient {
                     .append("\n");
         }
 
-        var name = OsFileSystem.ofLocal().makeFileSystemCompatible(configuration.getTitle());
-        var file = AppLocalTemp.getLocalTempDataDirectory("spice").resolve(name + ".vv");
+        // Use a unique name per launch so that launches with the same title don't overwrite each other's file
+        var file = AppLocalTemp.getLocalTempDataDirectory("vnc").resolve(UUID.randomUUID() + ".vv");
         Files.writeString(file, vv.toString());
         return file;
     }
@@ -72,8 +71,41 @@ public abstract class RemoteViewerVncClient implements ExternalVncClient {
     }
 
     @Override
-    public boolean supportsPasswords() {
+    public boolean supportsPasswordPassing() {
         return true;
+    }
+
+    // Also used by the SPICE client, which is part of the same installation
+    public static Optional<Path> findWindowsInstallation() {
+        var roots = new ArrayList<Path>();
+        roots.add(AppSystemInfo.ofWindows().getProgramFiles());
+        var x86 = System.getenv("ProgramFiles(x86)");
+        if (x86 != null && !x86.isBlank()) {
+            roots.add(Path.of(x86));
+        }
+
+        for (var root : roots) {
+            if (!Files.isDirectory(root)) {
+                continue;
+            }
+
+            try (var stream = Files.list(root)) {
+                var found = stream.filter(path -> path.getFileName().toString().startsWith("VirtViewer"))
+                        .map(path -> path.resolve("bin", "remote-viewer.exe"))
+                        .filter(Files::isRegularFile)
+                        // Versions are installed side by side in directories like VirtViewer v11.0-256,
+                        // so pad all numbers to compare them numerically and pick the newest one
+                        .max(Comparator.comparing(path -> Pattern.compile("\\d+")
+                                .matcher(path.toString())
+                                .replaceAll(r -> "0".repeat(Math.max(0, 10 - r.group().length())) + r.group())));
+                if (found.isPresent()) {
+                    return found;
+                }
+            } catch (IOException e) {
+                ErrorEventFactory.fromThrowable(e).omit().handle();
+            }
+        }
+        return Optional.empty();
     }
 
     @Builder
@@ -83,7 +115,7 @@ public abstract class RemoteViewerVncClient implements ExternalVncClient {
 
         @Override
         public boolean detach() {
-            return false;
+            return true;
         }
 
         @Override
@@ -93,20 +125,7 @@ public abstract class RemoteViewerVncClient implements ExternalVncClient {
 
         @Override
         public Optional<Path> determineInstallation() {
-            try (var stream = Files.list(AppSystemInfo.ofWindows().getProgramFiles())) {
-                var l = stream.toList();
-                var found = l.stream()
-                        .filter(path -> path.toString().contains("VirtViewer"))
-                        .findFirst();
-                if (found.isEmpty()) {
-                    return Optional.empty();
-                }
-
-                return Optional.ofNullable(found.get().resolve("bin", "remote-viewer.exe"));
-            } catch (IOException e) {
-                ErrorEventFactory.fromThrowable(e).handle();
-                return Optional.empty();
-            }
+            return findWindowsInstallation();
         }
 
         @Override

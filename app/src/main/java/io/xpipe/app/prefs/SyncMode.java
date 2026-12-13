@@ -21,6 +21,17 @@ public enum SyncMode implements PrefsChoiceValue {
             return AppI18n.observable("syncModeInstant");
         }
     },
+    INSTANT_SQUASHED {
+        @Override
+        public String getId() {
+            return "instantSquashed";
+        }
+
+        @Override
+        public ObservableValue<String> toTranslatedString() {
+            return AppI18n.observable("syncModeInstantSquashed");
+        }
+    },
     SESSION {
         @Override
         public String getId() {
@@ -42,5 +53,9 @@ public enum SyncMode implements PrefsChoiceValue {
         public ObservableValue<String> toTranslatedString() {
             return AppI18n.observable("syncModeManual");
         }
+    };
+
+    public boolean isInstant() {
+        return this == INSTANT || this == INSTANT_SQUASHED;
     }
 }

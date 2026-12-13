@@ -2,6 +2,7 @@ package io.xpipe.ext.system.podman;
 
 import io.xpipe.app.action.AbstractAction;
 import io.xpipe.app.core.AppI18n;
+import io.xpipe.app.hub.action.HubAgentMode;
 import io.xpipe.app.hub.action.HubLeafProvider;
 import io.xpipe.app.hub.action.StoreAction;
 import io.xpipe.app.platform.LabelGraphic;
@@ -23,7 +24,7 @@ public class PodmanContainerLogsActionProvider implements HubLeafProvider<Podman
 
     @Override
     public ObservableValue<String> getName(DataStoreEntryRef<PodmanContainerStore> store) {
-        return AppI18n.observable("containerLogs");
+        return HubAgentMode.name(store, AppI18n.observable("containerLogs"), "analyzeLogs");
     }
 
     @Override
@@ -48,7 +49,16 @@ public class PodmanContainerLogsActionProvider implements HubLeafProvider<Podman
         @Override
         public void executeImpl() throws Exception {
             var d = ref.getStore();
-            var view = d.commandView(d.getCmd().getStore().getHost().getStore().getOrStartSession());
+            var host = d.getCmd().getStore().getHost();
+            var view = d.commandView(host.getStore().getOrStartSession());
+            if (HubAgentMode.launchesAgent(host)) {
+                HubAgentMode.launchLogs(
+                        host,
+                        "the Podman container \"" + d.getContainerName() + "\"",
+                        view.followLogs(d.getContainerName()));
+                return;
+            }
+
             TerminalLaunch.builder()
                     .exitBehavior(TerminalExitBehavior.pause())
                     .entry(ref.get())

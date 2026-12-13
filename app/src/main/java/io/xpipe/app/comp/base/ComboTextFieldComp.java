@@ -1,6 +1,7 @@
 package io.xpipe.app.comp.base;
 
 import io.xpipe.app.comp.RegionBuilder;
+import io.xpipe.app.platform.MenuHelper;
 import io.xpipe.app.platform.PlatformThread;
 
 import javafx.application.Platform;
@@ -9,12 +10,14 @@ import javafx.beans.value.ObservableValue;
 import javafx.collections.ObservableList;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.ListCell;
+import javafx.scene.control.skin.ComboBoxListViewSkin;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
 import lombok.Setter;
 
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 public class ComboTextFieldComp extends RegionBuilder<ComboBox<String>> {
@@ -25,6 +28,9 @@ public class ComboTextFieldComp extends RegionBuilder<ComboBox<String>> {
 
     @Setter
     private ObservableValue<String> prompt;
+
+    @Setter
+    private Function<ComboBox<String>, ComboBoxListViewSkin<String>> skinFactory;
 
     public ComboTextFieldComp(
             Property<String> value,
@@ -37,7 +43,16 @@ public class ComboTextFieldComp extends RegionBuilder<ComboBox<String>> {
 
     @Override
     public ComboBox<String> createSimple() {
-        var text = new ComboBox<>(predefinedValues);
+        ComboBox<String> text;
+        if (skinFactory != null) {
+            text = new ComboBox<>();
+            var skin = skinFactory.apply(text);
+            MenuHelper.fixComboBoxSkin(skin);
+            text.setSkin(skin);
+        } else {
+            text = MenuHelper.createComboBox();
+        }
+        text.setItems(predefinedValues);
         text.addEventFilter(KeyEvent.ANY, event -> {
             Platform.runLater(() -> {
                 text.commitValue();

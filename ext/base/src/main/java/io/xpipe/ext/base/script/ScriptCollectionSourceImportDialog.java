@@ -28,6 +28,7 @@ import org.kordamp.ikonli.javafx.FontIcon;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 public class ScriptCollectionSourceImportDialog {
 
@@ -41,7 +42,7 @@ public class ScriptCollectionSourceImportDialog {
 
     public ScriptCollectionSourceImportDialog(DataStoreEntryRef<ScriptCollectionSourceStore> source) {
         this.source = source;
-        available.setAll(source.getStore().getSource().listScripts());
+        available.setAll(listAvailable());
         update();
 
         filter.addListener((observable, oldValue, newValue) -> {
@@ -49,6 +50,12 @@ public class ScriptCollectionSourceImportDialog {
         });
 
         targetCategory.set(findDefaultCategory());
+    }
+
+    // Script references are resolved through the cached state, so only offer what is in there
+    private List<ScriptCollectionSourceEntry> listAvailable() {
+        var entries = source.getStore().getState().getEntries();
+        return entries != null ? entries : List.of();
     }
 
     private StoreCategoryWrapper findDefaultCategory() {
@@ -79,10 +86,12 @@ public class ScriptCollectionSourceImportDialog {
         var refresh = new ButtonComp(null, new FontIcon("mdmz-refresh"), () -> {
                     ThreadHelper.runAsync(() -> {
                         try (var ignored = new BooleanScope(busy).exclusive().start()) {
-                            source.getStore().getSource().prepare();
-                            var all = source.getStore().getSource().listScripts();
-                            available.setAll(all);
-                            update();
+                            source.getStore().refresh();
+                            var all = listAvailable();
+                            Platform.runLater(() -> {
+                                available.setAll(all);
+                                update();
+                            });
                         } catch (Exception e) {
                             ErrorEventFactory.fromThrowable(e).handle();
                         }
@@ -177,9 +186,10 @@ public class ScriptCollectionSourceImportDialog {
             return;
         }
 
-        var f = filter.get().toLowerCase();
+        var f = filter.get().toLowerCase(Locale.ROOT);
         var filtered = available.stream()
-                .filter(e -> e.getName().toLowerCase().contains(f))
+                .filter(e -> e.getName().toLowerCase(Locale.ROOT).contains(f))
+                .filter(e -> !selected.contains(e))
                 .toList();
         var newList = new ArrayList<ScriptCollectionSourceEntry>();
         newList.addAll(selected);

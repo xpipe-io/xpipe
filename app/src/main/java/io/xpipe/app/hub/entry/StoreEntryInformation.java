@@ -1,7 +1,6 @@
 package io.xpipe.app.hub.entry;
 
 import io.xpipe.app.process.ShellDialects;
-import io.xpipe.app.process.ShellStoreState;
 import io.xpipe.app.process.ShellTtyState;
 import io.xpipe.app.process.SystemState;
 import io.xpipe.app.util.LicenseProvider;

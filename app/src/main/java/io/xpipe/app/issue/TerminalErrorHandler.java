@@ -5,7 +5,7 @@ import io.xpipe.app.comp.base.ModalOverlay;
 import io.xpipe.app.core.*;
 import io.xpipe.app.core.mode.AppOperationMode;
 import io.xpipe.app.core.window.AppDialog;
-import io.xpipe.app.platform.PlatformInit;
+import io.xpipe.app.prefs.UpdateChannel;
 import io.xpipe.app.process.LocalShell;
 import io.xpipe.app.update.AppDistributionType;
 import io.xpipe.app.util.Hyperlinks;
@@ -43,9 +43,6 @@ public class TerminalErrorHandler extends GuiErrorHandlerBase implements ErrorHa
 
     private void handleGui(ErrorEvent event) {
         try {
-            AppProperties.init();
-            AppExtensionManager.init();
-            PlatformInit.init(true);
             ErrorHandlerDialog.showAndWait(event);
         } catch (Throwable r) {
             event.clearAttachments();
@@ -81,7 +78,7 @@ public class TerminalErrorHandler extends GuiErrorHandlerBase implements ErrorHa
         }
 
         try {
-            var rel = AppDistributionType.get().getUpdateHandler().refreshUpdateCheck(false, false);
+            var rel = AppDistributionType.get().getUpdateHandler().refreshUpdateCheck(false, UpdateChannel.forManualCheck());
             if (rel != null && rel.isUpdate()) {
                 var updateModal = ModalOverlay.of(
                         "updateAvailableTitle",

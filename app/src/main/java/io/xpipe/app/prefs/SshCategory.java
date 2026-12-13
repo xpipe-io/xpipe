@@ -29,12 +29,8 @@ public class SshCategory extends AppPrefsCategory {
         var prefs = AppPrefs.get();
         var options = new OptionsBuilder().title("sshConfiguration");
         if (OsType.ofLocal() == OsType.WINDOWS) {
-            options.addComp(prefs.getCustomOptions("x11WslInstance").buildComp());
+            options.addComp(prefs.getCustomOptions("x11Server").buildComp());
         }
-
-        options.sub(new OptionsBuilder()
-                .pref(prefs.useExternalNetcatForProxies)
-                .addToggle(prefs.useExternalNetcatForProxies));
 
         if (OsType.ofLocal() != OsType.WINDOWS) {
             var choice = new ContextualFileReferenceChoiceComp(
@@ -51,6 +47,10 @@ public class SshCategory extends AppPrefsCategory {
                     .addComp(choice, prefs.sshAgentSocket)
                     .addComp(ProcModuleProvider.get().createCustomSshAgentTest()));
         }
+
+        options.sub(new OptionsBuilder()
+                .pref(prefs.useExternalNetcatForProxies)
+                .addToggle(prefs.useExternalNetcatForProxies));
         return options.buildComp();
     }
 }

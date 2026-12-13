@@ -14,7 +14,7 @@ import io.xpipe.app.process.ScriptHelper;
 import io.xpipe.app.storage.DataStorage;
 import io.xpipe.app.storage.DataStoreEntryRef;
 
-import javafx.beans.property.SimpleStringProperty;
+import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.beans.value.ObservableValue;
 
 import java.util.List;
@@ -104,19 +104,13 @@ public class RunFileScriptMenuProvider implements BrowserMenuBranchProvider {
         return new BrowserMenuBranchProvider() {
             @Override
             public LabelGraphic getIcon() {
-                if (hierarchy.isLeaf()) {
-                    return new LabelGraphic.ImageGraphic(
-                            hierarchy.getScript().get().getEffectiveIconFile(), 16);
-                } else {
-                    var cat = hierarchy.getCategory();
-                    var icon = cat.getEffectiveIconFile();
-                    return new LabelGraphic.ImageGraphic(icon, 16);
-                }
+                var icon = hierarchy.getCategory().getEffectiveIconFile();
+                return new LabelGraphic.ImageGraphic(icon, 16);
             }
 
             @Override
             public ObservableValue<String> getName(BrowserFileSystemTabModel model, List<BrowserEntry> entries) {
-                return new SimpleStringProperty(hierarchy.getName());
+                return new ReadOnlyStringWrapper(hierarchy.getName());
             }
 
             @Override
@@ -138,7 +132,7 @@ public class RunFileScriptMenuProvider implements BrowserMenuBranchProvider {
 
             @Override
             public ObservableValue<String> getName(BrowserFileSystemTabModel model, List<BrowserEntry> entries) {
-                return new SimpleStringProperty(ref.get().getName());
+                return new ReadOnlyStringWrapper(ref.get().getName());
             }
 
             @Override

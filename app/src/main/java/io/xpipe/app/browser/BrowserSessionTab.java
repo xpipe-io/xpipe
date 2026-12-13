@@ -34,6 +34,10 @@ public abstract class BrowserSessionTab {
 
     public abstract String getIcon();
 
+    public String getFontIcon() {
+        return null;
+    }
+
     public abstract DataStoreColor getColor();
 
     public boolean isCloseable() {

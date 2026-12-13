@@ -46,7 +46,10 @@ public class ContextualFileReference {
                 FilePath.of(AppSystemInfo.ofCurrent().getUserHome()).normalize().toUnix();
 
         String replaced;
-        var withHomeResolved = ns.toString().replace("~", home.toString());
+        var nsString = ns.toString();
+        var withHomeResolved = nsString.equals("~") || nsString.startsWith("~/")
+                ? home + nsString.substring(1)
+                : nsString;
         // Only replace ~ if it is part of data dir, otherwise keep it raw
         if (withHomeResolved.startsWith(getDataDir().toString())) {
             replaced = withHomeResolved.replace("<DATA>", getDataDir().toString());

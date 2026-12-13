@@ -44,14 +44,14 @@ public class WindowsAppRdpClient implements ExternalApplicationType.MacApplicati
     @Override
     public void launch(RdpLaunchConfig configuration) throws Exception {
         var optimizeHidpi = hidpi
-                && AppDisplayScale.getEffectiveDisplayScale() >= 2.0
+                && AppDisplayScale.getScreenScale() >= 2.0
                 && configuration.getConfig().get("ForceHiDpiOptimizations").isEmpty();
         var adjusted = optimizeHidpi
                 ? configuration
                         .getConfig()
                         .overlay(Map.of("ForceHiDpiOptimizations", new RdpConfig.TypedValue("i", "1")))
                 : configuration.getConfig();
-        var file = writeRdpConfigFile(configuration.getTitle(), adjusted);
+        var file = writeRdpConfigFile(adjusted);
         LocalShell.getShell()
                 .executeSimpleCommand(CommandBuilder.of()
                         .add("open", "-a")
@@ -65,6 +65,11 @@ public class WindowsAppRdpClient implements ExternalApplicationType.MacApplicati
     }
 
     @Override
+    public boolean supportsAdditionalRdpOptions() {
+        return true;
+    }
+
+    @Override
     public String getWebsite() {
         return "https://learn.microsoft.com/en-us/windows-app/get-started-connect-devices-desktops-apps?tabs=windows-avd%2Cwindows-w365%2Cwindows"
                 + "-devbox%2Cmacos-rds%2Cmacos-pc&pivots=remote-pc";
@@ -73,5 +78,10 @@ public class WindowsAppRdpClient implements ExternalApplicationType.MacApplicati
     @Override
     public String getApplicationName() {
         return "Windows App";
+    }
+
+    @Override
+    public boolean supportsRemoteApps() {
+        return true;
     }
 }

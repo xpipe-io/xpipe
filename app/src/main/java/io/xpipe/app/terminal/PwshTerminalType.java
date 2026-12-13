@@ -3,9 +3,16 @@ package io.xpipe.app.terminal;
 import io.xpipe.app.prefs.ExternalApplicationType;
 import io.xpipe.app.process.CommandBuilder;
 
+import com.fasterxml.jackson.annotation.JsonTypeName;
+import lombok.Builder;
+import lombok.extern.jackson.Jacksonized;
+
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 
+@JsonTypeName("pwsh")
+@Builder
+@Jacksonized
 public class PwshTerminalType implements ExternalApplicationType.PathApplication, TrackableTerminalType {
 
     @Override
@@ -21,11 +28,6 @@ public class PwshTerminalType implements ExternalApplicationType.PathApplication
     @Override
     public String getWebsite() {
         return "https://learn.microsoft.com/en-us/powershell/scripting/install/installing-powershell?view=powershell-7.4";
-    }
-
-    @Override
-    public boolean isRecommended() {
-        return false;
     }
 
     @Override
@@ -61,10 +63,5 @@ public class PwshTerminalType implements ExternalApplicationType.PathApplication
     @Override
     public boolean detach() {
         return true;
-    }
-
-    @Override
-    public String getId() {
-        return "app.pwsh";
     }
 }

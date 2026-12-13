@@ -22,7 +22,7 @@ public class ScreenSharingVncClient implements ExternalApplicationType.MacApplic
         var credentials = (encodeUserInfo(configuration.retrieveUsername().orElse(""))
                 + pw.map(secretValue -> ":" + encodeUserInfo(secretValue.getSecretValue()))
                         .orElse(""));
-        var address = configuration.getHost() + ":" + configuration.getPort();
+        var address = configuration.getBracketedHost() + ":" + configuration.getPort();
         var args = "vnc://" + (credentials.isEmpty() ? "" : credentials + "@") + address;
         var command = launchCommand(CommandBuilder.of().addLiteral(args), false);
         if (pw.isPresent()) {
@@ -37,7 +37,7 @@ public class ScreenSharingVncClient implements ExternalApplicationType.MacApplic
     }
 
     @Override
-    public boolean supportsPasswords() {
+    public boolean supportsPasswordPassing() {
         return true;
     }
 

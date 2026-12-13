@@ -35,13 +35,13 @@
     -fx-background-radius: 4px;
     -fx-border-width: 1;
     -fx-border-radius: 4px;
-    -fx-padding: 1px;
+    -fx-padding: 1;
     -fx-background-color: -color-bg-muted;
     -fx-border-color: -color-border-default;
 }
 
 .scan-list .list-content {
-    -fx-padding: 0.7em 1px 1em 1em;
+    -fx-padding: 10 1 14 14;
 }
 
 .root:nord .scan-list {
@@ -62,11 +62,16 @@
 }
 
 .icon-button-comp {
-    -fx-padding: 0.05em;
+    -fx-padding: 1;
 }
 
 .icon-button-comp {
-    -fx-padding: 0.05em;
+    -fx-padding: 1;
+}
+
+/* Menu buttons that look like icon buttons have an additional padding around the label */
+.menu-button.icon-button-comp > .label {
+    -fx-padding: 0;
 }
 
 .root:light .icon-button-comp:hover .ikonli-font-icon {
@@ -77,7 +82,7 @@
     -fx-opacity: 0.85;
 }
 
-.root:key-navigation .icon-button-comp:focused {
+.root .icon-button-comp:focused:key-focused {
     -fx-background-color: -color-accent-muted;
 }
 
@@ -114,27 +119,11 @@
     -fx-cursor: hand;
 }
 
-.store-creator > .choice-comp {
-    -fx-opacity: 0.9;
-}
-
 .root:light .busy-loading-icon {
     -fx-text-fill: -color-bg-default;
 }
 
-.store-creator > .choice-comp * {
-    -fx-opacity: 1.0;
-}
-
-.store-creator .combo-box:disabled .arrow {
-    -fx-background-color: transparent;
-}
-
-.store-creator .store-creator-options {
-    -fx-padding: -5 4 0 5;
-}
-
-.icon-button-comp.batch-mode-button {
+.icon-button-comp.batch-mode-button, .sort-menu-button {
     -fx-border-radius: 3;
     -fx-background-radius: 3;
     -fx-focus-color: transparent;
@@ -143,17 +132,50 @@
     -fx-border-color: -color-fg-subtle;
 }
 
-.root:nord .icon-button-comp.batch-mode-button {
+.root:nord .icon-button-comp.batch-mode-button, .root:nord .sort-menu-button {
     -fx-border-radius: 0;
     -fx-background-radius: 0;
 }
 
-.batch-mode-button .ikonli-font-icon {
+.sort-menu-button {
+    -fx-padding: 0;
+    -fx-background-color: transparent;
+}
+
+.sort-menu-button > .label {
+    -fx-padding: 0;
+    -fx-alignment: center;
+}
+
+.sort-menu-button:hover, .sort-menu-button:focused:key-focused {
+    -fx-background-color: -color-neutral-muted;
+}
+
+.batch-mode-button .ikonli-font-icon, .sort-menu-button .ikonli-font-icon {
     -fx-icon-color: -color-fg-default;
 }
 
+.sort-menu-item:hover:checked > .left-container > .radio, .sort-menu-item:focused:checked > .left-container > .radio {
+    -fx-shape: "M9,3L5,7H8V14H10V7H13M16,17V10H14V17H11L15,21L19,17H16Z";
+}
+
+/* Same look as the creation menu button */
+.icon-button-comp.batch-mode-button:active {
+    -fx-background-color: linear-gradient(from 100% 0% to 0% 100%, rgb(208, 220, 252) 40%, rgba(219, 219, 255, 1) 50%, rgb(250, 242, 242) 100%);
+    -fx-border-color: transparent;
+    -fx-opacity: 0.85;
+}
+
+.root:light .icon-button-comp.batch-mode-button:active {
+    -fx-background-color: linear-gradient(from 100% 0% to 0% 100%, rgb(12, 11, 11) 40%, rgb(32, 32, 40) 50%, rgb(35, 29, 29) 100%);
+}
+
 .batch-mode-button:active .ikonli-font-icon {
-    -fx-icon-color: -color-accent-emphasis;
+    -fx-icon-color: -color-bg-default;
+}
+
+.root .icon-button-comp.batch-mode-button:active:hover, .root .icon-button-comp.batch-mode-button:active:focused:key-focused {
+    -fx-opacity: 1.0;
 }
 
 .root:pretty:light .store-active-comp .dot {
@@ -266,19 +288,18 @@
 }
 
 .store-filter-state-comp .separator {
-    -fx-padding: 0.15em 0 0.15em 0;
+    -fx-padding: 2 0 2 0;
 }
 
 .webtop-mode {
-    -fx-font-size: 1.6em;
-    -fx-padding: 1em;
+    -fx-padding: 23;
 }
 
 .webtop-mode .toggle-button {
     -fx-background-color: -color-bg-default;
     -fx-text-fill: -color-fg-default;
     -fx-border-color: -color-border-default;
-    -fx-padding: 1em;
+    -fx-padding: 23;
     -fx-border-radius: 4;
 }
 
@@ -294,6 +315,26 @@
     -fx-background-color: -color-bg-default;
     -fx-text-fill: -color-fg-default;
     -fx-border-color: -color-border-default;
-    -fx-padding: 0.6em;
+    -fx-padding: 8;
     -fx-border-radius: 4;
+}
+
+.icon-tile {
+    -fx-min-width: 24;
+    -fx-pref-width: 24;
+    -fx-max-width: 24;
+    -fx-min-height: 24;
+    -fx-pref-height: 24;
+    -fx-max-height: 24;
+    -fx-background-radius: 6px;
+    -fx-background-color: -color-neutral-subtle;
+}
+
+.icon-tile > .ikonli-font-icon {
+    -fx-icon-size: 14;
+    -fx-icon-color: -color-fg-default;
+}
+
+.root:nord .icon-tile {
+    -fx-background-radius: 0;
 }

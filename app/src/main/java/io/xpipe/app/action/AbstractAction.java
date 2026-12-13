@@ -24,7 +24,7 @@ import java.util.function.Consumer;
 public abstract class AbstractAction {
 
     private static final Set<AbstractAction> active = new HashSet<>();
-    private static boolean closed;
+    private static volatile boolean closed;
     private static Consumer<AbstractAction> pick;
 
     public static synchronized void expectPick() {
@@ -43,7 +43,6 @@ public abstract class AbstractAction {
         AppLayoutModel.get().showQueueEntry(queueEntry);
         pick = action -> {
             if (action instanceof SerializableAction) {
-                cancelPick();
                 var modal = ModalOverlay.of("actionShortcuts", new ActionPickComp(action).prefWidth(600));
                 modal.show();
             }
@@ -91,7 +90,7 @@ public abstract class AbstractAction {
             if (pick != null) {
                 TrackEvent.withTrace("Picked action").tags(toDisplayMap()).handle();
                 pick.accept(this);
-                pick = null;
+                cancelPick();
                 return false;
             }
         }
@@ -108,7 +107,7 @@ public abstract class AbstractAction {
             if (pick != null) {
                 TrackEvent.withTrace("Picked action").tags(toDisplayMap()).handle();
                 pick.accept(this);
-                pick = null;
+                cancelPick();
                 return;
             }
         }

@@ -59,6 +59,11 @@ public class StoreSection {
             }
         }
 
+        // The information of this entry might depend on its children, e.g. for count badges
+        if ((allChanged || shownChanged) && wrapper != null) {
+            wrapper.update();
+        }
+
         //        // Apply changes to other ones after they are removed to reduce updates while active
         //        for (StoreSection child : delayedUpdates) {
         //            child.apply();

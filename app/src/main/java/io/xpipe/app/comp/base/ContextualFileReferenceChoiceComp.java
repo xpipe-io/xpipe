@@ -3,14 +3,9 @@ package io.xpipe.app.comp.base;
 import io.xpipe.app.browser.BrowserFileChooserSessionComp;
 import io.xpipe.app.comp.BaseRegionBuilder;
 import io.xpipe.app.comp.RegionBuilder;
-import io.xpipe.app.core.AppLayoutModel;
-import io.xpipe.app.core.window.AppDialog;
 import io.xpipe.app.ext.ProcModuleProvider;
-import io.xpipe.app.identity.SshIdentityStrategy;
-import io.xpipe.app.issue.ErrorEventFactory;
+import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.PlatformThread;
-import io.xpipe.app.prefs.AppPrefs;
-import io.xpipe.app.storage.DataStorageSyncHandler;
 import io.xpipe.app.storage.DataStoreEntry;
 import io.xpipe.app.storage.DataStoreEntryRef;
 import io.xpipe.app.store.FileSystemStore;
@@ -33,7 +28,6 @@ import lombok.Setter;
 import lombok.Value;
 import org.kordamp.ikonli.javafx.FontIcon;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -91,78 +85,11 @@ public class ContextualFileReferenceChoiceComp extends RegionBuilder<HBox> {
         fileBrowseButton.disable(busy);
 
         var gitShareButton = new ButtonComp(null, new FontIcon("mdi2g-git"), () -> {
-            if (!DataStorageSyncHandler.getInstance().supportsSync()) {
-                AppLayoutModel.get().selectSettings();
-                AppPrefs.get().selectCategory("vaultSync");
-                return;
-            }
-
-            var currentPath = filePath.getValue();
-            if (currentPath == null) {
-                return;
-            }
-
-            if (ContextualFileReference.of(currentPath).isInDataDirectory()) {
-                return;
-            }
-
-            try {
-                var rawSource = currentPath.asLocalPathIfPossible();
-                if (rawSource.isEmpty() || !Files.exists(rawSource.get())) {
-                    ErrorEventFactory.fromMessage("Unable to resolve local file path " + currentPath)
-                            .expected()
-                            .handle();
-                    return;
-                }
-
-                var source = rawSource.get();
-                var target = sync.getTargetLocation().apply(source);
-                if (target == null) {
-                    return;
-                }
-
-                var shouldCopy = AppDialog.confirm("confirmGitShare");
-                if (!shouldCopy) {
-                    return;
-                }
-
-                var handler = DataStorageSyncHandler.getInstance();
-                var syncedTarget =
-                        handler.addDataFile(source, target, sync.getScope().get());
-
-                var sourceBase = source.toString().endsWith(".pem")
-                        ? Path.of(
-                                source.toString().substring(0, source.toString().length() - 4))
-                        : source;
-
-                // The key might have been renamed on a conflict,
-                // so place the related files next to it with a matching name
-                var targetBase = syncedTarget.toString().endsWith(".pem")
-                        ? Path.of(syncedTarget
-                                .toString()
-                                .substring(0, syncedTarget.toString().length() - 4))
-                        : syncedTarget;
-
-                var pubSource = SshIdentityStrategy.getPublicKeyPath(FilePath.of(source))
-                        .asLocalPath();
-                if (Files.exists(pubSource)) {
-                    var pubTarget = SshIdentityStrategy.getPublicKeyPath(FilePath.of(syncedTarget))
-                            .asLocalPath();
-                    handler.addDataFile(pubSource, pubTarget, sync.getScope().get());
-                }
-
-                var ppkSource = Path.of(sourceBase + ".ppk");
-                if (Files.exists(ppkSource)) {
-                    var ppkTarget = Path.of(targetBase + ".ppk");
-                    handler.addDataFile(ppkSource, ppkTarget, sync.getScope().get());
-                }
-
+            sync.syncFile(filePath.getValue()).ifPresent(synced -> {
                 Platform.runLater(() -> {
-                    filePath.setValue(FilePath.of(syncedTarget));
+                    filePath.setValue(synced);
                 });
-            } catch (Exception e) {
-                ErrorEventFactory.fromThrowable(e).handle();
-            }
+            });
         });
         gitShareButton.style("git-sync-file-button");
         gitShareButton.describe(d -> d.nameKey("gitShareFileTooltip"));
@@ -183,7 +110,9 @@ public class ContextualFileReferenceChoiceComp extends RegionBuilder<HBox> {
 
         layout.apply(struc -> {
             struc.focusedProperty().addListener((observable, oldValue, newValue) -> {
-                struc.getChildren().getFirst().requestFocus();
+                if (newValue) {
+                    struc.getChildren().getFirst().requestFocus();
+                }
             });
         });
 
@@ -197,11 +126,11 @@ public class ContextualFileReferenceChoiceComp extends RegionBuilder<HBox> {
                 .map(previousFileReference -> previousFileReference.getPath().toString())
                 .toList();
         var prop = new SimpleStringProperty();
-        filePath.subscribe(s -> PlatformThread.runLaterIfNeeded(() -> {
-            prop.set(s != null ? s.toString() : null);
+        Listeners.subscribeWeak(prop, filePath, (p, s) -> PlatformThread.runLaterIfNeeded(() -> {
+            p.set(s != null ? s.toString() : null);
         }));
         prop.addListener((observable, oldValue, newValue) -> {
-            filePath.setValue(newValue != null ? FilePath.of(newValue) : null);
+            filePath.setValue(parsePath(newValue));
         });
         var combo = new ComboTextFieldComp(prop, FXCollections.observableList(items), () -> {
             return new ListCell<>() {
@@ -232,8 +161,8 @@ public class ContextualFileReferenceChoiceComp extends RegionBuilder<HBox> {
 
     private BaseRegionBuilder<?, ?> createTextField() {
         var prop = new SimpleStringProperty();
-        filePath.subscribe(s -> PlatformThread.runLaterIfNeeded(() -> {
-            prop.set(s != null ? s.toString() : null);
+        Listeners.subscribeWeak(prop, filePath, (p, s) -> PlatformThread.runLaterIfNeeded(() -> {
+            p.set(s != null ? s.toString() : null);
         }));
         var fileNameComp = new TextFieldComp(prop).apply(struc -> HBox.setHgrow(struc, Priority.ALWAYS));
 
@@ -248,19 +177,34 @@ public class ContextualFileReferenceChoiceComp extends RegionBuilder<HBox> {
 
             prop.addListener((observable, oldValue, newValue) -> {
                 if (!struc.isFocused()) {
-                    filePath.setValue(newValue != null && !newValue.isBlank() ? FilePath.of(newValue.strip()) : null);
+                    filePath.setValue(parsePath(newValue));
                 }
             });
 
             struc.focusedProperty().addListener((observable, oldValue, newValue) -> {
                 if (!newValue) {
-                    var v = prop.getValue();
-                    filePath.setValue(v != null && !v.isBlank() ? FilePath.of(v.strip()) : null);
+                    filePath.setValue(parsePath(prop.getValue()));
                 }
             });
         });
 
         return fileNameComp;
+    }
+
+    private static FilePath parsePath(String s) {
+        if (s == null) {
+            return null;
+        }
+
+        var stripped = s.strip();
+        // Pasted paths are often quoted, e.g. by the copy as path action on Windows
+        var quoted = stripped.length() > 1
+                && ((stripped.startsWith("\"") && stripped.endsWith("\""))
+                        || (stripped.startsWith("'") && stripped.endsWith("'")));
+        if (quoted) {
+            stripped = stripped.substring(1, stripped.length() - 1).strip();
+        }
+        return !stripped.isEmpty() ? FilePath.of(stripped) : null;
     }
 
     @Value

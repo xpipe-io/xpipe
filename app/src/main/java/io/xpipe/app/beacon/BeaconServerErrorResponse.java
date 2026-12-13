@@ -16,7 +16,7 @@ public class BeaconServerErrorResponse {
     String documentationLink;
 
     public void throwError() throws BeaconServerException {
-        var message = error.getMessage();
+        var message = error != null && error.getMessage() != null ? error.getMessage() : "Internal server error";
         if (documentationLink != null) {
             message = message + "\n\nFor more information and troubleshooting steps, see: " + documentationLink;
         }

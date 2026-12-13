@@ -18,6 +18,65 @@
       "path"
     ]
   },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "path": {
+        "type": "string",
+        "description": "The full path of the file"
+      },
+      "size": {
+        "type": "integer",
+        "description": "The size of the file in bytes, for a link the one of its target, if available"
+      },
+      "target": {
+        "type": "string",
+        "description": "The target path of a link"
+      },
+      "permissions": {
+        "type": "string",
+        "description": "The unix permissions, if available"
+      },
+      "user": {
+        "type": "string",
+        "description": "The name of the owning user, if available"
+      },
+      "uid": {
+        "type": "integer",
+        "description": "The id of the owning user, if available"
+      },
+      "group": {
+        "type": "string",
+        "description": "The name of the owning group, if available"
+      },
+      "gid": {
+        "type": "integer",
+        "description": "The id of the owning group, if available"
+      },
+      "attributes": {
+        "type": "string",
+        "description": "The windows file attributes, if available"
+      },
+      "type": {
+        "type": "string",
+        "enum": [
+          "file",
+          "directory",
+          "link",
+          "other"
+        ],
+        "description": "The type of the file"
+      },
+      "date": {
+        "type": "string",
+        "description": "The last modification date in ISO-8601 format, if available"
+      }
+    },
+    "required": [
+      "path",
+      "type"
+    ]
+  },
   "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,

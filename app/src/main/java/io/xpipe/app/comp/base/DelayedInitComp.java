@@ -10,6 +10,7 @@ import javafx.scene.layout.StackPane;
 
 import lombok.AllArgsConstructor;
 
+import java.lang.ref.WeakReference;
 import java.time.Duration;
 import java.util.function.Supplier;
 
@@ -22,14 +23,22 @@ public class DelayedInitComp extends SimpleRegionBuilder {
     @Override
     protected Region createSimple() {
         var stack = new StackPane();
+        // Weak so that the timer stops polling once the stack has been discarded
+        var stackRef = new WeakReference<>(stack);
         GlobalTimer.scheduleUntil(Duration.ofMillis(10), true, () -> {
+            if (stackRef.get() == null) {
+                return true;
+            }
+
             if (!condition.get()) {
                 return false;
             }
 
             Platform.runLater(() -> {
-                var r = comp.build();
-                stack.getChildren().add(r);
+                var s = stackRef.get();
+                if (s != null) {
+                    s.getChildren().add(comp.build());
+                }
             });
             return true;
         });

@@ -61,6 +61,11 @@ public class StorePauseActionProvider implements HubLeafProvider<PauseableStore>
     }
 
     @Override
+    public Action createBatchAction(DataStoreEntryRef<PauseableStore> ref) {
+        return Action.builder().ref(ref).build();
+    }
+
+    @Override
     public String getId() {
         return "pauseStore";
     }

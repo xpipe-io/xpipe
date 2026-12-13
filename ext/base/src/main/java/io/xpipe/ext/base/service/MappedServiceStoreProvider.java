@@ -53,7 +53,7 @@ public class MappedServiceStoreProvider extends FixedServiceStoreProvider {
                 () -> {
                     return host.get() == null || !tunnelToLocalhost.get();
                 },
-                hideTunnelToLocalhost,
+                host,
                 tunnelToLocalhost);
 
         var q = new OptionsBuilder()

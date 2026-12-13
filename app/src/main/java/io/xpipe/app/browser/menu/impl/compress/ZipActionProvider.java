@@ -38,21 +38,25 @@ public class ZipActionProvider implements BrowserActionProvider {
                     var base = model.getTargetDirectoryPath(getEntries().getFirst());
                     var command = CommandBuilder.of()
                             .add("Compress-Archive", "-Force", "-DestinationPath")
-                            .addFile(target)
-                            .add("-Path");
+                            .addCmdletFile(target)
+                            // -Path treats brackets in file names as wildcards
+                            .add("-LiteralPath", "@(");
                     for (int i = 0; i < getEntries().size(); i++) {
                         var rel =
                                 getEntries().get(i).getRawFileEntry().getPath().relativize(base);
                         if (getEntries().get(i).getRawFileEntry().getKind() == FileKind.DIRECTORY
                                 && directoryContentOnly) {
-                            command.addQuoted(rel.toDirectory().toWindows() + "*");
+                            command.add("(Get-ChildItem", "-LiteralPath")
+                                    .addCmdletFile(rel.toWindows())
+                                    .add(").FullName");
                         } else {
-                            command.addFile(rel.toWindows());
+                            command.addCmdletFile(rel.toWindows());
                         }
                         if (i != getEntries().size() - 1) {
-                            command.add(",");
+                            command.add(";");
                         }
                     }
+                    command.add(")");
 
                     sc.enforceDialect(ShellDialects.POWERSHELL, p -> {
                         p.command(command).withWorkingDirectory(base).execute();

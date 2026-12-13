@@ -26,6 +26,6 @@ public class ShellDialectIcons {
             return "proc:defaultShell_icon.svg";
         }
 
-        return "proc:" + ICONS.get(t);
+        return "proc:" + ICONS.getOrDefault(t, "defaultShell_icon.svg");
     }
 }

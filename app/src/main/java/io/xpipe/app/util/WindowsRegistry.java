@@ -14,6 +14,7 @@ import com.sun.jna.win32.W32APIOptions;
 import lombok.Value;
 
 import java.util.*;
+import java.util.regex.Pattern;
 
 public abstract class WindowsRegistry {
 
@@ -269,23 +270,13 @@ public abstract class WindowsRegistry {
         public static Optional<String> readOutputValue(String original) {
             // Output has the following format:
             // \n<Version information>\n\n<key>\t<registry type>\t<value>
-            if (original.contains("\t")) {
-                String[] parsed = original.split("\t");
-                if (parsed.length < 4) {
-                    return Optional.empty();
-                }
-                return Optional.of(parsed[parsed.length - 1]);
+            // The value itself can contain the separator, so everything after the type is the value
+            var matcher = Pattern.compile("\\s(REG_[A-Z_]+)(?:\\t| {4})(.*)$", Pattern.MULTILINE)
+                    .matcher(original);
+            if (!matcher.find()) {
+                return Optional.empty();
             }
-
-            if (original.contains("    ")) {
-                String[] parsed = original.split(" {4}");
-                if (parsed.length < 4) {
-                    return Optional.empty();
-                }
-                return Optional.of(parsed[parsed.length - 1]);
-            }
-
-            return Optional.empty();
+            return Optional.of(matcher.group(2));
         }
 
         private String hkey(int hkey) {
@@ -332,7 +323,10 @@ public abstract class WindowsRegistry {
         public OptionalInt readIntegerValueIfPresent(int hkey, String key, String valueName) throws Exception {
             var r = readStringValueIfPresent(hkey, key, valueName);
             if (r.isPresent()) {
-                return OptionalInt.of(Integer.decode(r.get()));
+                var s = r.get().strip();
+                // reg query prints DWORDs as unsigned hex, e.g. 0xffffffff
+                return OptionalInt.of(
+                        s.startsWith("0x") ? Integer.parseUnsignedInt(s.substring(2), 16) : Integer.decode(s));
             } else {
                 return OptionalInt.empty();
             }

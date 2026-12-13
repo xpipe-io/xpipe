@@ -10,6 +10,7 @@ import lombok.NonNull;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Getter
@@ -34,7 +35,7 @@ public class SecretQueryProgress {
             @NonNull List<SecretQuery> suppliers,
             @NonNull SecretQuery fallback,
             @NonNull List<SecretQueryFilter> filters,
-            List<SecretQueryFormatter> formatters,
+            @NonNull List<SecretQueryFormatter> formatters,
             @NonNull CountDown countDown,
             boolean interactive,
             boolean forceFocus) {
@@ -51,14 +52,18 @@ public class SecretQueryProgress {
         this.seenHandledPrompts = new ArrayList<>();
     }
 
-    public void preAdvance(int count) {
+    public synchronized void preAdvance(int count) {
         for (int i = 0; i < count; i++) {
             seenHandledPrompts.addFirst(null);
             suppliers.addFirst(SecretQuery.prompt(false));
         }
     }
 
-    public SecretValue process(String prompt) {
+    public synchronized void abort(SecretQueryState state) {
+        this.state = state;
+    }
+
+    public synchronized SecretValue process(String prompt) {
         // Cancel early
         if (state != SecretQueryState.NORMAL) {
             return null;
@@ -78,6 +83,11 @@ public class SecretQueryProgress {
 
         for (SecretQueryFilter filter : filters) {
             var o = filter.filter(this, prompt, seenBeforeFilter);
+            // A filter that handles a prompt on its own can abort the request, e.g. if its dialog was cancelled
+            // The prompt must not be passed on to the password queries in that case
+            if (state != SecretQueryState.NORMAL) {
+                return null;
+            }
             if (o.isPresent()) {
                 return o.get();
             }
@@ -96,9 +106,13 @@ public class SecretQueryProgress {
                 return null;
             }
 
+            SecretQueryResult r;
             countDown.pause();
-            var r = fallback.query(prompt, forceFocus);
-            countDown.resume();
+            try {
+                r = fallback.query(prompt, forceFocus);
+            } finally {
+                countDown.resume();
+            }
 
             if (r.getState() != SecretQueryState.NORMAL) {
                 state = r.getState();
@@ -132,9 +146,13 @@ public class SecretQueryProgress {
         }
 
         if (shouldCache) {
+            Optional<SecretQueryResult> cached;
             countDown.pause();
-            var cached = sup.retrieveCache(prompt, ref);
-            countDown.resume();
+            try {
+                cached = sup.retrieveCache(prompt, ref);
+            } finally {
+                countDown.resume();
+            }
             if (cached.isPresent()) {
                 if (cached.get().getState() != SecretQueryState.NORMAL) {
                     state = cached.get().getState();
@@ -145,9 +163,13 @@ public class SecretQueryProgress {
             }
         }
 
+        SecretQueryResult r;
         countDown.pause();
-        var r = sup.query(prompt, forceFocus);
-        countDown.resume();
+        try {
+            r = sup.query(prompt, forceFocus);
+        } finally {
+            countDown.resume();
+        }
 
         if (r.getState() != SecretQueryState.NORMAL) {
             state = r.getState();

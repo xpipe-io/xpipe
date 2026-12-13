@@ -3,6 +3,7 @@ package io.xpipe.app.hub.section;
 import io.xpipe.app.comp.BaseRegionBuilder;
 import io.xpipe.app.comp.RegionBuilder;
 import io.xpipe.app.comp.base.*;
+import io.xpipe.app.platform.LabelGraphic;
 
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.BooleanProperty;
@@ -71,7 +72,10 @@ public class StoreSectionMiniComp extends StoreSectionBaseComp {
     }
 
     private RegionBuilder<HBox> buildContent() {
-        var root = new ButtonComp(section.getWrapper().getShownName(), () -> {
+        var graphic = new LabelGraphic.NodeGraphic(() -> PrettyImageHelper.ofFixedSize(
+                        section.getWrapper().getIconFile(), 16, 16)
+                .build());
+        var root = new ButtonComp(section.getWrapper().getShownName(), graphic, () -> {
             action.accept(section);
         });
         root.hgrow();
@@ -79,8 +83,6 @@ public class StoreSectionMiniComp extends StoreSectionBaseComp {
         root.style("item");
         root.apply(struc -> {
             struc.setAlignment(Pos.CENTER_LEFT);
-            struc.setGraphic(PrettyImageHelper.ofFixedSize(section.getWrapper().getIconFile(), 16, 16)
-                    .build());
             struc.setMnemonicParsing(false);
         });
         augment.accept(section, root);

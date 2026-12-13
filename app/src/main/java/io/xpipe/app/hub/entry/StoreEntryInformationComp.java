@@ -49,10 +49,10 @@ public class StoreEntryInformationComp extends SimpleRegionBuilder {
         });
 
         var h = new HorizontalComp(List.of());
+        h.fontLg();
         h.spacing(8);
 
         var hbox = h.build();
-        hbox.setFillHeight(true);
         hbox.setMinWidth(0);
         hbox.setPrefWidth(Region.USE_COMPUTED_SIZE);
         hbox.setAlignment(Pos.CENTER_LEFT);

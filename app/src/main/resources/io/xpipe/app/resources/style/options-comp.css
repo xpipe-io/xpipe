@@ -1,5 +1,4 @@
 .title-header {
-    -fx-font-size: 1.2em;
     -fx-padding: 15px 0 3px 0;
 }
 
@@ -9,16 +8,10 @@
 
 .options-comp .name {
     -fx-padding: 9px 0 0 0;
-    -fx-font-size: 1.0em;
 }
 
 .options-comp .description {
     -fx-opacity: 0.8;
-    -fx-font-size: 0.95em;
-}
-
-.options-comp .options-content {
-    -fx-font-size: 0.95em;
 }
 
 .options-comp .long-description {
@@ -37,6 +30,10 @@
     -fx-padding: 8 20 8 10;
 }
 
-.options-comp .titled-pane > .title .text {
-    -fx-font-size: 0.95em;
+.root:macos .options-comp .simple-titled-pane-comp > .title > .text {
+    -fx-font-size: 1em;
+}
+
+.options-accordion-comp > .titled-pane > .title > .text {
+    -fx-font-size: 1em;
 }

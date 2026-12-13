@@ -91,9 +91,8 @@ public class BrowserHistoryTabComp extends SimpleRegionBuilder {
                             });
                         },
                         true)
-                .apply(struc -> {
-                    VBox vBox = (VBox) struc.getContent();
-                    vBox.setSpacing(10);
+                .applyStructure(struc -> {
+                    struc.getContent().setSpacing(10);
                 });
 
         var tile = new TileButtonComp("restore", "restoreAllSessions", "mdmz-restore", actionEvent -> {
@@ -137,8 +136,9 @@ public class BrowserHistoryTabComp extends SimpleRegionBuilder {
                     var n = DataStorage.get().getStoreEntryDisplayName(entry.get());
                     return AppPrefs.get().censorMode().get() ? "*".repeat(n.length()) : n;
                 },
-                AppPrefs.get().censorMode());
-        return new ButtonComp(name, view.build(), () -> {
+                AppPrefs.get().censorMode(),
+                AppI18n.activeLanguage());
+        return new ButtonComp(name, new LabelGraphic.NodeGraphic(() -> view.build()), () -> {
                     ThreadHelper.runAsync(() -> {
                         var storageEntry = DataStorage.get().getStoreEntryIfPresent(e.getUuid());
                         if (storageEntry.isPresent()) {

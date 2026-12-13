@@ -6,6 +6,7 @@ import io.xpipe.app.store.DataStoreDependencies;
 import io.xpipe.app.store.FixedChildStore;
 import io.xpipe.app.store.HostAddressStore;
 import io.xpipe.app.store.NetworkTunnelStore;
+import io.xpipe.app.util.HostAddress;
 import io.xpipe.app.util.Validators;
 
 import com.fasterxml.jackson.annotation.JsonTypeName;
@@ -36,7 +37,7 @@ public class FixedServiceStore extends AbstractServiceStore implements FixedChil
     }
 
     @Override
-    public String getAddress() {
+    public HostAddress getAddress() {
         return null;
     }
 
@@ -57,8 +58,14 @@ public class FixedServiceStore extends AbstractServiceStore implements FixedChil
 
     @Override
     public FixedChildStore merge(FixedChildStore other) {
+        // Take discovered data from the refreshed store but keep the user-editable settings
         var o = (FixedServiceStore) other;
-        return toBuilder().tunnelToLocalhost(o.tunnelToLocalhost).build();
+        return o.toBuilder()
+                .localPort(getLocalPort())
+                .serviceProtocolType(
+                        getServiceProtocolType() != null ? getServiceProtocolType() : o.getServiceProtocolType())
+                .tunnelToLocalhost(tunnelToLocalhost != null ? tunnelToLocalhost : o.tunnelToLocalhost)
+                .build();
     }
 
     @Override

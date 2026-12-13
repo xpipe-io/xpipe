@@ -1,10 +1,10 @@
 package io.xpipe.app.secret;
 
 import io.xpipe.app.comp.base.IntegratedTextAreaComp;
-import io.xpipe.app.ext.ProcModuleProvider;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.platform.OptionsBuilder;
 import io.xpipe.app.process.LocalShell;
+import io.xpipe.app.process.ProcessOutputException;
 import io.xpipe.app.process.ShellScript;
 import io.xpipe.app.util.ValidationException;
 import io.xpipe.app.util.Validators;
@@ -65,14 +65,29 @@ public class SecretCustomCommandStrategy implements SecretRetrievalStrategy {
                     return new SecretQueryResult(null, SecretQueryState.RETRIEVAL_FAILURE);
                 }
 
-                try (var sc =
-                        ProcModuleProvider.get().createLocalProcessControl(true).start()) {
-                    var cc = sc.command(command);
-                    return new SecretQueryResult(
-                            InPlaceSecretValue.of(cc.readStdoutOrThrow()), SecretQueryState.NORMAL);
+                // Use a separate shell per query, as queries can run in parallel and the command can change the shell state
+                try (var sc = LocalShell.getInstance()) {
+                    var out = sc.command(command).sensitive().readStdoutOrThrow();
+                    if (out.isEmpty() || out.lines().count() > 1) {
+                        ErrorEventFactory.fromMessage((out.isEmpty()
+                                                ? "Custom password command returned no output."
+                                                : "Custom password command returned multiple lines of output.")
+                                        + "\n\n"
+                                        + "XPipe requires your command to output only the raw password.")
+                                .expected()
+                                .handle();
+                        return new SecretQueryResult(null, SecretQueryState.RETRIEVAL_FAILURE);
+                    }
+                    return new SecretQueryResult(InPlaceSecretValue.of(out), SecretQueryState.NORMAL);
                 } catch (Exception ex) {
-                    ErrorEventFactory.fromThrowable("Unable to retrieve password with command " + command, ex)
-                            .handle();
+                    // The command text is not included as it might contain secrets
+                    var event = ErrorEventFactory.fromThrowable(
+                            "Unable to retrieve password with the custom password command", ex);
+                    if (ex instanceof ProcessOutputException) {
+                        // A failing user command is not an XPipe issue
+                        event.expected();
+                    }
+                    event.handle();
                     return new SecretQueryResult(null, SecretQueryState.RETRIEVAL_FAILURE);
                 }
             }

@@ -1,5 +1,6 @@
 package io.xpipe.app.browser.file;
 
+import io.xpipe.app.core.window.AppWindowCorners;
 import io.xpipe.app.browser.BrowserFullSessionModel;
 import io.xpipe.app.browser.menu.BrowserMenuProviders;
 import io.xpipe.app.comp.*;
@@ -237,6 +238,7 @@ public class BrowserFileSystemTabComp extends SimpleRegionBuilder {
                 .style("browser-content")
                 .style("color-box")
                 .style("gray")
+                .apply(struc -> AppWindowCorners.bindBottomCorner(struc, 4))
                 .apply(struc -> {
                     struc.focusedProperty().addListener((observable, oldValue, newValue) -> {
                         if (newValue) {

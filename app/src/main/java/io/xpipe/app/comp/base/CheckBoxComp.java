@@ -2,6 +2,7 @@ package io.xpipe.app.comp.base;
 
 import io.xpipe.app.comp.RegionBuilder;
 import io.xpipe.app.platform.LabelGraphic;
+import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.PlatformThread;
 
 import javafx.beans.property.Property;
@@ -31,20 +32,20 @@ public class CheckBoxComp extends RegionBuilder<CheckBox> {
         s.selectedProperty().addListener((observable, oldValue, newValue) -> {
             selected.setValue(newValue);
         });
-        selected.addListener((observable, oldValue, newValue) -> {
+        Listeners.attachWithScene(s, selected, newValue -> {
             PlatformThread.runLaterIfNeeded(() -> {
-                s.setSelected(newValue);
+                s.setSelected(newValue != null ? newValue : false);
             });
         });
         if (name != null) {
-            name.subscribe(value -> {
+            Listeners.subscribeWithScene(s, name, value -> {
                 PlatformThread.runLaterIfNeeded(() -> {
                     s.setText(value);
                 });
             });
         }
         if (graphic != null) {
-            graphic.subscribe(value -> {
+            Listeners.subscribeWithScene(s, graphic, value -> {
                 PlatformThread.runLaterIfNeeded(() -> {
                     s.setGraphic(value.createGraphicNode());
                 });

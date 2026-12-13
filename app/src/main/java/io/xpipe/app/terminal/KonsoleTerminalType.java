@@ -6,9 +6,16 @@ import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.prefs.ExternalApplicationType;
 import io.xpipe.app.process.CommandBuilder;
 
+import com.fasterxml.jackson.annotation.JsonTypeName;
+import lombok.Builder;
+import lombok.extern.jackson.Jacksonized;
+
 import java.io.IOException;
 import java.nio.file.Files;
 
+@JsonTypeName("konsole")
+@Builder
+@Jacksonized
 public class KonsoleTerminalType
         implements TrackableTerminalType, ExternalTerminalType, ExternalApplicationType.LinuxApplication {
 
@@ -20,12 +27,6 @@ public class KonsoleTerminalType
     @Override
     public String getWebsite() {
         return "https://konsole.kde.org/download.html";
-    }
-
-    @Override
-    public boolean isRecommended() {
-        // We can manually fix the single process option in konsole
-        return true;
     }
 
     @Override
@@ -92,10 +93,5 @@ public class KonsoleTerminalType
     @Override
     public boolean detach() {
         return true;
-    }
-
-    @Override
-    public String getId() {
-        return "app.konsole";
     }
 }

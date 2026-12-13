@@ -1,0 +1,17 @@
+if (configurations.findByName('extensionJars') != null) {
+    return
+}
+
+// The extensions are not regular dependencies as they are loaded as separate modules at runtime
+configurations {
+    extensionJars {
+        canBeConsumed = false
+        transitive = false
+    }
+}
+
+dependencies {
+    for (def p : allExtensions) {
+        extensionJars project(path: p.path, configuration: 'runtimeElements')
+    }
+}

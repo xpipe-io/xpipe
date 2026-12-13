@@ -5,7 +5,6 @@ import io.xpipe.app.core.window.AppMainWindow;
 import io.xpipe.app.platform.GlobalBooleanProperty;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.BooleanProperty;
-import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.value.ObservableBooleanValue;
 
 public class AppSizeBreakpoints {
@@ -22,15 +21,14 @@ public class AppSizeBreakpoints {
     }
 
     public static void init() {
-        compactMode.bind(Bindings.createBooleanBinding(
-                () -> {
-                    return AppMainWindow.get().getStage().getWidth() <= 1000;
-                },
-                AppMainWindow.get().getStage().widthProperty()));
-        portraitMode.bind(Bindings.createBooleanBinding(
-                () -> {
-                    return AppMainWindow.get().getStage().getWidth() <= 700;
-                },
-                AppMainWindow.get().getStage().widthProperty()));
+        // No window exists if the platform is not initialized, e.g. in unattended Linux runs
+        var window = AppMainWindow.get();
+        if (window == null || window.getStage() == null) {
+            return;
+        }
+
+        var stage = window.getStage();
+        compactMode.bind(Bindings.createBooleanBinding(() -> stage.getWidth() <= 1000, stage.widthProperty()));
+        portraitMode.bind(Bindings.createBooleanBinding(() -> stage.getWidth() <= 700, stage.widthProperty()));
     }
 }

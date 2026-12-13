@@ -9,13 +9,11 @@ import io.xpipe.app.comp.base.LabelComp;
 import io.xpipe.app.core.AppFontSizes;
 import io.xpipe.app.platform.BindingsHelper;
 import io.xpipe.app.platform.PlatformThread;
-import io.xpipe.app.util.ContextMenuWrapper;
 import io.xpipe.app.util.HumanReadableFormat;
 import io.xpipe.app.util.ThreadHelper;
 
 import javafx.beans.binding.Bindings;
 import javafx.geometry.Pos;
-import javafx.scene.input.MouseButton;
 import javafx.scene.layout.Region;
 
 import lombok.EqualsAndHashCode;
@@ -106,7 +104,9 @@ public class BrowserStatusBarComp extends SimpleRegionBuilder {
                         return "...";
                     }
 
-                    var elapsed = ((p.getTotal() - p.getTransferred()) / (double) p.getTotal()) * expected.toMillis();
+                    var remaining = p.getTotal() - p.getTransferred();
+                    // The time already spent, estimated from the current speed
+                    var elapsed = remaining > 0 ? (p.getTransferred() / (double) remaining) * expected.toMillis() : 0;
                     var show = elapsed > 3000;
                     if (!show) {
                         return "...";

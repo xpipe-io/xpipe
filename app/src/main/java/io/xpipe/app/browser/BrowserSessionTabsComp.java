@@ -9,7 +9,9 @@ import io.xpipe.app.comp.base.StackComp;
 import io.xpipe.app.core.AppFontSizes;
 import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.core.AppLayoutModel;
+import io.xpipe.app.core.mode.AppOperationMode;
 import io.xpipe.app.platform.LabelGraphic;
+import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.MenuHelper;
 import io.xpipe.app.platform.PlatformThread;
 import io.xpipe.app.prefs.AppPrefs;
@@ -32,6 +34,8 @@ import javafx.scene.control.skin.TabPaneSkin;
 import javafx.scene.input.*;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
+
+import org.kordamp.ikonli.javafx.FontIcon;
 
 import atlantafx.base.theme.Styles;
 import lombok.Getter;
@@ -59,6 +63,12 @@ public class BrowserSessionTabsComp extends SimpleRegionBuilder {
         this.headerHeight = new SimpleDoubleProperty();
     }
 
+    // Removing tabs directly does not trigger the close request handler, so check it manually
+    private static boolean canClose(Tab tab) {
+        return tab.isClosable()
+                && (!(tab.getUserData() instanceof BrowserSessionTab tabModel) || tabModel.canImmediatelyClose());
+    }
+
     private static void setupKeyEvents(TabPane tabs) {
         tabs.addEventHandler(KeyEvent.KEY_PRESSED, keyEvent -> {
             var current = tabs.getSelectionModel().getSelectedItem();
@@ -67,7 +77,7 @@ public class BrowserSessionTabsComp extends SimpleRegionBuilder {
             }
 
             if (new KeyCodeCombination(KeyCode.W, KeyCombination.SHORTCUT_DOWN).match(keyEvent)) {
-                if (current.isClosable()) {
+                if (canClose(current)) {
                     tabs.getTabs().remove(current);
                 }
                 keyEvent.consume();
@@ -78,7 +88,7 @@ public class BrowserSessionTabsComp extends SimpleRegionBuilder {
                     .match(keyEvent)) {
                 tabs.getTabs()
                         .removeAll(tabs.getTabs().stream()
-                                .filter(t -> t.isClosable())
+                                .filter(t -> canClose(t))
                                 .toList());
                 keyEvent.consume();
             }
@@ -154,6 +164,7 @@ public class BrowserSessionTabsComp extends SimpleRegionBuilder {
             var t = createTab(tabs, v);
             map.put(v, t);
             tabs.getTabs().add(t);
+            setupTabHeader(tabs, t, v);
         });
         tabs.getSelectionModel()
                 .select(model.getSessionEntries()
@@ -213,6 +224,11 @@ public class BrowserSessionTabsComp extends SimpleRegionBuilder {
                 for (var r : c.getRemoved()) {
                     PlatformThread.runLaterIfNeeded(() -> {
                         var t = map.remove(r);
+                        // The close animation of tabs would never finish once the platform exits and retain the UI
+                        if (AppOperationMode.isInShutdown()) {
+                            return;
+                        }
+
                         tabs.getTabs().remove(t);
                     });
                 }
@@ -223,6 +239,7 @@ public class BrowserSessionTabsComp extends SimpleRegionBuilder {
                             var t = createTab(tabs, a);
                             map.put(a, t);
                             tabs.getTabs().add(t);
+                            setupTabHeader(tabs, t, a);
                         }
                     });
                 }
@@ -360,7 +377,7 @@ public class BrowserSessionTabsComp extends SimpleRegionBuilder {
         var close = MenuHelper.createMenuItem(LabelGraphic.none(), "closeTab");
         close.setAccelerator(new KeyCodeCombination(KeyCode.W, KeyCombination.SHORTCUT_DOWN));
         close.setOnAction(event -> {
-            if (tab.isClosable()) {
+            if (canClose(tab)) {
                 tabs.getTabs().remove(tab);
             }
             event.consume();
@@ -371,7 +388,7 @@ public class BrowserSessionTabsComp extends SimpleRegionBuilder {
         closeOthers.setOnAction(event -> {
             tabs.getTabs()
                     .removeAll(tabs.getTabs().stream()
-                            .filter(t -> t != tab && t.isClosable())
+                            .filter(t -> t != tab && canClose(t))
                             .toList());
             event.consume();
         });
@@ -382,7 +399,7 @@ public class BrowserSessionTabsComp extends SimpleRegionBuilder {
             var index = tabs.getTabs().indexOf(tab);
             tabs.getTabs()
                     .removeAll(tabs.getTabs().stream()
-                            .filter(t -> tabs.getTabs().indexOf(t) < index && t.isClosable())
+                            .filter(t -> tabs.getTabs().indexOf(t) < index && canClose(t))
                             .toList());
             event.consume();
         });
@@ -393,7 +410,7 @@ public class BrowserSessionTabsComp extends SimpleRegionBuilder {
             var index = tabs.getTabs().indexOf(tab);
             tabs.getTabs()
                     .removeAll(tabs.getTabs().stream()
-                            .filter(t -> tabs.getTabs().indexOf(t) > index && t.isClosable())
+                            .filter(t -> tabs.getTabs().indexOf(t) > index && canClose(t))
                             .toList());
             event.consume();
         });
@@ -405,7 +422,7 @@ public class BrowserSessionTabsComp extends SimpleRegionBuilder {
         closeAll.setOnAction(event -> {
             tabs.getTabs()
                     .removeAll(
-                            tabs.getTabs().stream().filter(t -> t.isClosable()).toList());
+                            tabs.getTabs().stream().filter(t -> canClose(t)).toList());
             event.consume();
         });
         cm.getItems().add(closeAll);
@@ -417,6 +434,7 @@ public class BrowserSessionTabsComp extends SimpleRegionBuilder {
         var tab = new Tab();
 
         tab.setClosable(tabModel.isCloseable());
+        tab.setUserData(tabModel);
         // Prevent closing while busy
         tab.setOnCloseRequest(event -> {
             if (!tabModel.canImmediatelyClose()) {
@@ -442,6 +460,21 @@ public class BrowserSessionTabsComp extends SimpleRegionBuilder {
 
             var stack = new StackComp(List.of(logo, loading));
             tab.setGraphic(stack.build());
+        } else if (tabModel.getFontIcon() != null) {
+            var icon = new FontIcon(tabModel.getFontIcon());
+            icon.setIconSize(16);
+            var stack = new StackPane(icon);
+            stack.setMinSize(16, 16);
+            stack.setPrefSize(16, 16);
+            stack.setMaxSize(16, 16);
+            tab.setGraphic(stack);
+        } else {
+            // Keep the same header height as tabs with an icon
+            var spacer = new Region();
+            spacer.setMinSize(0, 16);
+            spacer.setPrefSize(0, 16);
+            spacer.setMaxSize(0, 16);
+            tab.setGraphic(spacer);
         }
 
         if (tabModel.getBrowserModel() instanceof BrowserFullSessionModel sessionModel) {
@@ -476,12 +509,12 @@ public class BrowserSessionTabsComp extends SimpleRegionBuilder {
         if (tabModel.isCloseable()) {
             split.getItems().add(empty);
         }
-        tabs.getSelectionModel().selectedItemProperty().addListener((observable, oldValue, newValue) -> {
+        Listeners.attachWithScene(split, tabs.getSelectionModel().selectedItemProperty(), newValue -> {
             if (tabModel.isCloseable() && newValue == tab) {
                 rightPadding.setValue(empty.getWidth());
             }
         });
-        model.getEffectiveRightTab().subscribe(browserSessionTab -> {
+        Listeners.subscribeWithScene(split, model.getEffectiveRightTab(), browserSessionTab -> {
             PlatformThread.runLaterIfNeeded(() -> {
                 if (browserSessionTab != null && split.getItems().size() > 1) {
                     split.getItems().set(1, empty);
@@ -497,47 +530,43 @@ public class BrowserSessionTabsComp extends SimpleRegionBuilder {
         var id = UUID.randomUUID().toString();
         tab.setId(id);
 
-        tabs.skinProperty().subscribe(newValue -> {
-            if (newValue != null) {
-                Platform.runLater(() -> {
-                    Label l = (Label) tabs.lookup("#" + id + " .tab-label");
-                    l.setGraphicTextGap(7);
-                    var w = l.maxWidthProperty();
-                    l.minWidthProperty().bind(w);
-                    l.prefWidthProperty().bind(w);
-                    if (!tabModel.isCloseable()) {
-                        l.pseudoClassStateChanged(PseudoClass.getPseudoClass("static"), true);
-                    }
+        return tab;
+    }
 
-                    var close = (StackPane) tabs.lookup("#" + id + " .tab-close-button");
-                    close.setPrefWidth(30);
+    private void setupTabHeader(TabPane tabs, Tab tab, BrowserSessionTab tabModel) {
+        Label l = (Label) tabs.lookup("#" + tab.getId() + " .tab-label");
+        l.setGraphicTextGap(tabModel.getIcon() != null || tabModel.getFontIcon() != null ? 7 : 0);
+        var w = l.maxWidthProperty();
+        l.minWidthProperty().bind(w);
+        l.prefWidthProperty().bind(w);
+        if (!tabModel.isCloseable()) {
+            l.pseudoClassStateChanged(PseudoClass.getPseudoClass("static"), true);
+        }
 
-                    StackPane c = (StackPane) tabs.lookup("#" + id + " .tab-container");
-                    c.getStyleClass().add("color-box");
-                    var color = tabModel.getColor();
-                    if (color != null) {
-                        c.getStyleClass().add(color.getId());
-                    }
+        var close = (StackPane) tabs.lookup("#" + tab.getId() + " .tab-close-button");
+        close.setPrefWidth(30);
 
-                    c.addEventHandler(DragEvent.DRAG_ENTERED, de -> {
-                        // Prevent switch when dragging local files into app
-                        // Note that JavaFX with GTK has an issue where retrieving the dragboard/clipboard in an event handler
-                        // might result in com.sun.glass.ui.View.notifyDragOver being called in a reentrant manner, which will
-                        // throw an exception.
-                        if (tabModel.isCloseable() && (OsType.ofLocal() == OsType.LINUX || !de.getDragboard().hasContent(DataFormat.FILES))) {
-                            Platform.runLater(() -> tabs.getSelectionModel().select(tab));
-                            de.consume();
-                        }
-                    });
+        StackPane c = (StackPane) tabs.lookup("#" + tab.getId() + " .tab-container");
+        c.getStyleClass().add("color-box");
+        var color = tabModel.getColor();
+        if (color != null) {
+            c.getStyleClass().add(color.getId());
+        }
 
-                    if (tabModel.isCloseable()) {
-                        var cm = new ContextMenuWrapper(() -> createContextMenu(tabs, tab, tabModel));
-                        cm.installOnMouseClick(c, mouseEvent -> mouseEvent.getButton() == MouseButton.SECONDARY, false);
-                    }
-                });
+        c.addEventHandler(DragEvent.DRAG_ENTERED, de -> {
+            // Prevent switch when dragging local files into app
+            // Note that JavaFX with GTK has an issue where retrieving the dragboard/clipboard in an event handler
+            // might result in com.sun.glass.ui.View.notifyDragOver being called in a reentrant manner, which will
+            // throw an exception.
+            if (tabModel.isCloseable() && (OsType.ofLocal() == OsType.LINUX || !de.getDragboard().hasContent(DataFormat.FILES))) {
+                Platform.runLater(() -> tabs.getSelectionModel().select(tab));
+                de.consume();
             }
         });
 
-        return tab;
+        if (tabModel.isCloseable()) {
+            var cm = new ContextMenuWrapper(() -> createContextMenu(tabs, tab, tabModel));
+            cm.installOnMouseClick(c, mouseEvent -> mouseEvent.getButton() == MouseButton.SECONDARY, false);
+        }
     }
 }

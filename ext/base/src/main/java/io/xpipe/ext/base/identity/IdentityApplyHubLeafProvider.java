@@ -9,8 +9,6 @@ import io.xpipe.app.hub.action.StoreActionCategory;
 import io.xpipe.app.hub.creation.StoreCreationDialog;
 import io.xpipe.app.identity.NoIdentityStrategy;
 import io.xpipe.app.platform.LabelGraphic;
-import io.xpipe.app.process.ShellTtyState;
-import io.xpipe.app.process.SystemState;
 import io.xpipe.app.storage.DataStoreEntryRef;
 
 import javafx.beans.value.ObservableValue;
@@ -32,19 +30,12 @@ public class IdentityApplyHubLeafProvider implements HubLeafProvider<IdentitySto
 
     @Override
     public boolean isApplicable(DataStoreEntryRef<IdentityStore> o) {
-        if (o.getStore().getSshIdentity() != null
-                && !o.getStore().getSshIdentity().supportsIdentityApply()) {
+        if (o.getStore() instanceof GroupIdentityStore) {
             return false;
         }
 
-        var state = o.get().getStorePersistentState();
-        if (state instanceof SystemState systemState) {
-            return (systemState.getShellDialect() == null
-                            || systemState.getShellDialect().getDumbMode().supportsAnyPossibleInteraction())
-                    && (systemState.getTtyState() == null || systemState.getTtyState() == ShellTtyState.NONE);
-        } else {
-            return true;
-        }
+        return o.getStore().getSshIdentity() == null
+                || o.getStore().getSshIdentity().supportsIdentityApply();
     }
 
     @Override
@@ -81,7 +72,7 @@ public class IdentityApplyHubLeafProvider implements HubLeafProvider<IdentitySto
             if (ref.getStore().getSshIdentity() != null
                     && !(ref.getStore().getSshIdentity() instanceof NoIdentityStrategy)
                     && ref.getStore().getSshIdentity().getPublicKeyStrategy() == null) {
-                AppDialog.confirm("identityApplyMissingPublicKey");
+                AppDialog.information("identityApplyMissingPublicKey");
                 var toEdit = ref.getStore().getCustomEditTarget();
                 if (toEdit == null) {
                     toEdit = ref;

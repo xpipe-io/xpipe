@@ -4,16 +4,36 @@ import io.xpipe.app.util.ThreadHelper;
 
 import java.awt.*;
 import java.awt.datatransfer.Clipboard;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 public class GlobalClipboard {
 
-    private static final List<Consumer<Clipboard>> clipboardListeners = new ArrayList<>();
+    // A listener returns false once it should be removed
+    private static final List<Predicate<Clipboard>> clipboardListeners = new ArrayList<>();
 
     public static synchronized void addListener(Consumer<Clipboard> listener) {
-        clipboardListeners.add(listener);
+        clipboardListeners.add(clipboard -> {
+            listener.accept(clipboard);
+            return true;
+        });
+    }
+
+    public static synchronized <V> void addWeakListener(V ref, BiConsumer<V, Clipboard> listener) {
+        var weakRef = new WeakReference<>(ref);
+        clipboardListeners.add(clipboard -> {
+            var v = weakRef.get();
+            if (v == null) {
+                return false;
+            }
+
+            listener.accept(v, clipboard);
+            return true;
+        });
     }
 
     public static void init() {
@@ -25,9 +45,7 @@ public class GlobalClipboard {
             var cp = (Clipboard) e.getSource();
             ThreadHelper.runFailableAsync(() -> {
                 synchronized (GlobalClipboard.class) {
-                    for (Consumer<Clipboard> clipboardListener : clipboardListeners) {
-                        clipboardListener.accept(cp);
-                    }
+                    clipboardListeners.removeIf(l -> !l.test(cp));
                 }
             });
         });

@@ -10,7 +10,6 @@ import io.xpipe.app.comp.base.TextFieldComp;
 import io.xpipe.app.core.AppFontSizes;
 import io.xpipe.app.core.AppSizeBreakpoints;
 import io.xpipe.app.platform.LabelGraphic;
-import io.xpipe.app.platform.MenuHelper;
 import io.xpipe.app.platform.PlatformThread;
 import io.xpipe.app.util.BooleanScope;
 import io.xpipe.app.util.ContextMenuWrapper;
@@ -22,7 +21,6 @@ import javafx.beans.property.SimpleStringProperty;
 import javafx.css.PseudoClass;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.input.*;
 import javafx.scene.layout.HBox;
@@ -169,10 +167,17 @@ public class BrowserNavBarComp extends RegionStructureBuilder<HBox, BrowserNavBa
                 });
             });
         });
-        var pathBar = new TextFieldComp(path, true).style(Styles.CENTER_PILL).style("path-text");
+        // Only apply the typed path when the user is done editing it, as every change will cd
+        var pathText = new SimpleStringProperty();
+        path.subscribe(val -> pathText.set(val));
+        var pathBar = new TextFieldComp(pathText).style(Styles.CENTER_PILL).style("path-text");
         pathBar.describe(d -> d.nameKey("currentPath"));
         pathBar.apply(struc -> {
             struc.focusedProperty().subscribe(val -> {
+                if (!val) {
+                    path.set(pathText.get());
+                }
+
                 struc.pseudoClassStateChanged(
                         INVISIBLE,
                         !val
@@ -269,9 +274,8 @@ public class BrowserNavBarComp extends RegionStructureBuilder<HBox, BrowserNavBa
             cm.getItems().add(mi);
         }
 
-        cm.addEventHandler(Menu.ON_SHOWING, e -> {
-            Node content = cm.getSkin().getNode();
-            if (content instanceof Region r) {
+        cm.skinProperty().subscribe(skin -> {
+            if (skin != null && skin.getNode() instanceof Region r) {
                 r.setMaxHeight(600);
             }
         });

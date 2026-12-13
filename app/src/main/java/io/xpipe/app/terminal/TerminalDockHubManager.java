@@ -33,6 +33,7 @@ import org.kordamp.ikonli.materialdesign2.MaterialDesignC;
 
 import java.time.Duration;
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -124,6 +125,15 @@ public class TerminalDockHubManager {
         return INSTANCE;
     }
 
+    // Docked terminals are moved into the dock area after launch, so launching them there avoids a visible jump
+    public static Optional<Rect> getDockLaunchBounds() {
+        if (INSTANCE == null) {
+            return Optional.empty();
+        }
+
+        return INSTANCE.dockModel.getViewBounds();
+    }
+
     private final Set<UUID> hubRequests = new HashSet<>();
     private final BooleanProperty enabled = new SimpleBooleanProperty();
     private final BooleanProperty showing = new SimpleBooleanProperty();
@@ -165,7 +175,11 @@ public class TerminalDockHubManager {
                     return false;
                 }
 
-                if (!showing.get()) {
+                var onHub = AppLayoutModel.get()
+                        .getEntries()
+                        .getFirst()
+                        .equals(AppLayoutModel.get().getSelected().getValue());
+                if (!showing.get() || !onHub) {
                     // Run later to guarantee order of operations
                     Platform.runLater(() -> {
                         ThreadHelper.runAsync(() -> {
@@ -194,9 +208,17 @@ public class TerminalDockHubManager {
     private void addStateListeners() {
         var wasShowing = new SimpleBooleanProperty();
         var wasAttached = new SimpleBooleanProperty();
+        var overlayActive = new SimpleBooleanProperty();
         AppDialog.getModalOverlaysRaw().addListener((ListChangeListener<? super ModalOverlay>) c -> {
+            var empty = c.getList().isEmpty();
+            // Only act on the first overlay opening and the last one closing, nested overlays would overwrite the saved state
+            if (empty != overlayActive.get()) {
+                return;
+            }
+            overlayActive.set(!empty);
+
             ThreadHelper.runAsync(() -> {
-                if (c.getList().isEmpty()) {
+                if (empty) {
                     if (wasShowing.get()) {
                         showDock();
                     }
@@ -230,6 +252,7 @@ public class TerminalDockHubManager {
                 }
 
                 var dock = !detached.get();
+                dockModel.announceTerminal(t);
                 enableDock();
                 showDock();
                 Platform.runLater(() -> {
@@ -334,9 +357,8 @@ public class TerminalDockHubManager {
             return;
         }
 
-        dockModel.activateView();
+        // Showing is left to showDock(), which also switches to the hub page in case it was left in the meantime
         enabled.set(true);
-        showing.set(true);
 
         NativeWinWindowControl.MAIN_WINDOW.setWindowsTransitionsEnabled(false);
         AppLayoutModel.get().showQueueEntry(queueEntry);

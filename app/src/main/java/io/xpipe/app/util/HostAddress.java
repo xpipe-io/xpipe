@@ -104,9 +104,15 @@ public class HostAddress {
     }
 
     public Optional<String> getIpv4Address() {
-        return available.stream()
-                .filter(s -> s.matches("\\d+\\.\\d+\\.\\d+\\.\\d+"))
-                .findFirst();
+        if (isIpv4(value)) {
+            return Optional.of(value);
+        }
+
+        return available.stream().filter(HostAddress::isIpv4).findFirst();
+    }
+
+    private static boolean isIpv4(String s) {
+        return s.matches("\\d+\\.\\d+\\.\\d+\\.\\d+");
     }
 
     public HostAddress mergeWithIndex(HostAddress newer) {

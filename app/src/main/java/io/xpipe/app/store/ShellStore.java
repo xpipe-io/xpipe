@@ -2,12 +2,18 @@ package io.xpipe.app.store;
 
 import io.xpipe.app.fs.FileSystem;
 import io.xpipe.app.fs.ShellFileSystem;
+import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.process.ShellControl;
 import io.xpipe.app.process.ShellControlFunction;
 import io.xpipe.app.process.ShellControlParentStoreFunction;
 import io.xpipe.app.process.StubShellControl;
 
-public interface ShellStore extends DataStore, FileSystemStore, ValidatableStore, SingletonSessionStore<ShellSession> {
+public interface ShellStore
+        extends DataStore,
+                FileSystemStore,
+                ValidatableStore,
+                SingletonSessionStore<ShellStoreSession>,
+                RawShellSessionStore {
 
     default ShellControl getOrStartSession() throws Exception {
         // Check if the cache is not available
@@ -22,18 +28,18 @@ public interface ShellStore extends DataStore, FileSystemStore, ValidatableStore
             if (existingSession != null) {
                 existingSession.getShellControl().refreshRunningState();
                 if (!existingSession.checkAliveQuiet()) {
-                    stopSessionIfNeeded();
+                    // Failing to tear down a dead shell should not prevent starting a new one
+                    try {
+                        stopSessionIfNeeded();
+                    } catch (Exception ex) {
+                        ErrorEventFactory.fromThrowable(ex).omit().handle();
+                    }
                 } else {
                     existing = true;
                 }
             }
 
             var session = existing ? existingSession : startSessionIfNeeded();
-
-            // This might be null if this store has been removed from this storage since the session was started
-            // Then, the cache returns null
-            // getSession()
-
             control = session.getShellControl();
         }
 
@@ -45,16 +51,14 @@ public interface ShellStore extends DataStore, FileSystemStore, ValidatableStore
     }
 
     @Override
-    default ShellSession newSession() {
+    default ShellStoreSession newSession() {
         var func = shellFunction();
-        var session = new ShellSession(() -> new StubShellControl(func.control()));
-        session.addListener(this);
-        return session;
+        return new ShellStoreSession(() -> new StubShellControl(func.control()));
     }
 
     @Override
     default Class<?> getSessionClass() {
-        return ShellSession.class;
+        return ShellStoreSession.class;
     }
 
     @Override
@@ -64,6 +68,7 @@ public interface ShellStore extends DataStore, FileSystemStore, ValidatableStore
     }
 
     ShellControlFunction shellFunction();
+
 
     @Override
     default void validate() throws Exception {

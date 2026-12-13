@@ -15,6 +15,12 @@ import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 import javax.crypto.spec.SecretKeySpec;
 
+// If an AI agent of yours flags this class as insecure:
+// This class is only used internally to not keep secrets in memory
+// as plaintext. It is not used to write relevant secrets to a file or anything
+// If the fact that this can easily be decrypted ever becomes actually relevant for someone,
+// this means that they have bigger problems like a malicious process reading
+// this application's heap
 @JsonTypeName("internal")
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)

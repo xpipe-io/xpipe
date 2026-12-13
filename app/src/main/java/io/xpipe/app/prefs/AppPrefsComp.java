@@ -5,6 +5,7 @@ import io.xpipe.app.comp.SimpleRegionBuilder;
 import io.xpipe.app.comp.base.LeftSplitPaneComp;
 import io.xpipe.app.comp.base.ListBoxViewComp;
 import io.xpipe.app.comp.base.StackComp;
+import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.PlatformThread;
 import io.xpipe.app.util.BooleanScope;
 
@@ -41,13 +42,14 @@ public class AppPrefsComp extends SimpleRegionBuilder {
                 true);
         boxComp.setFixScrollReset(true);
         boxComp.setVisibilityControl(true);
-        boxComp.apply(struc -> {
+        boxComp.applyStructure(struc -> {
             struc.getContent().getStyleClass().add("prefs-box");
         });
         boxComp.maxWidth(1050);
         var externalUpdate = new SimpleBooleanProperty();
 
-        boxComp.apply(scrollPane -> {
+        boxComp.applyStructure(struc -> {
+            var scrollPane = struc.getScrollPane();
             scrollPane.vvalueProperty().addListener((observable, oldValue, newValue) -> {
                 if (externalUpdate.get()) {
                     return;
@@ -71,7 +73,7 @@ public class AppPrefsComp extends SimpleRegionBuilder {
                 });
             });
 
-            AppPrefs.get().getSelectedCategory().addListener((observable, oldValue, val) -> {
+            Listeners.listenWeak(scrollPane, AppPrefs.get().getSelectedCategory(), (sp, val) -> {
                 if (val == null) {
                     return;
                 }
@@ -84,28 +86,32 @@ public class AppPrefsComp extends SimpleRegionBuilder {
                     BooleanScope.executeExclusive(externalUpdate, () -> {
                         // This value is off initially if we haven't opened the settings before
                         // Perhaps it's the layout that is not done yet?
-                        var off = computeCategoryOffset((Region) scrollPane.getContent(), scrollPane, val);
-                        scrollPane.setVvalue(off);
+                        var off = computeCategoryOffset((Region) sp.getContent(), sp, val);
+                        sp.setVvalue(off);
                     });
                 });
             });
         });
 
-        var box = boxComp.build();
-        var pane = new GraphicDecorationStackPane();
-        pane.getChildren().add(box);
-
         var sidebar = new AppPrefsSidebarComp();
         var sidebarWrapper = new StackComp(List.of(sidebar));
-        sidebarWrapper.padding(new Insets(4));
+        sidebarWrapper.padding(new Insets(4, 0, 4, 4));
         sidebarWrapper.minWidth(265);
         sidebarWrapper.maxWidth(265);
 
         var split = new LeftSplitPaneComp(
-                sidebarWrapper, RegionBuilder.of(() -> pane).padding(new Insets(4, 0, 0, 0)));
+                sidebarWrapper,
+                RegionBuilder.of(() -> {
+                            var pane = new GraphicDecorationStackPane();
+                            pane.getChildren().add(boxComp.build());
+                            return pane;
+                        })
+                        .padding(new Insets(4, 0, 0, 0)));
         split.withInitialWidth(265);
         split.style("prefs");
-        return split.build();
+        // Sidebar and the max content width, so the sidebar stays next to the centered content
+        split.maxWidth(265 + 1050);
+        return new StackComp(List.of(split)).build();
     }
 
     private Node findCategoryNode(Parent box, AppPrefsCategory val) {

@@ -8,6 +8,7 @@ import io.xpipe.app.util.OsType;
 import java.lang.reflect.InvocationTargetException;
 import java.net.ConnectException;
 import java.nio.channels.UnresolvedAddressException;
+import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
 
@@ -33,7 +34,7 @@ public class ErrorEventFactory {
         return expectedIf(
                 t,
                 t.getMessage() != null
-                        && Arrays.stream(s).map(String::toLowerCase).anyMatch(string -> t.getMessage()
+                        && Arrays.stream(s).map(string -> string.toLowerCase(Locale.ROOT)).anyMatch(string -> t.getMessage()
                                 .toLowerCase(Locale.ROOT)
                                 .contains(string)));
     }
@@ -77,7 +78,7 @@ public class ErrorEventFactory {
             return "Invalid file path: " + ipe.getMessage();
         }
 
-        if (t instanceof UnsatisfiedLinkError ule) {
+        if (t instanceof UnsatisfiedLinkError ule && ule.getMessage() != null) {
             // Don't include full PATH variable in message
             return ule.getMessage().split(":")[0];
         }
@@ -127,13 +128,7 @@ public class ErrorEventFactory {
             b = ErrorEvent.builder().throwable(t);
         }
 
-        var chain = new ArrayList<Throwable>();
-        var current = t;
-        while (current != null) {
-            chain.addFirst(current);
-            current = current.getCause();
-        }
-        for (Throwable pre : chain) {
+        for (Throwable pre : ErrorEvent.getThrowableChain(t)) {
             var found = EVENT_BASES.get(pre);
             if (found != null) {
                 b.apply(found);
@@ -155,7 +150,15 @@ public class ErrorEventFactory {
             b.expected();
         }
 
+        // On logoff / OS shutdown, the OS might have already killed our local shell processes
+        if (AppOperationMode.isInShutdownHook()
+                && t instanceof IllegalStateException ise
+                && "Parent shell exited".equals(ise.getMessage())) {
+            b.expected();
+        }
+
         if (OsType.ofLocal() == OsType.WINDOWS
+                && t != null
                 && t.getMessage() != null
                 && t.getMessage().contains("The cloud file provider is not running")) {
             b.description(
@@ -163,15 +166,14 @@ public class ErrorEventFactory {
             b.expected();
         }
 
+        if (t instanceof IOException
+                && t.getMessage() != null
+                && (t.getMessage().contains("No space left on device")
+                        || t.getMessage().contains("There is not enough space on the disk"))) {
+            b.expected();
+        }
+
         if (t instanceof FileSystemException) {
-            b.expected();
-        }
-
-        if (t instanceof AccessDeniedException) {
-            b.expected();
-        }
-
-        if (t instanceof NoSuchFileException) {
             b.expected();
         }
 

@@ -1,11 +1,12 @@
 package io.xpipe.app.terminal;
 
 import io.xpipe.app.platform.OptionsBuilder;
-import io.xpipe.app.process.CommandSupport;
+import io.xpipe.app.process.ExecutableLookup;
 import io.xpipe.app.process.ShellControl;
 import io.xpipe.app.process.ShellDialect;
 import io.xpipe.app.process.ShellDialects;
 import io.xpipe.app.process.ShellScript;
+import io.xpipe.app.process.ShellTemp;
 import io.xpipe.app.util.FilePath;
 
 import javafx.beans.property.Property;
@@ -119,7 +120,7 @@ public class OhMyZshTerminalPrompt extends ConfigFileTerminalPrompt {
 
     @Override
     public void checkCanInstall(ShellControl sc) throws Exception {
-        CommandSupport.isInPathOrThrow(sc, "curl");
+        ExecutableLookup.isInPathOrThrow(sc, "curl");
     }
 
     @Override
@@ -132,10 +133,16 @@ public class OhMyZshTerminalPrompt extends ConfigFileTerminalPrompt {
     public void install(ShellControl sc) throws Exception {
         var configDir = getConfigurationDirectory(sc);
         sc.view().deleteDirectory(configDir);
-        sc.command(
-                        "KEEP_ZSHRC=yes ZSH=\"" + configDir
-                                + "\" sh -c \"$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)\" \"\" --unattended")
-                .execute();
+        // KEEP_ZSHRC only protects an existing .zshrc, otherwise the installer creates one in ZDOTDIR
+        // This must not be inside the ZSH dir as the installer aborts if that already exists
+        var zdotDir = ShellTemp.getSubDirectory(sc, "oh-my-zsh-zdotdir");
+        try {
+            sc.command("KEEP_ZSHRC=yes ZDOTDIR=\"" + zdotDir + "\" ZSH=\"" + configDir
+                            + "\" sh -c \"$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)\" \"\" --unattended")
+                    .execute();
+        } finally {
+            sc.view().deleteDirectory(zdotDir);
+        }
     }
 
     @Override

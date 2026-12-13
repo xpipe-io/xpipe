@@ -6,6 +6,7 @@ import io.xpipe.app.hub.entry.StoreEntryWrapper;
 import io.xpipe.app.hub.entry.StoreToggleComp;
 import io.xpipe.app.hub.section.StoreSection;
 import io.xpipe.app.platform.LabelGraphic;
+import io.xpipe.app.platform.Listeners;
 
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.SimpleBooleanProperty;
@@ -38,21 +39,20 @@ public interface SingletonSessionStoreProvider extends DataStoreProvider {
 
     default StoreToggleComp createToggleComp(StoreSection sec) {
         var enabled = new SimpleBooleanProperty();
-        sec.getWrapper().getCache().subscribe((ignored) -> {
-            var entry = sec.getWrapper().getEntry();
+        var entry = sec.getWrapper().getEntry();
+        Listeners.subscribeWeak(enabled, sec.getWrapper().getCache(), (e, ignored) -> {
             if (entry.getStore() == null) {
                 return;
             }
 
             SingletonSessionStore<?> s = entry.getStore().asNeeded();
-            enabled.set(s.isSessionEnabled());
+            e.set(s.isSessionEnabled());
         });
 
         ObservableValue<LabelGraphic> g = enabled.map(aBoolean -> aBoolean
                 ? new LabelGraphic.IconGraphic("mdi2c-circle-slice-8")
                 : new LabelGraphic.IconGraphic("mdi2p-power"));
         var t = new StoreToggleComp(null, g, sec, enabled, newState -> {
-            var entry = sec.getWrapper().getEntry();
             if (entry.getStore() == null) {
                 return;
             }

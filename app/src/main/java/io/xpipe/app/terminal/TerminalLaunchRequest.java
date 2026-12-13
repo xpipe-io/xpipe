@@ -71,12 +71,14 @@ public class TerminalLaunchRequest {
         }
     }
 
-    public void setupRequestAsync() {
+    public void setupRequestAsync(boolean allowQuickLaunch) {
         if (latch == null || latch.getCount() == 0) {
             latch = new CountDownLatch(1);
         }
+        // A restart or reconnect should keep the output of the previous session visible
+        var clearScreen = config.isClearScreen() && !setupCompleted;
         ThreadHelper.runAsync(() -> {
-            setupRequest();
+            setupRequest(allowQuickLaunch, clearScreen);
             latch.countDown();
         });
     }
@@ -85,7 +87,7 @@ public class TerminalLaunchRequest {
         latch.countDown();
     }
 
-    private void setupRequest() {
+    private void setupRequest(boolean allowQuickLaunch, boolean clearScreen) {
         var wd = new WorkingDirectoryFunction() {
 
             @Override
@@ -108,8 +110,12 @@ public class TerminalLaunchRequest {
             }
         };
 
+        var usedConfig = config.toBuilder()
+                .allowQuickLaunch(allowQuickLaunch && config.isAllowQuickLaunch())
+                .clearScreen(clearScreen)
+                .build();
         try {
-            var openCommand = processControl.prepareTerminalOpen(config, wd);
+            var openCommand = processControl.prepareTerminalOpen(usedConfig, wd);
             var file = ScriptHelper.createLocalExecScript(openCommand);
             setResult(new TerminalLaunchResult.ResultSuccess(file.asLocalPath()));
         } catch (Exception e) {

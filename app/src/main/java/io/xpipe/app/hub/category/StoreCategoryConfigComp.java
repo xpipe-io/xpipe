@@ -4,11 +4,14 @@ import io.xpipe.app.comp.RegionBuilder;
 import io.xpipe.app.comp.SimpleRegionBuilder;
 import io.xpipe.app.comp.base.ModalButton;
 import io.xpipe.app.comp.base.ModalOverlay;
+import io.xpipe.app.comp.base.PrettyImageHelper;
 import io.xpipe.app.comp.base.ToggleGroupComp;
 import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.hub.creation.StoreChoiceComp;
 import io.xpipe.app.hub.list.StoreViewState;
+import io.xpipe.app.platform.LabelGraphic;
 import io.xpipe.app.platform.OptionsBuilder;
+import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.storage.DataStorage;
 import io.xpipe.app.storage.DataStoreCategoryConfig;
 import io.xpipe.app.storage.DataStoreEntry;
@@ -16,6 +19,7 @@ import io.xpipe.app.store.DataStore;
 import io.xpipe.app.store.DataStoreCreationCategory;
 
 import javafx.beans.property.Property;
+import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.value.ObservableValue;
 import javafx.scene.control.ScrollPane;
@@ -36,7 +40,10 @@ public class StoreCategoryConfigComp extends SimpleRegionBuilder {
         var comp = new StoreCategoryConfigComp(wrapper, config);
         comp.prefWidth(700);
         var modal = ModalOverlay.of(
-                AppI18n.observable("categoryConfigTitle", wrapper.getName().getValue()), comp, null);
+                AppI18n.observable("categoryConfigTitle", wrapper.getName().getValue()),
+                comp,
+                new LabelGraphic.NodeGraphic(() -> PrettyImageHelper.ofFixedSize(wrapper.getIconFile(), 16, 16)
+                        .build()));
         modal.addButton(ModalButton.cancel());
         modal.addButton(ModalButton.ok(() -> {
             wrapper.updateConfig(config.getValue());
@@ -51,7 +58,7 @@ public class StoreCategoryConfigComp extends SimpleRegionBuilder {
                 null,
                 AppI18n.observable("inherit", inherited != null && inherited ? AppI18n.get("yes") : AppI18n.get("no")));
         map.put(Boolean.TRUE, AppI18n.observable("yes"));
-        var comp = new ToggleGroupComp<>(prop, new SimpleObjectProperty<>(map));
+        var comp = new ToggleGroupComp<>(prop, new ReadOnlyObjectWrapper<>(map));
         return comp;
     }
 
@@ -65,6 +72,7 @@ public class StoreCategoryConfigComp extends SimpleRegionBuilder {
         var c = config.getValue();
         var scripts = new SimpleObjectProperty<>(c.getDontAllowScripts());
         var confirm = new SimpleObjectProperty<>(c.getConfirmAllModifications());
+        var disableAgentInteraction = new SimpleObjectProperty<>(c.getDisableAgentInteraction());
         var sync = new SimpleObjectProperty<>(c.getSync());
         var confirmConfigurationChanges = new SimpleObjectProperty<>(c.getConfirmAllConfigurationChanges());
         var identityRef = new SimpleObjectProperty<>(
@@ -100,44 +108,51 @@ public class StoreCategoryConfigComp extends SimpleRegionBuilder {
                         .description("categorySyncDescription")
                         .addComp(createToggle(sync, parentConfig.getSync()), sync)
                         .disable(syncDisable));
-        var configuration = new OptionsBuilder();
-        if (connectionsCategory) {
-            configuration
-                    .nameAndDescription("categoryDefaultIdentity")
-                    .addComp(
-                            new StoreChoiceComp<>(
-                                    null,
-                                    identityRef,
-                                    DataStore.class,
-                                    null,
-                                    StoreViewState.get().getAllIdentitiesCategory(),
-                                    DataStoreCreationCategory.IDENTITY),
-                            identityRef)
-                    .nameAndDescription("categoryDefaultGateway")
-                    .addComp(
-                            new StoreChoiceComp<>(
-                                    null,
-                                    gatewayRef,
-                                    DataStore.class,
-                                    null,
-                                    StoreViewState.get().getAllConnectionsCategory(),
-                                    DataStoreCreationCategory.HOST),
-                            gatewayRef);
-        }
-        configuration
+        var restrictions = new OptionsBuilder()
                 .nameAndDescription("categoryConfirmAllConfigurationChanges")
                 .addComp(
                         createToggle(confirmConfigurationChanges, parentConfig.getConfirmAllConfigurationChanges()),
                         confirmConfigurationChanges);
-        options.title("configuration").sub(configuration);
+        if (connectionsCategory) {
+            restrictions
+                    .nameAndDescription("categoryConfirmAllModifications")
+                    .addComp(createToggle(confirm, parentConfig.getConfirmAllModifications()), confirm)
+                    .nameAndDescription("categoryDisableScripts")
+                    .addComp(createToggle(scripts, parentConfig.getDontAllowScripts()), scripts);
+            if (AppPrefs.get().agent().getValue() != null || AppPrefs.get().enableMcpServer().get()) {
+                restrictions
+                        .nameAndDescription("categoryDisableAgentInteraction")
+                        .addComp(
+                                createToggle(disableAgentInteraction, parentConfig.getDisableAgentInteraction()), disableAgentInteraction);
+            }
+        }
+        options.title("connectionHandling").sub(restrictions);
 
         if (connectionsCategory) {
-            options.title("connectionHandling")
-                    .sub(new OptionsBuilder()
-                            .nameAndDescription("categoryConfirmAllModifications")
-                            .addComp(createToggle(confirm, parentConfig.getConfirmAllModifications()), confirm)
-                            .nameAndDescription("categoryDisableScripts")
-                            .addComp(createToggle(scripts, parentConfig.getDontAllowScripts()), scripts));
+            var defaults = new OptionsBuilder()
+                    .nameAndDescription("categoryDefaultIdentity")
+                    .addComp(
+                            new StoreChoiceComp<>(
+                                            null,
+                                            identityRef,
+                                            DataStore.class,
+                                            null,
+                                            StoreViewState.get().getAllIdentitiesCategory(),
+                                            DataStoreCreationCategory.IDENTITY)
+                                    .maxWidth(600),
+                            identityRef)
+                    .nameAndDescription("categoryDefaultGateway")
+                    .addComp(
+                            new StoreChoiceComp<>(
+                                            null,
+                                            gatewayRef,
+                                            DataStore.class,
+                                            null,
+                                            StoreViewState.get().getAllConnectionsCategory(),
+                                            DataStoreCreationCategory.HOST)
+                                    .maxWidth(600),
+                            gatewayRef);
+            options.title("defaults").sub(defaults);
         }
         options.bind(
                 () -> {
@@ -145,6 +160,7 @@ public class StoreCategoryConfigComp extends SimpleRegionBuilder {
                             c.getColor(),
                             scripts.get(),
                             confirm.get(),
+                            disableAgentInteraction.get(),
                             sync.get(),
                             confirmConfigurationChanges.get(),
                             identityRef.get() != null ? identityRef.get().get().getUuid() : null,

@@ -42,7 +42,7 @@ public class RegionDescriptor {
                                 s += AppI18n.get("shortcut") + ": "
                                         + getShortcut().getDisplayText();
                             }
-                            return s;
+                            return s.strip();
                         },
                         AppI18n.activeLanguage(),
                         getName())
@@ -75,7 +75,7 @@ public class RegionDescriptor {
         }
 
         if (accessibleText != null) {
-            r.accessibleTextProperty().bind(PlatformThread.sync(getName()));
+            r.accessibleTextProperty().bind(PlatformThread.sync(accessibleText));
         }
         if (getDescription() != null) {
             r.accessibleHelpProperty().bind(PlatformThread.sync(getDescription()));

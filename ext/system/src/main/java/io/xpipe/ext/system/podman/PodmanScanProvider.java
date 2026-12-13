@@ -9,6 +9,10 @@ public class PodmanScanProvider extends ScanProvider {
 
     @Override
     public ScanOpportunity create(DataStoreEntry entry, ShellControl sc) throws Exception {
+        if (entry.getStore() instanceof PodmanContainerStore) {
+            return null;
+        }
+
         var view = new PodmanCommandView(sc);
         return new ScanOpportunity("podmanContainers", !view.isSupported());
     }

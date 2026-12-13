@@ -3,7 +3,6 @@ package io.xpipe.app.vnc;
 import io.xpipe.app.core.AppSystemInfo;
 import io.xpipe.app.prefs.ExternalApplicationType;
 import io.xpipe.app.process.CommandBuilder;
-import io.xpipe.app.process.LocalShell;
 
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import lombok.Builder;
@@ -16,7 +15,12 @@ import java.util.Optional;
 @Builder
 @Jacksonized
 @JsonTypeName("tightVnc")
-public class TightVncClient implements ExternalApplicationType.InstallLocationType, ExternalVncClient {
+public class TightVncClient implements ExternalApplicationType.WindowsType, ExternalVncClient {
+
+    @Override
+    public boolean detach() {
+        return false;
+    }
 
     @Override
     public String getExecutable() {
@@ -35,18 +39,16 @@ public class TightVncClient implements ExternalApplicationType.InstallLocationTy
     @Override
     public void launch(VncLaunchConfig configuration) throws Exception {
         var builder = CommandBuilder.of()
-                .addFile(findExecutable())
                 .addQuotedKeyValue("-host", configuration.getHost())
                 .addQuotedKeyValue("-port", "" + configuration.getPort());
         var pw = configuration.retrievePassword();
         pw.ifPresent(secretValue -> builder.addQuotedKeyValue("-password", secretValue.getSecretValue())
                 .sensitive());
-        var command = LocalShell.getShell().command(builder);
-        command.execute();
+        launch(builder);
     }
 
     @Override
-    public boolean supportsPasswords() {
+    public boolean supportsPasswordPassing() {
         return true;
     }
 

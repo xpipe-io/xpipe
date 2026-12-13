@@ -1,6 +1,9 @@
 package io.xpipe.app.browser.file;
 
 import io.xpipe.app.comp.*;
+import io.xpipe.app.comp.base.LabelComp;
+import io.xpipe.app.comp.base.StackComp;
+import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.hub.category.StoreCategoryWrapper;
 import io.xpipe.app.hub.entry.StoreEntryWrapper;
 import io.xpipe.app.hub.list.StoreFilter;
@@ -8,6 +11,9 @@ import io.xpipe.app.hub.section.StoreSection;
 import io.xpipe.app.hub.section.StoreSectionMiniComp;
 import io.xpipe.app.hub.section.StoreSectionSelector;
 import io.xpipe.app.hub.section.StoreSectionState;
+import io.xpipe.app.platform.BindingsHelper;
+import io.xpipe.app.platform.LabelGraphic;
+import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.PlatformThread;
 import io.xpipe.app.storage.DataStoreEntry;
 
@@ -15,12 +21,12 @@ import javafx.beans.binding.Bindings;
 import javafx.beans.property.*;
 import javafx.beans.value.ObservableValue;
 import javafx.collections.FXCollections;
-import javafx.collections.SetChangeListener;
 import javafx.css.PseudoClass;
 import javafx.scene.control.Button;
 import javafx.scene.layout.Region;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 
@@ -57,17 +63,20 @@ public final class BrowserConnectionListComp extends SimpleRegionBuilder {
                     },
                     busyEntries));
             comp.apply(struc -> {
-                selected.addListener((observable, oldValue, newValue) -> {
+                Listeners.listenWeak(struc, selected, (button, newValue) -> {
                     PlatformThread.runLaterIfNeeded(() -> {
-                        struc.pseudoClassStateChanged(
+                        button.pseudoClassStateChanged(
                                 SELECTED,
                                 newValue != null
                                         && newValue.equals(s.getWrapper().getEntry()));
                     });
                 });
-                busyEntries.addListener((SetChangeListener<? super StoreSection>) change -> {
+                // The binding only observes the set weakly, the button keeps it alive
+                var busy = Bindings.createBooleanBinding(() -> busyEntries.contains(s), busyEntries);
+                BindingsHelper.preserve(struc, busy);
+                busy.addListener((observable, oldValue, newValue) -> {
                     PlatformThread.runLaterIfNeeded(() -> {
-                        struc.pseudoClassStateChanged(BUSY, change.getSet().contains(s));
+                        struc.pseudoClassStateChanged(BUSY, newValue);
                     });
                 });
             });
@@ -103,9 +112,19 @@ public final class BrowserConnectionListComp extends SimpleRegionBuilder {
                 },
                 false);
 
-        var r = section.vgrow().build();
-        r.getStyleClass().add("bookmark-list");
-        return r;
+        section.vgrow();
+        section.style("bookmark-list");
+
+        var shownChildren = sectionState.getRootSection().getShownChildren().getList();
+        var emptyLabel = new LabelComp(
+                AppI18n.observable("noMatchingEntries"),
+                new ReadOnlyObjectWrapper<>(new LabelGraphic.IconGraphic("mdi2f-filter")));
+        emptyLabel.fontSm();
+        emptyLabel.hide(Bindings.isNotEmpty(shownChildren));
+        emptyLabel.minHeight(80);
+
+        var stack = new StackComp(List.of(emptyLabel, section));
+        return stack.build();
     }
 
     private boolean filter(StoreEntryWrapper w) {

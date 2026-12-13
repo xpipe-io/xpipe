@@ -27,7 +27,7 @@ public class DataStorageCompatibilityCheck {
     private static Optional<String> loadVaultVersion(Path dir) throws IOException {
         var file = dir.resolve("vaultversion");
         if (Files.exists(file)) {
-            var s = Files.readString(file);
+            var s = Files.readString(file).strip();
             return Optional.of(s);
         } else {
             return Optional.empty();
@@ -81,7 +81,7 @@ public class DataStorageCompatibilityCheck {
         var version = AppProperties.get().isStaging() ? "23.99-5" : "23.99.2";
         var downloaded = AppDownloads.downloadArtifact(AppRelease.ofPortable(version));
         var tempTarget = AppSystemInfo.ofCurrent().getTemp().resolve("xpipe-v23.99");
-        var shell = LocalShell.get(DataStorageCompatibilityCheck.class);
+        var shell = LocalShell.getInstance(DataStorageCompatibilityCheck.class);
         switch (OsType.ofLocal()) {
             case OsType.Linux ignored -> {
                 Files.createDirectories(tempTarget);
@@ -114,8 +114,8 @@ public class DataStorageCompatibilityCheck {
                 FileUtils.cleanDirectory(tempTarget.toFile());
                 shell.enforceDialect(ShellDialects.POWERSHELL, pw -> {
                     var command = CommandBuilder.of().add("Expand-Archive", "-Force");
-                    command.add("-DestinationPath").addFile(tempTarget);
-                    command.add("-Path").addFile(downloaded);
+                    command.add("-DestinationPath").addCmdletFile(tempTarget.toString());
+                    command.add("-Path").addCmdletFile(downloaded.toString());
                     pw.command(command).execute();
                     return null;
                 });

@@ -19,6 +19,10 @@
     -fx-text-fill: -color-fg-default;
 }
 
+.combo-box-popup .list-cell:empty {
+    -fx-background-color: transparent;
+}
+
 .combo-box-popup .list-cell:hover .graphic, .combo-box-popup .list-cell .graphic {
     -fx-icon-color: -color-fg-default;
 }

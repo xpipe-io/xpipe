@@ -3,13 +3,9 @@ package io.xpipe.app.browser.file;
 import io.xpipe.app.action.ActionProvider;
 import io.xpipe.app.browser.menu.BrowserMenuCategory;
 import io.xpipe.app.browser.menu.BrowserMenuItemProvider;
-import io.xpipe.app.core.AppFontSizes;
-import io.xpipe.app.platform.InputHelper;
-import io.xpipe.app.prefs.AppPrefs;
 
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.SeparatorMenuItem;
-import javafx.scene.input.KeyEvent;
 
 import java.util.ArrayList;
 import java.util.List;

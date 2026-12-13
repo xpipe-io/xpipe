@@ -4,6 +4,7 @@ import io.xpipe.app.storage.DataStoreEntryRef;
 import io.xpipe.app.store.DataStoreDependencies;
 import io.xpipe.app.store.HostAddressStore;
 import io.xpipe.app.store.NetworkTunnelStore;
+import io.xpipe.app.util.HostAddress;
 import io.xpipe.ext.base.host.AbstractHostStore;
 import io.xpipe.ext.base.host.AbstractHostTransformStore;
 
@@ -25,7 +26,7 @@ import java.util.List;
 public final class CustomServiceStore extends AbstractServiceStore implements AbstractHostTransformStore {
 
     private final DataStoreEntryRef<HostAddressStore> host;
-    private final String address;
+    private final HostAddress address;
     private final DataStoreEntryRef<NetworkTunnelStore> gateway;
     private final Boolean tunnelToLocalhost;
 

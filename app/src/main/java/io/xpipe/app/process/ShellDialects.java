@@ -108,10 +108,5 @@ public class ShellDialects {
             HETZNER_BOX = byId("hetznerBox");
             SFTP = byId("sftp");
         }
-
-        @Override
-        public boolean initForCli() {
-            return false;
-        }
     }
 }

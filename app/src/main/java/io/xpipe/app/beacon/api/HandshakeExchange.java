@@ -63,7 +63,7 @@ public class HandshakeExchange extends BeaconInterface<HandshakeExchange.Request
 
         if (authMethod instanceof BeaconAuthMethod.ApiKey key) {
             var c = key.getKey().strip();
-            return AppBeaconServer.secretEquals(AppPrefs.get().apiKey().get(), c);
+            return AppBeaconServer.secretEquals(AppPrefs.get().apiKeyString(), c);
         }
 
         return false;

@@ -146,7 +146,7 @@ public abstract class AppInstallation {
             }
             case OsType.Windows ignored -> {
                 // Check for linked CLI executable on Windows
-                if (AppProperties.get().isCli()) {
+                if (AppProperties.get().getRunMode().isCli()) {
                     var parent = executable.getParent();
                     if (parent.getFileName().toString().equals("bin")) {
                         yield parent.getParent();
@@ -197,6 +197,8 @@ public abstract class AppInstallation {
 
     public abstract Path getLangPath();
 
+    public abstract Path getFontsPath();
+
     public abstract Path getCliExecutablePath();
 
     public abstract Path getDaemonExecutablePath();
@@ -233,6 +235,11 @@ public abstract class AppInstallation {
         }
 
         @Override
+        public Path getFontsPath() {
+            return getBaseInstallationPath().resolve("fonts");
+        }
+
+        @Override
         public Path getDaemonExecutablePath() {
             return getBaseInstallationPath().resolve(AppNames.ofCurrent().getExecutableName() + ".exe");
         }
@@ -260,6 +267,11 @@ public abstract class AppInstallation {
         @Override
         public Path getLangPath() {
             return devBase.resolve("lang");
+        }
+
+        @Override
+        public Path getFontsPath() {
+            return devBase.resolve("dist", "fonts");
         }
 
         @Override
@@ -296,16 +308,17 @@ public abstract class AppInstallation {
         }
 
         @Override
+        public Path getFontsPath() {
+            return getBaseInstallationPath().resolve("fonts");
+        }
+
+        @Override
         public Path getDaemonExecutablePath() {
             return getBaseInstallationPath().resolve("bin", AppNames.ofCurrent().getExecutableName());
         }
 
         @Override
         public Path getLogoPath() {
-            if (!AppProperties.get().isImage()) {
-                return getBaseInstallationPath().resolve("dist").resolve("logo").resolve("logo.png");
-            }
-
             return getBaseInstallationPath().resolve("logo.png");
         }
     }
@@ -322,6 +335,16 @@ public abstract class AppInstallation {
         @Override
         public Path getLangPath() {
             return devBase.resolve("lang");
+        }
+
+        @Override
+        public Path getFontsPath() {
+            return devBase.resolve("dist", "fonts");
+        }
+
+        @Override
+        public Path getLogoPath() {
+            return devBase.resolve("dist").resolve("logo").resolve("logo.png");
         }
     }
 
@@ -353,11 +376,12 @@ public abstract class AppInstallation {
 
         @Override
         public Path getLangPath() {
-            if (!AppProperties.get().isImage()) {
-                return getBaseInstallationPath().resolve("lang");
-            }
-
             return getBaseInstallationPath().resolve("Contents", "Resources", "lang");
+        }
+
+        @Override
+        public Path getFontsPath() {
+            return getBaseInstallationPath().resolve("Contents", "Resources", "fonts");
         }
 
         @Override
@@ -368,10 +392,6 @@ public abstract class AppInstallation {
 
         @Override
         public Path getLogoPath() {
-            if (!AppProperties.get().isImage()) {
-                return getBaseInstallationPath().resolve("dist").resolve("logo").resolve("logo.icns");
-            }
-
             return getBaseInstallationPath()
                     .resolve("Contents")
                     .resolve("Resources")
@@ -391,6 +411,11 @@ public abstract class AppInstallation {
         @Override
         public Path getLangPath() {
             return devBase.resolve("lang");
+        }
+
+        @Override
+        public Path getFontsPath() {
+            return devBase.resolve("dist", "fonts");
         }
 
         @Override

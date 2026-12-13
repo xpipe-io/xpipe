@@ -13,7 +13,7 @@ public enum DocumentationLink {
     TTY("troubleshoot/tty"),
     TERMINAL_DOCKING("guide/terminals#terminal-docking"),
     BROWSER_DOCKING("guide/file-browser#terminal-docking"),
-    NETWORK_SWITCH("guide/network-switch"),
+    NETWORK_SWITCH("guide/network-devices"),
     SSH_BROKEN_PIPE("troubleshoot/ssh#client-loop-send-disconnect--connection-reset--broken-pipe"),
     WINDOWS_SETUP("guide/installation#windows"),
     MACOS_SETUP("guide/installation#macos"),
@@ -43,6 +43,7 @@ public enum DocumentationLink {
     TAILSCALE("guide/tailscale"),
     TAILSCALE_AUTH("guide/tailscale#tailscale-authentication"),
     IDENTITY_APPLY("guide/ssh-auth#applying-identities"),
+    WIREGUARD("guide/wireguard"),
     NETBIRD("guide/netbird"),
     NETBIRD_DAEMON("guide/netbird#daemon"),
     TELEPORT("guide/teleport"),
@@ -63,7 +64,7 @@ public enum DocumentationLink {
     AWS_S3("guide/aws#s3-buckets"),
     VNC("guide/vnc"),
     ABSTRACT_HOSTS("guide/abstract-hosts"),
-    REAL_VNC("guide/vnc#realvnc-server"),
+    REAL_VNC("guide/vnc#realvnc-servers"),
     SSH("guide/ssh"),
     SSH_KEYGEN("guide/ssh-auth#generating-keys"),
     SSH_PUBLIC_KEY("guide/ssh-auth#public-key-handling"),
@@ -140,7 +141,7 @@ public enum DocumentationLink {
     LOCAL_SHELL_ERROR("troubleshoot/local-shell"),
     LOCAL_SHELL_OCCASIONAL("troubleshoot/local-shell#occasional-failures"),
     MCP("guide/mcp"),
-    INTRO("guide/first-steps#adding-remote-connections");
+    INTRO("#adding-remote-connections");
 
     private final String page;
 

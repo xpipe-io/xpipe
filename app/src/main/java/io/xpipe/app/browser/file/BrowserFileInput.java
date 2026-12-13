@@ -21,7 +21,7 @@ public interface BrowserFileInput {
 
         var sc = model.getFileSystem().getShell().orElseThrow();
         var requiresSudo =
-                sc.getOsType() != OsType.WINDOWS && requiresSudo(model, (FileInfo.Unix) file.getInfo(), file.getPath());
+                sc.getOsType() != OsType.WINDOWS && requiresSudo(model, file.getInfo() instanceof FileInfo.Unix u ? u : null, file.getPath());
 
         if (!requiresSudo) {
             return defOutput;
@@ -47,17 +47,18 @@ public interface BrowserFileInput {
             return false;
         }
 
-        if (info != null && info.getPermissions() != null) {
-            var otherWrite = info.getPermissions().charAt(6) == 'r';
-            if (otherWrite) {
+        var perms = info != null ? info.getPermissions() : null;
+        if (perms != null && perms.length() >= 9) {
+            var otherRead = perms.charAt(6) == 'r';
+            if (otherRead) {
                 return false;
             }
 
             var userOwned = info.getUid() != null
                             && info.getUid().equals(sc.view().getPasswdFile().getUidForUserIfPresent(sc.view().user()).orElse(null))
                     || info.getUser() != null && sc.view().user().equals(info.getUser());
-            var userWrite = info.getPermissions().charAt(0) == 'r';
-            if (userOwned && userWrite) {
+            var userRead = perms.charAt(0) == 'r';
+            if (userOwned && userRead) {
                 return false;
             }
         }

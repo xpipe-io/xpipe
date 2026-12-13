@@ -1,13 +1,19 @@
 package io.xpipe.app.comp.base;
 
 import io.xpipe.app.comp.BaseRegionBuilder;
+import io.xpipe.app.comp.RegionBuilder;
 import io.xpipe.app.comp.RegionStructure;
 import io.xpipe.app.comp.RegionStructureBuilder;
 import io.xpipe.app.core.AppLayoutModel;
 import io.xpipe.app.issue.TrackEvent;
+import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.PlatformThread;
+import io.xpipe.app.prefs.AppPrefs;
+import io.xpipe.app.prefs.SidebarLocation;
 import io.xpipe.app.terminal.TerminalDockHubManager;
+import io.xpipe.app.util.GlobalTimer;
 
+import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.beans.value.ObservableValue;
 import javafx.scene.Node;
@@ -21,6 +27,7 @@ import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -36,7 +43,12 @@ public class AppLayoutComp extends RegionStructureBuilder<BorderPane, AppLayoutC
         Map<BaseRegionBuilder<?, ?>, ObservableValue<Boolean>> map = model.getEntries().stream()
                 .filter(entry -> entry.comp() != null)
                 .collect(Collectors.toMap(
-                        entry -> entry.comp(),
+                        // Building all pages at once blocks the platform thread for a while,
+                        // so process pending events in between to keep the loading screen responsive
+                        entry -> RegionBuilder.<Region>of(() -> {
+                            PlatformThread.runNestedLoopIteration();
+                            return entry.comp().build();
+                        }),
                         entry -> Bindings.createBooleanBinding(
                                 () -> {
                                     return Objects.equals(model.getSelected().getValue(), entry);
@@ -56,7 +68,18 @@ public class AppLayoutComp extends RegionStructureBuilder<BorderPane, AppLayoutC
         var sidebar = new SideMenuBarComp(model.getSelected(), model.getEntries(), model.getQueueEntriesRaw());
         var sidebarR = sidebar.build();
         TrackEvent.info("Window sidebar comp created");
-        pane.setRight(sidebarR);
+
+        pane.setLeft(sidebarR);
+        Listeners.subscribeWeak(pane, AppPrefs.get().sidebarLocation(), (borderPane, sidebarLocation) -> {
+            var sidebarNode = borderPane.getLeft() != null ? borderPane.getLeft() : borderPane.getRight();
+            if (sidebarLocation == SidebarLocation.LEFT) {
+                borderPane.setRight(null);
+                borderPane.setLeft(sidebarNode);
+            } else {
+                borderPane.setLeft(null);
+                borderPane.setRight(sidebarNode);
+            }
+        });
 
         pane.addEventHandler(KeyEvent.KEY_PRESSED, event -> {
             sidebarR.getChildrenUnmodifiable().forEach(node -> {
@@ -88,14 +111,54 @@ public class AppLayoutComp extends RegionStructureBuilder<BorderPane, AppLayoutC
 
         public void show() {
             stack.getChildren().add(children.getFirst());
-            for (int i = 1; i < children.size(); i++) {
-                children.get(i).setVisible(false);
-                children.get(i).setManaged(false);
-                stack.getChildren().add(children.get(i));
-            }
             PlatformThread.runNestedLoopIteration();
             sidebar.setDisable(false);
             stack.requestFocus();
+
+            // Processing the CSS of a page takes a while, even when hidden
+            // Attach pages once they get selected or in the background after startup
+            for (int i = 1; i < children.size(); i++) {
+                var child = children.get(i);
+                child.visibleProperty().subscribe(v -> {
+                    if (v) {
+                        attach(child);
+                    }
+                });
+            }
+            GlobalTimer.delay(() -> Platform.runLater(() -> prebuild(1)), Duration.ofSeconds(3));
+        }
+
+        private void prebuild(int index) {
+            if (index >= children.size() || stack.getScene() == null) {
+                return;
+            }
+
+            // Spread the work over separate events, so pulses can run in between
+            var node = (Region) children.get(index);
+            Runnable next = () -> Platform.runLater(() -> prebuild(index + 1));
+            if (!node.isVisible() && attach(node)) {
+                Platform.runLater(() -> {
+                    prelayout(node);
+                    next.run();
+                });
+            } else {
+                next.run();
+            }
+        }
+
+        private void prelayout(Region r) {
+            // Hidden pages are unmanaged, so lay them out once at the actual size
+            r.resize(stack.getWidth(), stack.getHeight());
+            r.layout();
+        }
+
+        private boolean attach(Node node) {
+            if (stack.getChildren().contains(node)) {
+                return false;
+            }
+
+            stack.getChildren().add(node);
+            return true;
         }
 
         @Override

@@ -2,6 +2,7 @@ package io.xpipe.app.fs;
 
 import io.xpipe.app.util.FilePath;
 
+import lombok.EqualsAndHashCode;
 import lombok.NonNull;
 import lombok.Setter;
 import lombok.Value;
@@ -20,14 +21,14 @@ public class FileEntry {
     @NonNull
     FileKind kind;
 
-    @NonFinal
-    @Setter
-    String size;
-
     @NonNull
+    FilePath path;
+
+    // Updated after creation when computing directory sizes, so it can't be part of the hash code
     @NonFinal
     @Setter
-    FilePath path;
+    @EqualsAndHashCode.Exclude
+    String size;
 
     public FileEntry(
             FileSystem fileSystem,

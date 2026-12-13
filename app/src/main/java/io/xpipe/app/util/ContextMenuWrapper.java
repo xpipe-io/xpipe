@@ -6,7 +6,6 @@ import io.xpipe.app.prefs.AppPrefs;
 import javafx.application.Platform;
 import javafx.event.ActionEvent;
 import javafx.geometry.Side;
-import javafx.scene.Node;
 import javafx.scene.control.ButtonBase;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Menu;
@@ -46,15 +45,14 @@ public class ContextMenuWrapper {
             contextMenu.hide();
             e.consume();
         });
-        contextMenu.addEventFilter(Menu.ON_SHOWING, e -> {
-            Node content = contextMenu.getSkin().getNode();
-            if (content instanceof Region r) {
+        contextMenu.skinProperty().subscribe(skin -> {
+            if (skin != null && skin.getNode() instanceof Region r) {
                 r.setMaxWidth(500);
             }
         });
         contextMenu.addEventFilter(Menu.ON_SHOWN, e -> {
             Platform.runLater(() -> {
-                var first = contextMenu.getItems().getFirst();
+                var first = contextMenu.getItems().isEmpty() ? null : contextMenu.getItems().getFirst();
                 if (first != null) {
                     var s = first.getStyleableNode();
                     if (s != null) {

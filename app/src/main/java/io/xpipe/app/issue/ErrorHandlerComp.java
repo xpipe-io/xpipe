@@ -24,6 +24,9 @@ import javafx.scene.layout.VBox;
 
 import lombok.Getter;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Objects;
 
 import static atlantafx.base.theme.Styles.ACCENT;
@@ -62,8 +65,9 @@ public class ErrorHandlerComp extends SimpleRegionBuilder {
                     if (r) {
                         closeDialogAction.run();
                     }
-                } catch (Exception ignored) {
+                } catch (Exception ex) {
                     closeDialogAction.run();
+                    ErrorEventFactory.fromThrowable(ex).handle();
                 }
             });
         });
@@ -97,8 +101,9 @@ public class ErrorHandlerComp extends SimpleRegionBuilder {
         var desc = event.getDescription();
 
         String lastLine = desc;
+        var visited = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>());
         Throwable t = event.getThrowable();
-        while (t != null) {
+        while (t != null && visited.add(t)) {
             var toAppend = ErrorEventFactory.formatThrowableMessage(t);
             if (!Objects.equals(toAppend, lastLine)) {
                 desc = desc != null ? desc + "\n\n" + toAppend : toAppend;
@@ -131,8 +136,9 @@ public class ErrorHandlerComp extends SimpleRegionBuilder {
         actionBox.getStyleClass().add("actions");
         actionBox.setFillWidth(true);
 
+        var custom = new ArrayList<>(event.getCustomActions());
         if (event.getThrowable() instanceof LicenseRequiredException) {
-            event.getCustomActions().add(new ErrorAction() {
+            custom.add(new ErrorAction() {
                 @Override
                 public String getName() {
                     return AppI18n.get("upgrade");
@@ -151,7 +157,6 @@ public class ErrorHandlerComp extends SimpleRegionBuilder {
             });
         }
 
-        var custom = event.getCustomActions();
         var busy = new SimpleBooleanProperty();
         for (var c : custom) {
             var ac = createActionComp(c, busy);
@@ -165,7 +170,7 @@ public class ErrorHandlerComp extends SimpleRegionBuilder {
             actionBox.getChildren().add(ac);
         }
 
-        var hasCustomActions = event.getCustomActions().size() > 0 || event.getLink() != null;
+        var hasCustomActions = custom.size() > 0 || event.getLink() != null;
         if (hasCustomActions) {
             actionBox.getChildren().add(createActionComp(ErrorAction.ignore(), busy));
         }
@@ -173,7 +178,6 @@ public class ErrorHandlerComp extends SimpleRegionBuilder {
         if (actionBox.getChildren().size() > 0) {
             actionBox.getChildren().addFirst(header);
             content.getChildren().add(new Separator(Orientation.HORIZONTAL));
-            actionBox.getChildren().get(1).getStyleClass().addAll(BUTTON_OUTLINED);
             content.getChildren().addAll(actionBox);
         }
 

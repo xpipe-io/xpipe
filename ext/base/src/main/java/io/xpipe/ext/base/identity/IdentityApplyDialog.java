@@ -5,10 +5,10 @@ import io.xpipe.app.browser.file.BrowserFileOpener;
 import io.xpipe.app.comp.BaseRegionBuilder;
 import io.xpipe.app.comp.RegionBuilder;
 import io.xpipe.app.comp.base.*;
-import io.xpipe.app.core.AppFontSizes;
 import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.hub.creation.StoreChoiceComp;
 import io.xpipe.app.hub.list.StoreViewState;
+import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.platform.BindingsHelper;
 import io.xpipe.app.platform.LabelGraphic;
 import io.xpipe.app.platform.OptionsBuilder;
@@ -34,6 +34,7 @@ import atlantafx.base.theme.Styles;
 import lombok.Data;
 
 import java.util.List;
+import java.util.Locale;
 
 public class IdentityApplyDialog {
 
@@ -47,6 +48,7 @@ public class IdentityApplyDialog {
         }
 
         boolean inAuthorizedKeys;
+        boolean userMismatch;
         boolean keyAuthEnabled;
         boolean keyAuthInMethods;
         boolean passwordAuthEnabled;
@@ -70,10 +72,15 @@ public class IdentityApplyDialog {
             var configContent = getSshdConfigContent(sc);
             keyAuthEnabled = isSet(configContent, "PubkeyAuthentication", "yes", true, false);
             passwordAuthEnabled = isSet(configContent, "PasswordAuthentication", "yes", true, false);
-            rootLoginEnabled = isSet(configContent, "PermitRootLogin", "yes", !hasPassword, false)
-                    || (!hasPassword
-                            && !isSet(configContent, "PermitRootLogin", "forced-commands-only", true, false)
-                            && isSet(configContent, "PermitRootLogin", "prohibit-password", true, true));
+            // without-password is the deprecated alias of prohibit-password
+            var rootKeyLoginOnly = isSet(configContent, "PermitRootLogin", "prohibit-password", true, false)
+                    || isSet(configContent, "PermitRootLogin", "without-password", true, false);
+            // A key still works for root if only the password login is prohibited
+            var passwordOnly = hasPassword
+                    && (identity.getSshIdentity() == null
+                            || !identity.getSshIdentity().providesKey());
+            rootLoginEnabled = isSet(configContent, "PermitRootLogin", "yes", !passwordOnly, false)
+                    || (!passwordOnly && rootKeyLoginOnly);
             keyAuthInMethods = isSet(configContent, "AuthenticationMethods", "publickey", true, false);
             passwordAuthInMethods = isSet(configContent, "AuthenticationMethods", "password", true, false);
             mightRequireAdministratorAuthorizedKeys = sc.getOsType() == OsType.WINDOWS
@@ -81,17 +88,39 @@ public class IdentityApplyDialog {
                     && isSet(configContent, "AuthorizedKeysFile", "administrators_authorized_keys", false, false);
             caKeysConfigured = isSet(configContent, "TrustedUserCaKeys", null, false, false);
 
-            if (hasIdentity) {
+            userMismatch = hasIdentity && isUserMismatch(sc, identity);
+            if (hasIdentity && !userMismatch) {
                 var authorizedKeysContent = getAuthorizedKeysContent(sc);
 
                 var publicKey = identity.getSshIdentity().getPublicKeyStrategy().retrievePublicKey();
                 var split = publicKey.split("\\s+");
-                var basePublicKey = split.length > 1 ? split[0] + " " + split[1] : split[0];
+                var keyData = split.length > 1 ? split[1] : split[0];
 
-                inAuthorizedKeys = authorizedKeysContent.toLowerCase().contains(basePublicKey.toLowerCase());
+                // The key data is case-sensitive, and can be preceded by options and separated by any whitespace
+                inAuthorizedKeys = authorizedKeysContent
+                        .lines()
+                        .filter(line -> !line.strip().startsWith("#"))
+                        .anyMatch(line -> List.of(line.strip().split("\\s+")).contains(keyData));
             } else {
-                inAuthorizedKeys = true;
+                inAuthorizedKeys = !hasIdentity;
             }
+        }
+
+        // The authorized_keys file of the session user is of no use for an identity of another user
+        private boolean isUserMismatch(ShellControl sc, IdentityStore identity) throws Exception {
+            var identityUser = identity.getUsername().getFixedUsername();
+            if (identityUser.isEmpty()) {
+                return false;
+            }
+
+            var sessionUser = sc.view().user();
+            if (sc.getOsType() != OsType.WINDOWS) {
+                return !identityUser.get().equals(sessionUser);
+            }
+
+            // Windows users can be specified with their domain
+            var name = identityUser.get().replaceFirst("^.*\\\\", "").replaceFirst("@.*$", "");
+            return !name.equalsIgnoreCase(sessionUser);
         }
 
         private FilePath getSystemConfigPath(ShellControl sc) throws Exception {
@@ -127,7 +156,7 @@ public class IdentityApplyDialog {
                         return !s.strip().startsWith("#");
                     })
                     .filter(s -> {
-                        return s.toLowerCase().contains(name.toLowerCase());
+                        return s.toLowerCase(Locale.ROOT).contains(name.toLowerCase(Locale.ROOT));
                     })
                     .toList();
             if (found.isEmpty()) {
@@ -136,7 +165,7 @@ public class IdentityApplyDialog {
 
             if (value != null) {
                 for (String line : found) {
-                    var matches = line.toLowerCase().contains(value.toLowerCase());
+                    var matches = line.toLowerCase(Locale.ROOT).contains(value.toLowerCase(Locale.ROOT));
                     if (matches) {
                         return true;
                     }
@@ -152,7 +181,7 @@ public class IdentityApplyDialog {
     private static void addPublicKey(SystemState systemState, ShellControl sc, String publicKey) throws Exception {
         var v = sc.view();
         var authorizedKeysFile = systemState.getAuthorizedKeysFile();
-        v.mkdir(authorizedKeysFile.getParent());
+        createSshDirectory(sc, authorizedKeysFile.getParent());
         String authorizedKeysContent;
         if (v.fileExists(authorizedKeysFile)) {
             var text = v.readTextFile(authorizedKeysFile).strip();
@@ -167,31 +196,38 @@ public class IdentityApplyDialog {
         }
     }
 
+    private static void createSshDirectory(ShellControl sc, FilePath dir) throws Exception {
+        var v = sc.view();
+        if (v.directoryExists(dir)) {
+            return;
+        }
+
+        v.mkdir(dir);
+        if (sc.getOsType() != OsType.WINDOWS) {
+            // sshd rejects the keys if the umask made the directory writable for others
+            sc.command(CommandBuilder.of().add("chmod", "700").addFile(dir)).execute();
+        }
+    }
+
     private static BaseRegionBuilder<?, ?> success() {
         var graphic = new LabelGraphic.IconGraphic("mdi2c-checkbox-marked-outline");
         return new LabelComp(AppI18n.observable("valid"), new ReadOnlyObjectWrapper<>(graphic))
                 .style(Styles.SUCCESS)
-                .apply(struc -> {
-                    AppFontSizes.lg(struc);
-                });
+                .fontLg();
     }
 
     private static BaseRegionBuilder<?, ?> warning() {
         var graphic = new LabelGraphic.IconGraphic("mdi2a-alert-box-outline");
         return new LabelComp(AppI18n.observable("warning"), new ReadOnlyObjectWrapper<>(graphic))
                 .style(Styles.WARNING)
-                .apply(struc -> {
-                    AppFontSizes.lg(struc);
-                });
+                .fontLg();
     }
 
     private static BaseRegionBuilder<?, ?> fail(BaseRegionBuilder<?, ?> fixComp) {
         var graphic = new LabelGraphic.IconGraphic("mdi2c-close-box-outline");
         var label = new LabelComp(AppI18n.observable("notValid"), new ReadOnlyObjectWrapper<>(graphic))
                 .style(Styles.DANGER);
-        label.apply(struc -> {
-            AppFontSizes.lg(struc);
-        });
+        label.fontLg();
         if (fixComp != null) {
             var hbox = new HorizontalComp(List.of(label, fixComp, RegionBuilder.hspacer()));
             hbox.spacing(10);
@@ -206,8 +242,14 @@ public class IdentityApplyDialog {
             ObjectProperty<SystemState> systemState,
             IdentityStore identity,
             BooleanProperty busy) {
+        var showUserMismatch = BindingsHelper.mapBoolean(systemState, s -> {
+            return s != null && s.isUserMismatch();
+        });
+        var showAuthorizedHost = BindingsHelper.mapBoolean(systemState, s -> {
+            return s != null && !s.isUserMismatch() && s.isInAuthorizedKeys();
+        });
         var showAddAuthorizedHost = BindingsHelper.mapBoolean(systemState, s -> {
-            return s != null && !s.isInAuthorizedKeys();
+            return s != null && !s.isUserMismatch() && !s.isInAuthorizedKeys();
         });
 
         var editButton = new ButtonComp(AppI18n.observable("identityApplyEditAuthorizedKeysButton"), () -> {
@@ -219,7 +261,7 @@ public class IdentityApplyDialog {
                                     system.getValue(), null, m -> file.getParent(), null, false);
                             var found = model.findFile(file);
                             if (found.isEmpty()) {
-                                model.getFileSystem().mkdirs(file.getParent());
+                                createSshDirectory(sc, file.getParent());
                                 model.getFileSystem().touch(file);
                                 if (sc.getOsType() != OsType.WINDOWS) {
                                     sc.command(CommandBuilder.of()
@@ -241,28 +283,38 @@ public class IdentityApplyDialog {
         var addButton = new ButtonComp(AppI18n.observable("identityApplyAuthorizedHostButton"), () -> {
                     ThreadHelper.runFailableAsync(() -> {
                         BooleanScope.executeExclusive(busy, () -> {
-                            var sc = system.getValue().getStore().getOrStartSession();
+                            var target = system.getValue();
+                            var sc = target.getStore().getOrStartSession();
                             addPublicKey(
                                     systemState.get(),
                                     sc,
                                     identity.getSshIdentity()
                                             .getPublicKeyStrategy()
                                             .retrievePublicKey());
-                            systemState.setValue(SystemState.of(sc, identity));
+                            var loaded = SystemState.of(sc, identity);
+                            PlatformThread.runLaterIfNeeded(() -> {
+                                if (system.getValue() == target) {
+                                    systemState.setValue(loaded);
+                                }
+                            });
                         });
                     });
                 })
                 .padding(new Insets(4, 8, 4, 8));
 
         var options = new OptionsBuilder()
+                .nameAndDescription("identityApplyUserMismatch")
+                .addComp(warning())
+                .hide(showUserMismatch.not())
                 .nameAndDescription("identityApplyAuthorizedHost")
                 .addComp(success())
-                .hide(showAddAuthorizedHost)
+                .hide(showAuthorizedHost.not())
                 .nameAndDescription("identityApplyAuthorizedHost")
                 .addComp(fail(addButton))
                 .hide(showAddAuthorizedHost.not())
                 .nameAndDescription("identityApplyEditAuthorizedKeys")
-                .addComp(editButton);
+                .addComp(editButton)
+                .hide(showUserMismatch);
 
         return options.buildComp().hide(Bindings.isNull(systemState));
     }
@@ -301,13 +353,14 @@ public class IdentityApplyDialog {
             return s != null
                     && (identity.getSshIdentity() == null
                             || !identity.getSshIdentity().providesKey())
-                    && s.keyAuthEnabled;
+                    && s.keyAuthEnabled
+                    && s.keyAuthInMethods;
         });
         var showKeyDisabledWarning = BindingsHelper.mapBoolean(systemState, s -> {
             return s != null
                     && identity.getSshIdentity() != null
                     && identity.getSshIdentity().providesKey()
-                    && !s.keyAuthEnabled;
+                    && (!s.keyAuthEnabled || !s.keyAuthInMethods);
         });
         var showRootDisabledWarning = BindingsHelper.mapBoolean(systemState, s -> {
             return s != null
@@ -390,11 +443,21 @@ public class IdentityApplyDialog {
             ThreadHelper.runFailableAsync(() -> {
                 BooleanScope.executeExclusive(busy, () -> {
                     var sc = newValue.getStore().getOrStartSession();
-                    systemState.setValue(SystemState.of(sc, identity.getStore()));
-                    showSetIdentityButton.set(newValue.getStore() instanceof IdentitySwitchStore iss
-                            && !iss.getIdentity().unwrap().equals(identity.getStore()));
-                    showIdentityAlreadySet.set(newValue.getStore() instanceof IdentitySwitchStore iss
-                            && iss.getIdentity().unwrap().equals(identity.getStore()));
+                    var loaded = SystemState.of(sc, identity.getStore());
+                    var switchable = newValue.getStore() instanceof IdentitySwitchStore;
+                    var alreadySet = newValue.getStore() instanceof IdentitySwitchStore iss
+                            && iss.getIdentity() != null
+                            && iss.getIdentity().unwrap().equals(identity.getStore());
+                    PlatformThread.runLaterIfNeeded(() -> {
+                        // The selection might have changed while this system was loading
+                        if (system.get() != newValue) {
+                            return;
+                        }
+
+                        systemState.setValue(loaded);
+                        showSetIdentityButton.set(switchable && !alreadySet);
+                        showIdentityAlreadySet.set(alreadySet);
+                    });
                 });
             });
         });
@@ -421,13 +484,31 @@ public class IdentityApplyDialog {
         var systemChoiceBusy = new LoadingOverlayComp(systemChoice, busy, false);
 
         var applyButton = new ButtonComp(AppI18n.observable("identityApplySetStoreIdentityButton"), () -> {
-            DataStorage.get()
-                    .updateEntryStore(
-                            system.get().get(),
-                            ((IdentitySwitchStore) system.get().getStore())
-                                    .withIdentity(new IdentityValue.Ref(identity)));
-            showSetIdentityButton.set(false);
-            showIdentityAlreadySet.set(true);
+            var target = system.get();
+            if (DataStorage.get().getEffectiveReadOnlyState(target.get())) {
+                ErrorEventFactory.fromMessage(
+                                "Unable to edit " + target.get().getName() + " as it is read-only")
+                        .expected()
+                        .handle();
+                return;
+            }
+
+            // Updating the store closes the running session of the system, which can take a while
+            ThreadHelper.runFailableAsync(() -> {
+                BooleanScope.executeExclusive(busy, () -> {
+                    DataStorage.get()
+                            .updateEntryStore(
+                                    target.get(),
+                                    ((IdentitySwitchStore) target.getStore())
+                                            .withIdentity(new IdentityValue.Ref(identity)));
+                    PlatformThread.runLaterIfNeeded(() -> {
+                        if (system.get() == target) {
+                            showSetIdentityButton.set(false);
+                            showIdentityAlreadySet.set(true);
+                        }
+                    });
+                });
+            });
         });
         applyButton.padding(new Insets(4, 8, 4, 8));
 

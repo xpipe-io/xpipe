@@ -1,10 +1,13 @@
 package io.xpipe.app.terminal;
 
-import io.xpipe.app.core.AppCache;
+import io.xpipe.app.comp.base.ChoiceComp;
+import io.xpipe.app.core.AppDisplayScale;
+import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.core.AppInstallation;
 import io.xpipe.app.core.AppProperties;
 import io.xpipe.app.core.AppSystemInfo;
 import io.xpipe.app.issue.ErrorEventFactory;
+import io.xpipe.app.platform.OptionsBuilder;
 import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.process.LocalShell;
@@ -12,21 +15,119 @@ import io.xpipe.app.process.ShellDialects;
 import io.xpipe.app.util.FilePath;
 import io.xpipe.app.util.JacksonMapper;
 import io.xpipe.app.util.NativeWinWindowControl;
+import io.xpipe.app.util.Translatable;
 
+import javafx.beans.property.Property;
+import javafx.beans.property.SimpleObjectProperty;
+import javafx.beans.value.ObservableValue;
+
+import com.fasterxml.jackson.annotation.JsonTypeName;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.Value;
+import lombok.extern.jackson.Jacksonized;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
-public interface WindowsTerminalType extends ExternalTerminalType, TrackableTerminalType {
+@JsonTypeName("windowsTerminal")
+@Value
+@Jacksonized
+@Builder
+public class WindowsTerminalType implements ExternalTerminalType, TrackableTerminalType {
 
-    ExternalTerminalType WINDOWS_TERMINAL = new Standard();
-    ExternalTerminalType WINDOWS_TERMINAL_PREVIEW = new Preview();
-    ExternalTerminalType WINDOWS_TERMINAL_CANARY = new Canary();
-    ExternalTerminalType WINDOWS_INTELLIGENT_TERMINAL = new Intelligent();
+    private static final AtomicInteger windowCounter = new AtomicInteger(101);
+    private static final Set<Variant> checkedProfileVariants = ConcurrentHashMap.newKeySet();
 
-    AtomicInteger windowCounter = new AtomicInteger(101);
+    @Getter
+    @AllArgsConstructor
+    public enum Variant implements Translatable {
+        STANDARD(
+                "windowsTerminal",
+                "Windows Terminal",
+                "Microsoft.WindowsTerminal",
+                "wt.exe",
+                "https://aka.ms/terminal"),
+        PREVIEW(
+                "windowsTerminalPreview",
+                "Windows Terminal Preview",
+                "Microsoft.WindowsTerminalPreview",
+                "wt.exe",
+                "https://aka.ms/terminal-preview"),
+        CANARY(
+                "windowsTerminalCanary",
+                "Windows Terminal Canary",
+                "Microsoft.WindowsTerminalCanary",
+                "wt.exe",
+                "https://devblogs.microsoft.com/commandline/introducing-windows-terminal-canary/"),
+        INTELLIGENT(
+                "windowsIntelligentTerminal",
+                "Windows Intelligent Terminal",
+                "Microsoft.IntelligentTerminal",
+                "wtai.exe",
+                "https://devblogs.microsoft.com/commandline/announcing-intelligent-terminal-version-0-1/");
+
+        private final String id;
+        private final String displayName;
+        private final String packageName;
+        private final String executable;
+        private final String website;
+
+        @Override
+        public ObservableValue<String> toTranslatedString() {
+            return AppI18n.observable(id);
+        }
+
+        private Path getPath() {
+            return AppSystemInfo.ofWindows()
+                    .getLocalAppData()
+                    .resolve("Microsoft\\WindowsApps\\" + packageName + "_8wekyb3d8bbwe\\" + executable);
+        }
+
+        private Path getConfigFile() {
+            return AppSystemInfo.ofWindows()
+                    .getLocalAppData()
+                    .resolve("Packages\\" + packageName + "_8wekyb3d8bbwe\\LocalState\\settings.json");
+        }
+
+        private boolean isInstalled() {
+            // The executable is a weird link
+            return Files.exists(getPath().getParent());
+        }
+    }
+
+    @Builder.Default
+    Variant variant = Variant.STANDARD;
+
+    @SuppressWarnings("unused")
+    static WindowsTerminalType createDefault() {
+        for (var v : List.of(Variant.CANARY, Variant.PREVIEW, Variant.STANDARD)) {
+            var t = WindowsTerminalType.builder().variant(v).build();
+            if (t.isAvailable()) {
+                return t;
+            }
+        }
+        return WindowsTerminalType.builder().build();
+    }
+
+    @SuppressWarnings("unused")
+    static OptionsBuilder createOptions(Property<WindowsTerminalType> property) {
+        var variant = new SimpleObjectProperty<>(property.getValue().getEffectiveVariant());
+        return new OptionsBuilder()
+                .nameAndDescription("windowsTerminalVariant")
+                .addComp(
+                        ChoiceComp.ofTranslatable(variant, Arrays.asList(Variant.values()), false)
+                                .maxWidth(600),
+                        variant)
+                .bind(() -> WindowsTerminalType.builder().variant(variant.get()).build(), property);
+    }
 
     private static String getFixedTitle(String s) {
         var fixedName = s;
@@ -43,8 +144,26 @@ public interface WindowsTerminalType extends ExternalTerminalType, TrackableTerm
         var cmd = CommandBuilder.of();
 
         if (configuration.isDock()) {
-            var bounds = NativeWinWindowControl.MAIN_WINDOW.getBounds();
-            cmd.add("--pos").addQuoted(bounds.getX() + "," + (bounds.getY() + 20));
+            var dockBounds = TerminalDockHubManager.getDockLaunchBounds();
+            if (dockBounds.isPresent()) {
+                var b = dockBounds.get();
+                cmd.add("--pos").addQuoted(b.getX() + "," + b.getY());
+
+                // The size is given in cells, so estimate it from the default font Cascadia Mono 12pt.
+                // The dock fixes the exact pixel size afterward, this only reduces the visible resize
+                var scale = AppDisplayScale.getScreenScale();
+                var cellW = Math.max(1, Math.round(9.4 * scale));
+                var cellH = Math.max(1, Math.round(18.6 * scale));
+                // Horizontal: 2x8 padding and the scrollbar, vertical: the tab bar and 2x8 padding
+                var cols = (int) ((b.getW() - 32 * scale) / cellW);
+                var rows = (int) ((b.getH() - 56 * scale) / cellH);
+                if (cols > 0 && rows > 0) {
+                    cmd.add("--size").addQuoted(cols + "," + rows);
+                }
+            } else {
+                var bounds = NativeWinWindowControl.MAIN_WINDOW.getBounds();
+                cmd.add("--pos").addQuoted(bounds.getX() + "," + (bounds.getY() + 20));
+            }
         }
 
         // Start from high window index to guarantee that xpipe uses its own window
@@ -96,45 +215,47 @@ public interface WindowsTerminalType extends ExternalTerminalType, TrackableTerm
         return cmd;
     }
 
+    private Variant getEffectiveVariant() {
+        return variant != null ? variant : Variant.STANDARD;
+    }
+
     @Override
-    default boolean supportsSplitView() {
+    public boolean supportsSplitView() {
         return true;
     }
 
     @Override
-    default TerminalDockMode getDockMode() {
+    public TerminalDockMode getDockMode() {
         return TerminalDockMode.BORDERLESS;
     }
 
-    default void checkProfile() {
-        // Update old configs. Change this condition to force an upgrade of older config files
+    private void checkProfile() {
+        var variant = getEffectiveVariant();
+        if (checkedProfileVariants.contains(variant)) {
+            return;
+        }
+
+        // Each variant has its own config file, and the file might have been reset, so check the actual file contents
+        var configFile = variant.getConfigFile();
+        if (!Files.exists(configFile)) {
+            return;
+        }
+        checkedProfileVariants.add(variant);
+
+        // Change this condition to force an upgrade of older existing profiles
         var outdated = false;
 
-        //        AppCache.getModifiedTime("wtProfileSet")
-        //                .map(instant -> instant.isBefore(LocalDate.of(2026, 2, 8)
-        //                        .atStartOfDay(ZoneId.systemDefault()).toInstant()))
-        //                .orElse(false);
-
-        var profileSet = AppCache.getBoolean("wtProfileSet", false);
-        if (profileSet && !outdated) {
-            return;
-        }
-
-        if (outdated) {
-            AppCache.clear("wtProfileSet");
-        }
-
-        if (!Files.exists(getConfigFile())) {
-            return;
-        }
-
         var uuid = "{021eff0f-b38a-45f9-895d-41467e9d510f}";
-        var config = JacksonMapper.getDefault().readTree(getConfigFile().toFile());
+        var config = JacksonMapper.getDefault().readTree(configFile.toFile());
         var profiles = config.withObjectProperty("profiles").withArrayProperty("list");
         for (int i = 0; i < profiles.size(); i++) {
             var profile = profiles.get(i);
             var profileId = profile.get("guid");
             if (profileId != null && profileId.asString().equals(uuid)) {
+                if (!outdated) {
+                    return;
+                }
+
                 profiles.remove(i);
                 break;
             }
@@ -155,261 +276,69 @@ public interface WindowsTerminalType extends ExternalTerminalType, TrackableTerm
             newProfile.put("icon", logoFile.toString());
         }
         profiles.add(newProfile);
-        JacksonMapper.getDefault().writeValue(getConfigFile().toFile(), config);
-        AppCache.update("wtProfileSet", true);
+        JacksonMapper.getDefault().writeValue(configFile.toFile(), config);
     }
 
     @Override
-    default TerminalOpenFormat getOpenFormat() {
+    public TerminalOpenFormat getOpenFormat() {
         return TerminalOpenFormat.NEW_WINDOW_OR_TABBED;
     }
 
     @Override
-    default boolean isRecommended() {
-        return true;
-    }
-
-    @Override
-    default boolean useColoredTitle() {
+    public boolean useColoredTitle() {
         return false;
     }
 
-    Path getConfigFile();
-
-    class Standard extends SimplePathType implements WindowsTerminalType {
-
-        public Standard() {
-            super("app.windowsTerminal", "wt.exe", false);
-        }
-
-        @Override
-        public boolean isAvailable() {
-            // The executable is a weird link
-            return Files.exists(getPath().getParent()) || super.isAvailable();
-        }
-
-        @Override
-        public void launch(TerminalLaunchConfiguration configuration) throws Exception {
-            checkProfile();
-            try (var sc = LocalShell.getShell().start()) {
-                var inPath = sc.view().findProgram("wt");
-                var exec = inPath.orElse(FilePath.of(getPath()));
-                var firstScriptFile = configuration.getPanes().getFirst().getScriptFile();
-                var spaces = firstScriptFile.toString().contains(" ");
-
-                if (spaces) {
-                    var wd = sc.view().pwd();
-                    sc.command(CommandBuilder.of().addFile(exec).add(toCommand(configuration)))
-                            .withWorkingDirectory(firstScriptFile.getParent())
-                            .execute();
-                    sc.view().cd(wd);
-                } else {
-                    sc.command(CommandBuilder.of().addFile(exec).add(toCommand(configuration)))
-                            .execute();
-                }
-            }
-        }
-
-        @Override
-        protected CommandBuilder toCommand(TerminalLaunchConfiguration configuration) {
-            return WindowsTerminalType.toCommand(configuration);
-        }
-
-        @Override
-        public String getWebsite() {
-            return "https://aka.ms/terminal";
-        }
-
-        private Path getPath() {
-            return AppSystemInfo.ofWindows()
-                    .getLocalAppData()
-                    .resolve("Microsoft\\WindowsApps\\Microsoft.WindowsTerminal_8wekyb3d8bbwe\\wt.exe");
-        }
-
-        @Override
-        public Path getConfigFile() {
-            return AppSystemInfo.ofWindows()
-                    .getLocalAppData()
-                    .resolve("Packages\\Microsoft.WindowsTerminal_8wekyb3d8bbwe\\LocalState\\settings.json");
-        }
+    @Override
+    public String getWebsite() {
+        return getEffectiveVariant().getWebsite();
     }
 
-    class Preview implements WindowsTerminalType {
-
-        @Override
-        public String getWebsite() {
-            return "https://aka.ms/terminal-preview";
+    @Override
+    public boolean isAvailable() {
+        var v = getEffectiveVariant();
+        if (v.isInstalled()) {
+            return true;
         }
 
-        @Override
-        public void launch(TerminalLaunchConfiguration configuration) throws Exception {
-            if (!isAvailable()) {
-                throw ErrorEventFactory.expected(
-                        new IllegalArgumentException("Windows Terminal Preview is not installed at " + getPath()));
-            }
-
-            checkProfile();
-            try (var sc = LocalShell.getShell().start()) {
-                var exec = getPath();
-                var firstScriptFile = configuration.getPanes().getFirst().getScriptFile();
-                var spaces = firstScriptFile.toString().contains(" ");
-
-                if (spaces) {
-                    var wd = sc.view().pwd();
-                    sc.command(CommandBuilder.of().addFile(exec).add(toCommand(configuration)))
-                            .withWorkingDirectory(firstScriptFile.getParent())
-                            .execute();
-                    sc.view().cd(wd);
-                } else {
-                    sc.command(CommandBuilder.of().addFile(exec).add(toCommand(configuration)))
-                            .execute();
-                }
-            }
-        }
-
-        private Path getPath() {
-            return AppSystemInfo.ofWindows()
-                    .getLocalAppData()
-                    .resolve("Microsoft\\WindowsApps\\Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe\\wt.exe");
-        }
-
-        @Override
-        public boolean isAvailable() {
-            // The executable is a weird link
-            return Files.exists(getPath().getParent());
-        }
-
-        @Override
-        public String getId() {
-            return "app.windowsTerminalPreview";
-        }
-
-        @Override
-        public Path getConfigFile() {
-            return AppSystemInfo.ofWindows()
-                    .getLocalAppData()
-                    .resolve("Packages\\Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe\\LocalState\\settings.json");
-        }
-    }
-
-    class Canary implements WindowsTerminalType {
-
-        @Override
-        public String getWebsite() {
-            return "https://devblogs.microsoft.com/commandline/introducing-windows-terminal-canary/";
-        }
-
-        @Override
-        public void launch(TerminalLaunchConfiguration configuration) throws Exception {
-            if (!isAvailable()) {
-                throw ErrorEventFactory.expected(
-                        new IllegalArgumentException("Windows Terminal Canary is not installed at " + getPath()));
-            }
-
-            checkProfile();
-            try (var sc = LocalShell.getShell().start()) {
-                var exec = getPath();
-                var firstScriptFile = configuration.getPanes().getFirst().getScriptFile();
-                var spaces = firstScriptFile.toString().contains(" ");
-
-                if (spaces) {
-                    var wd = sc.view().pwd();
-                    sc.command(CommandBuilder.of().addFile(exec).add(toCommand(configuration)))
-                            .withWorkingDirectory(firstScriptFile.getParent())
-                            .execute();
-                    sc.view().cd(wd);
-                } else {
-                    sc.command(CommandBuilder.of().addFile(exec).add(toCommand(configuration)))
-                            .execute();
-                }
-            }
-        }
-
-        private Path getPath() {
-            return AppSystemInfo.ofWindows()
-                    .getLocalAppData()
-                    .resolve("Microsoft\\WindowsApps\\Microsoft.WindowsTerminalCanary_8wekyb3d8bbwe\\wt.exe");
-        }
-
-        @Override
-        public boolean isAvailable() {
-            // The executable is a weird link
-            return Files.exists(getPath().getParent());
-        }
-
-        @Override
-        public String getId() {
-            return "app.windowsTerminalCanary";
-        }
-
-        @Override
-        public Path getConfigFile() {
-            return AppSystemInfo.ofWindows()
-                    .getLocalAppData()
-                    .resolve("Packages\\Microsoft.WindowsTerminalCanary_8wekyb3d8bbwe\\LocalState\\settings.json");
-        }
-    }
-
-    class Intelligent implements WindowsTerminalType {
-
-        @Override
-        public boolean isRecommended() {
+        if (v != Variant.STANDARD) {
             return false;
         }
 
-        @Override
-        public String getWebsite() {
-            return "https://devblogs.microsoft.com/commandline/announcing-intelligent-terminal-version-0-1/";
+        try (var pc = LocalShell.getShell()) {
+            return pc.view().findProgram(v.getExecutable()).isPresent();
+        } catch (Exception e) {
+            ErrorEventFactory.fromThrowable(e).omit().handle();
+            return false;
+        }
+    }
+
+    @Override
+    public void launch(TerminalLaunchConfiguration configuration) throws Exception {
+        var v = getEffectiveVariant();
+        if (v != Variant.STANDARD && !v.isInstalled()) {
+            throw ErrorEventFactory.expected(
+                    new IllegalArgumentException(v.getDisplayName() + " is not installed at " + v.getPath()));
         }
 
-        @Override
-        public void launch(TerminalLaunchConfiguration configuration) throws Exception {
-            if (!isAvailable()) {
-                throw ErrorEventFactory.expected(
-                        new IllegalArgumentException("Windows Intelligent Terminal is not installed at " + getPath()));
+        checkProfile();
+        try (var sc = LocalShell.getShell().start()) {
+            var exec = v == Variant.STANDARD
+                    ? sc.view().findProgram("wt").orElse(FilePath.of(v.getPath()))
+                    : FilePath.of(v.getPath());
+            var firstScriptFile = configuration.getPanes().getFirst().getScriptFile();
+            var spaces = firstScriptFile.toString().contains(" ");
+
+            if (spaces) {
+                var wd = sc.view().pwd();
+                sc.command(CommandBuilder.of().addFile(exec).add(toCommand(configuration)))
+                        .withWorkingDirectory(firstScriptFile.getParent())
+                        .execute();
+                sc.view().cd(wd);
+            } else {
+                sc.command(CommandBuilder.of().addFile(exec).add(toCommand(configuration)))
+                        .execute();
             }
-
-            checkProfile();
-            try (var sc = LocalShell.getShell().start()) {
-                var exec = getPath();
-                var firstScriptFile = configuration.getPanes().getFirst().getScriptFile();
-                var spaces = firstScriptFile.toString().contains(" ");
-
-                if (spaces) {
-                    var wd = sc.view().pwd();
-                    sc.command(CommandBuilder.of().addFile(exec).add(toCommand(configuration)))
-                            .withWorkingDirectory(firstScriptFile.getParent())
-                            .execute();
-                    sc.view().cd(wd);
-                } else {
-                    sc.command(CommandBuilder.of().addFile(exec).add(toCommand(configuration)))
-                            .execute();
-                }
-            }
-        }
-
-        private Path getPath() {
-            return AppSystemInfo.ofWindows()
-                    .getLocalAppData()
-                    .resolve("Microsoft\\WindowsApps\\Microsoft.IntelligentTerminal_8wekyb3d8bbwe\\wtai.exe");
-        }
-
-        @Override
-        public boolean isAvailable() {
-            // The executable is a weird link
-            return Files.exists(getPath().getParent());
-        }
-
-        @Override
-        public String getId() {
-            return "app.windowsIntelligentTerminal";
-        }
-
-        @Override
-        public Path getConfigFile() {
-            return AppSystemInfo.ofWindows()
-                    .getLocalAppData()
-                    .resolve("Packages\\Microsoft.IntelligentTerminal_8wekyb3d8bbwe\\LocalState\\settings.json");
         }
     }
 }

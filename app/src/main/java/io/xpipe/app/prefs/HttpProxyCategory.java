@@ -18,7 +18,6 @@ import io.xpipe.app.storage.DataStoreEntryRef;
 import io.xpipe.app.store.DataStore;
 import io.xpipe.app.store.DataStoreCreationCategory;
 import io.xpipe.app.store.DataStoreProvider;
-import io.xpipe.app.update.AppDistributionType;
 import io.xpipe.app.util.*;
 
 import javafx.beans.property.SimpleObjectProperty;
@@ -28,6 +27,7 @@ import java.net.URI;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class HttpProxyCategory extends AppPrefsCategory {
 
@@ -54,16 +54,17 @@ public class HttpProxyCategory extends AppPrefsCategory {
                             .addComp(addrField, addr)
                             .buildComp()
                             .prefWidth(450));
+            var confirmed = new AtomicBoolean();
             modal.addButton(ModalButton.cancel());
-            modal.addButton(ModalButton.ok());
+            modal.addButton(ModalButton.ok(() -> confirmed.set(true)));
             modal.showAndWait();
-            if (addr.get() == null) {
+            if (!confirmed.get() || addr.get() == null || addr.get().isBlank()) {
                 return false;
             }
 
-            AppCache.update("httpProxyTest", addr.get());
-            var effectiveAddr = addr.get();
-            if (!effectiveAddr.startsWith("http")) {
+            var effectiveAddr = addr.get().strip();
+            AppCache.update("httpProxyTest", effectiveAddr);
+            if (!effectiveAddr.contains("://")) {
                 effectiveAddr = "https://" + effectiveAddr;
             }
 
@@ -140,41 +141,11 @@ public class HttpProxyCategory extends AppPrefsCategory {
                                     DataStore.class,
                                     r -> HttpProxy.canUseAsProxy(r.asNeeded()),
                                     StoreViewState.get().getAllConnectionsCategory(),
-                                    null) {
-                                @Override
-                                protected String toName(DataStoreEntry entry) {
-                                    if (entry == null) {
-                                        return AppI18n.get("systemDefault");
-                                    }
-
-                                    return super.toName(entry);
-                                }
-
-                                @Override
-                                protected String toGraphic(DataStoreEntry entry) {
-                                    if (entry == null) {
-                                        return "proc:networkProxy_icon.svg";
-                                    }
-
-                                    return super.toGraphic(entry);
-                                }
-                            };
+                                    null);
                     return comp.build();
                 }),
                 () -> StoreViewState.get() != null && StoreViewState.get().isInitialized());
         proxyChoice.maxWidth(getCompWidth());
-
-        prefs.httpProxy.addListener((observable, oldValue, newValue) -> {
-            if (newValue != null) {
-                var updates = prefs.automaticallyCheckForUpdates.get();
-                var secOnly = prefs.checkForSecurityUpdates.get();
-                if (updates || secOnly) {
-                    ThreadHelper.runFailableAsync(() -> {
-                        AppDistributionType.get().getUpdateHandler().refreshUpdateCheck(false, !updates);
-                    });
-                }
-            }
-        });
 
         var addButton = new ButtonComp(AppI18n.observable("addProxy"), () -> {
             var selected = DataStoreProvider.byId("networkProxy").orElseThrow();

@@ -5,7 +5,6 @@ import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.platform.OptionsBuilder;
 import io.xpipe.app.prefs.ExternalApplicationHelper;
 import io.xpipe.app.prefs.ExternalApplicationType;
-import io.xpipe.app.process.CommandBuilder;
 
 import javafx.beans.property.Property;
 import javafx.beans.property.SimpleObjectProperty;
@@ -29,7 +28,7 @@ public class CustomRdpClient implements ExternalApplicationType, ExternalRdpClie
         return new OptionsBuilder()
                 .nameAndDescription("customRdpClientCommand")
                 .addComp(
-                        new TextFieldComp(command, false)
+                        new TextFieldComp(command)
                                 .apply(struc -> struc.setPromptText("myrdpclient -c $FILE"))
                                 .maxWidth(600),
                         command)
@@ -48,7 +47,7 @@ public class CustomRdpClient implements ExternalApplicationType, ExternalRdpClie
         ExternalApplicationHelper.startAsync(ExternalApplicationHelper.replaceVariableArgument(
                         format,
                         "FILE",
-                        writeRdpConfigFile(configuration.getTitle(), configuration.getConfig())
+                        writeRdpConfigFile(configuration.getConfig())
                                 .toString(),
                         true));
     }
@@ -56,6 +55,11 @@ public class CustomRdpClient implements ExternalApplicationType, ExternalRdpClie
     @Override
     public boolean supportsPasswordPassing() {
         return false;
+    }
+
+    @Override
+    public boolean supportsAdditionalRdpOptions() {
+        return true;
     }
 
     @Override

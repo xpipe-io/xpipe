@@ -1,11 +1,14 @@
 package io.xpipe.app.store;
 
+import io.xpipe.app.core.AppSystemInfo;
 import io.xpipe.app.ext.ProcModuleProvider;
 import io.xpipe.app.process.ShellControl;
 import io.xpipe.app.process.ShellControlFunction;
 import io.xpipe.app.process.ShellStoreState;
+import io.xpipe.app.process.WorkingDirectoryFunction;
 import io.xpipe.app.storage.DataStoreAccessScope;
 import io.xpipe.app.storage.DataStoreEntryRef;
+import io.xpipe.app.util.FilePath;
 
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import lombok.Value;
@@ -31,6 +34,8 @@ public class LocalStore
                 pc.withSourceStore(LocalStore.this);
                 pc.withShellStateInit(LocalStore.this);
                 pc.withShellStateFail(LocalStore.this);
+                pc.setWorkingDirectory(WorkingDirectoryFunction.fixed(
+                        FilePath.of(AppSystemInfo.ofCurrent().getUserHome())));
                 return pc;
             }
         };
@@ -47,7 +52,7 @@ public class LocalStore
     }
 
     @Override
-    public NetworkTunnelSession createTunnelSession(int localPort, int remotePort, String address) {
+    public NetworkTunnelStoreSession createTunnelSession(int localPort, int remotePort, String address) {
         return null;
     }
 

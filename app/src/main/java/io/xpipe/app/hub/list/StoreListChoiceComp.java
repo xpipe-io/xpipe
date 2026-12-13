@@ -7,17 +7,18 @@ import io.xpipe.app.comp.base.*;
 import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.hub.category.StoreCategoryWrapper;
 import io.xpipe.app.hub.creation.StoreChoiceComp;
+import io.xpipe.app.platform.LabelGraphic;
 import io.xpipe.app.storage.DataStoreEntryRef;
 import io.xpipe.app.store.DataStore;
 import io.xpipe.app.store.DataStoreCreationCategory;
 
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.ListProperty;
+import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.value.ObservableValue;
 import javafx.geometry.Insets;
 import javafx.scene.layout.Region;
-import javafx.scene.layout.VBox;
 
 import java.util.ArrayList;
 import java.util.function.Predicate;
@@ -30,6 +31,8 @@ public class StoreListChoiceComp<T extends DataStore> extends SimpleRegionBuilde
     private final StoreCategoryWrapper initialCategory;
     private final DataStoreCreationCategory creationCategory;
     private boolean editable;
+    private boolean allowEmpty = true;
+    private boolean reorderable = true;
 
     public StoreListChoiceComp(
             ListProperty<DataStoreEntryRef<T>> selectedList,
@@ -47,6 +50,16 @@ public class StoreListChoiceComp<T extends DataStore> extends SimpleRegionBuilde
 
     public StoreListChoiceComp<T> setEditable(boolean editable) {
         this.editable = editable;
+        return this;
+    }
+
+    public StoreListChoiceComp<T> setReorderable(boolean reorderable) {
+        this.reorderable = reorderable;
+        return this;
+    }
+
+    public StoreListChoiceComp<T> setAllowEmpty(boolean allowEmpty) {
+        this.allowEmpty = allowEmpty;
         return this;
     }
 
@@ -76,12 +89,13 @@ public class StoreListChoiceComp<T extends DataStore> extends SimpleRegionBuilde
                             }
 
                             var labelName = getName(t);
-                            var label = new LabelComp(labelName).apply(struc -> {
-                                struc.setGraphic(PrettyImageHelper.ofFixedSizeSquare(
-                                                t.get().getEffectiveIconFile(), 16)
-                                        .build());
-                                struc.setGraphicTextGap(8);
-                            });
+                            var graphic = new LabelGraphic.NodeGraphic(() -> PrettyImageHelper.ofFixedSizeSquare(
+                                            t.get().getEffectiveIconFile(), 16)
+                                    .build());
+                            var label = new LabelComp(labelName, new ReadOnlyObjectWrapper<>(graphic))
+                                    .apply(struc -> {
+                                        struc.setGraphicTextGap(8);
+                                    });
 
                             var up = new IconButtonComp("mdi2a-arrow-up", () -> {
                                 var index = selectedList.get().indexOf(t);
@@ -117,6 +131,8 @@ public class StoreListChoiceComp<T extends DataStore> extends SimpleRegionBuilde
                                 selectedList.remove(t);
                             });
                             delete.describe(d -> d.nameKey("delete"));
+                            delete.disable(Bindings.createBooleanBinding(
+                                    () -> !allowEmpty && selectedList.size() <= 1, selectedList));
                             var l = new ArrayList<BaseRegionBuilder<?, ?>>();
                             l.add(label);
                             l.add(RegionBuilder.hspacer());
@@ -125,8 +141,10 @@ public class StoreListChoiceComp<T extends DataStore> extends SimpleRegionBuilde
                                 l.add(custom);
                             }
                             if (editable) {
-                                l.add(up);
-                                l.add(down);
+                                if (reorderable) {
+                                    l.add(up);
+                                    l.add(down);
+                                }
                                 l.add(delete);
                             }
                             var row = new HorizontalComp(l).spacing(5);
@@ -135,7 +153,7 @@ public class StoreListChoiceComp<T extends DataStore> extends SimpleRegionBuilde
                         false)
                 .padding(new Insets(0))
                 .apply(struc -> struc.setMinHeight(0))
-                .apply(struc -> ((VBox) struc.getContent()).setSpacing(5));
+                .applyStructure(struc -> struc.getContent().setSpacing(5));
         var selected = new SimpleObjectProperty<DataStoreEntryRef<T>>();
         var add = new StoreChoiceComp<>(null, selected, storeClass, applicableCheck, initialCategory, creationCategory);
         add.setEditable(false);

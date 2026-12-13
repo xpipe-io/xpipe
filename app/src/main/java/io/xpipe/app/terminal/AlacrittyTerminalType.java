@@ -1,17 +1,16 @@
 package io.xpipe.app.terminal;
 
-import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.prefs.ExternalApplicationType;
 import io.xpipe.app.process.CommandBuilder;
-import io.xpipe.app.process.CommandSupport;
+import io.xpipe.app.process.ExecutableLookup;
 import io.xpipe.app.process.LocalShell;
 import io.xpipe.app.process.ShellControl;
 
-public interface AlacrittyTerminalType extends ExternalTerminalType, TrackableTerminalType {
+import com.fasterxml.jackson.annotation.JsonTypeName;
+import lombok.Builder;
+import lombok.extern.jackson.Jacksonized;
 
-    ExternalTerminalType ALACRITTY_WINDOWS = new Windows();
-    ExternalTerminalType ALACRITTY_LINUX = new Linux();
-    ExternalTerminalType ALACRITTY_MAC_OS = new MacOs();
+public interface AlacrittyTerminalType extends ExternalTerminalType, TrackableTerminalType {
 
     @Override
     default TerminalOpenFormat getOpenFormat() {
@@ -24,15 +23,13 @@ public interface AlacrittyTerminalType extends ExternalTerminalType, TrackableTe
     }
 
     @Override
-    default boolean isRecommended() {
-        return AppPrefs.get().terminalMultiplexer().getValue() != null;
-    }
-
-    @Override
     default boolean useColoredTitle() {
         return false;
     }
 
+    @JsonTypeName("alacritty")
+    @Builder
+    @Jacksonized
     class Windows implements ExternalApplicationType.PathApplication, ExternalTerminalType, AlacrittyTerminalType {
 
         @Override
@@ -62,7 +59,7 @@ public interface AlacrittyTerminalType extends ExternalTerminalType, TrackableTe
                     .add(scriptOpenCommand);
 
             try (ShellControl sc = LocalShell.getShell()) {
-                CommandSupport.isInPathOrThrow(sc, "alacritty");
+                ExecutableLookup.isInPathOrThrow(sc, "alacritty");
                 var command = sc.command(b);
                 if (spaces) {
                     command.withWorkingDirectory(
@@ -81,13 +78,11 @@ public interface AlacrittyTerminalType extends ExternalTerminalType, TrackableTe
         public boolean detach() {
             return false;
         }
-
-        @Override
-        public String getId() {
-            return "app.alacritty";
-        }
     }
 
+    @JsonTypeName("alacritty")
+    @Builder
+    @Jacksonized
     class Linux implements ExternalApplicationType.PathApplication, AlacrittyTerminalType {
 
         @Override
@@ -101,11 +96,6 @@ public interface AlacrittyTerminalType extends ExternalTerminalType, TrackableTe
         }
 
         @Override
-        public String getId() {
-            return "app.alacritty";
-        }
-
-        @Override
         public void launch(TerminalLaunchConfiguration configuration) throws Exception {
             var b = CommandBuilder.of()
                     .add("-t")
@@ -116,22 +106,10 @@ public interface AlacrittyTerminalType extends ExternalTerminalType, TrackableTe
         }
     }
 
-    class MacOs implements ExternalApplicationType.MacApplication, ExternalTerminalType, TrackableTerminalType {
-
-        @Override
-        public TerminalOpenFormat getOpenFormat() {
-            return null;
-        }
-
-        @Override
-        public boolean isRecommended() {
-            return false;
-        }
-
-        @Override
-        public boolean useColoredTitle() {
-            return false;
-        }
+    @JsonTypeName("alacritty")
+    @Builder
+    @Jacksonized
+    class MacOs implements ExternalApplicationType.MacApplication, AlacrittyTerminalType {
 
         @Override
         public void launch(TerminalLaunchConfiguration configuration) throws Exception {
@@ -143,11 +121,6 @@ public interface AlacrittyTerminalType extends ExternalTerminalType, TrackableTe
                             .addLiteral(configuration.getCleanTitle())
                             .add("-e")
                             .addFile(configuration.single().getScriptFile()));
-        }
-
-        @Override
-        public String getId() {
-            return "app.alacritty";
         }
 
         @Override

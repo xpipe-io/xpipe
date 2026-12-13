@@ -2,9 +2,11 @@ package io.xpipe.app.comp.base;
 
 import io.xpipe.app.comp.RegionBuilder;
 import io.xpipe.app.core.AppCache;
+import io.xpipe.app.core.AppFontSizes;
 import io.xpipe.app.core.AppProperties;
 import io.xpipe.app.core.AppResources;
 import io.xpipe.app.issue.ErrorEventFactory;
+import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.MarkdownHelper;
 import io.xpipe.app.platform.PlatformThread;
 import io.xpipe.app.prefs.AppPrefs;
@@ -13,11 +15,15 @@ import io.xpipe.app.util.OsType;
 import io.xpipe.app.util.ThreadHelper;
 
 import javafx.application.Platform;
-import javafx.beans.property.SimpleStringProperty;
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.value.ObservableValue;
 import javafx.concurrent.Worker;
+import javafx.collections.ListChangeListener;
+import javafx.scene.Node;
+import javafx.scene.control.ScrollBar;
 import javafx.scene.control.TextArea;
-import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
 import javafx.scene.web.WebEngine;
@@ -27,9 +33,7 @@ import lombok.SneakyThrows;
 import org.apache.commons.io.FileUtils;
 
 import java.io.IOException;
-import java.lang.ref.WeakReference;
 import java.net.URI;
-import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -49,7 +53,7 @@ public class MarkdownComp extends RegionBuilder<StackPane> {
     private final boolean bodyPadding;
 
     public MarkdownComp(String markdown, UnaryOperator<String> htmlTransformation, boolean bodyPadding) {
-        this.markdown = new SimpleStringProperty(markdown);
+        this.markdown = new ReadOnlyStringWrapper(markdown);
         this.htmlTransformation = htmlTransformation;
         this.bodyPadding = bodyPadding;
     }
@@ -100,7 +104,7 @@ public class MarkdownComp extends RegionBuilder<StackPane> {
     }
 
     @SneakyThrows
-    private WebView createWebView() {
+    private WebView createWebView(BooleanProperty loading) {
         var wv = new WebView();
         wv.setMinWidth(100);
         wv.setMinHeight(100);
@@ -111,14 +115,12 @@ public class MarkdownComp extends RegionBuilder<StackPane> {
                 .setUserDataDirectory(AppCache.getBasePath().resolve("webview").toFile());
 
         if (AppPrefs.get() != null) {
-            var ref = new WeakReference<>(wv);
-            AppPrefs.get().theme().subscribe((v) -> {
-                var refVal = ref.get();
-                if (refVal != null && v != null) {
+            Listeners.subscribeWeak(wv, AppPrefs.get().theme(), (webView, v) -> {
+                if (v != null) {
                     var theme = v.isDark() ? "misc/github-markdown-dark.css" : "misc/github-markdown-light.css";
-                    var url = AppResources.getResourceURL(AppResources.MAIN_MODULE, theme)
+                    var url = AppResources.getIntegratedResourceURL(AppResources.MAIN_MODULE, theme)
                             .orElseThrow();
-                    refVal.getEngine().setUserStyleSheetLocation(url.toString());
+                    webView.getEngine().setUserStyleSheetLocation(url.toString());
                 }
             });
         }
@@ -129,6 +131,7 @@ public class MarkdownComp extends RegionBuilder<StackPane> {
         wv.getEngine().getLoadWorker().stateProperty().addListener((observable, oldValue, newValue) -> {
             if (newValue == Worker.State.SUCCEEDED || newValue == Worker.State.FAILED) {
                 wv.setVisible(true);
+                loading.set(false);
             }
         });
 
@@ -139,6 +142,7 @@ public class MarkdownComp extends RegionBuilder<StackPane> {
             ThreadHelper.runAsync(() -> {
                 var file = getHtmlFile(val);
                 if (file == null) {
+                    PlatformThread.runLaterIfNeeded(() -> loading.set(false));
                     return;
                 }
 
@@ -153,17 +157,26 @@ public class MarkdownComp extends RegionBuilder<StackPane> {
             });
         });
 
-        // Fix initial scrollbar size
-        wv.lookupAll(".scroll-bar").stream().findFirst().ifPresent(node -> {
-            Region region = (Region) node;
-            region.setMinWidth(0);
-            region.setPrefWidth(7);
-            region.setMaxWidth(7);
+        // WebKit derives the scrollbar thickness from the pref width of a test scrollbar child
+        // The scrollbars overlay the content, so keep it within the 8px right padding of the markdown css
+        wv.getChildrenUnmodifiable().forEach(MarkdownComp::resizeScrollBar);
+        wv.getChildrenUnmodifiable().addListener((ListChangeListener<Node>) c -> {
+            while (c.next()) {
+                c.getAddedSubList().forEach(MarkdownComp::resizeScrollBar);
+            }
         });
 
         wv.getStyleClass().add("markdown-comp");
         addLinkHandler(wv.getEngine());
         return wv;
+    }
+
+    private static void resizeScrollBar(Node node) {
+        if (node instanceof ScrollBar sb) {
+            sb.setMinWidth(0);
+            sb.setPrefWidth(7);
+            sb.setMaxWidth(7);
+        }
     }
 
     private void addLinkHandler(WebEngine engine) {
@@ -185,15 +198,55 @@ public class MarkdownComp extends RegionBuilder<StackPane> {
     public StackPane createSimple() {
         var sp = new StackPane();
 
+        // Creating a web view is slow, so wait until it is actually shown, e.g. not when prebuilt in the background
+        // Do it before the css and layout pass to not delay it by a frame
+        var listener = new Runnable() {
+            @Override
+            public void run() {
+                if (!sp.getChildren().isEmpty() || !isTreeVisible(sp)) {
+                    return;
+                }
+
+                populate(sp);
+                // The listeners are currently being iterated
+                var scene = sp.getScene();
+                Platform.runLater(() -> scene.removePreLayoutPulseListener(this));
+            }
+        };
+        sp.sceneProperty().subscribe((o, n) -> {
+            if (o != null) {
+                o.removePreLayoutPulseListener(listener);
+            }
+            if (n != null && sp.getChildren().isEmpty()) {
+                n.addPreLayoutPulseListener(listener);
+            }
+        });
+        return sp;
+    }
+
+    private static boolean isTreeVisible(Node node) {
+        for (var n = node; n != null; n = n.getParent()) {
+            if (!n.isVisible()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void populate(StackPane sp) {
         if (OsType.ofLocal() == OsType.WINDOWS && AppProperties.get().getArch().equals("arm64")) {
             WEB_VIEW_SUPPORTED = false;
         }
 
         if (WEB_VIEW_SUPPORTED == null || WEB_VIEW_SUPPORTED) {
             try {
-                var wv = createWebView();
+                var loading = new SimpleBooleanProperty(true);
+                var wv = createWebView(loading);
                 WEB_VIEW_SUPPORTED = true;
-                sp.getChildren().addAll(wv);
+                var icon = new LoadingIconComp(loading, AppFontSizes::title).build();
+                icon.setMouseTransparent(true);
+                icon.setPrefSize(50, 50);
+                sp.getChildren().addAll(wv, icon);
             } catch (Throwable t) {
                 ErrorEventFactory.fromThrowable(t).handle();
                 WEB_VIEW_SUPPORTED = false;
@@ -211,7 +264,5 @@ public class MarkdownComp extends RegionBuilder<StackPane> {
             });
             sp.getChildren().add(text);
         }
-
-        return sp;
     }
 }

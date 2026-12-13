@@ -1,6 +1,6 @@
 package io.xpipe.app.prefs;
 
-import javafx.beans.property.SimpleStringProperty;
+import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.beans.value.ObservableValue;
 
 import lombok.AllArgsConstructor;
@@ -45,7 +45,7 @@ public enum SupportedLocale implements PrefsChoiceValue {
 
     @Override
     public ObservableValue<String> toTranslatedString() {
-        return new SimpleStringProperty(locale.getDisplayName(locale));
+        return new ReadOnlyStringWrapper(locale.getDisplayName(locale));
     }
 
     @Override

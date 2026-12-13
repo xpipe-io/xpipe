@@ -13,6 +13,8 @@ import javafx.beans.value.ObservableValue;
 import lombok.experimental.SuperBuilder;
 import lombok.extern.jackson.Jacksonized;
 
+import java.nio.file.Files;
+
 public class ScriptCollectionSourceBrowseActionProvider implements HubLeafProvider<ScriptCollectionSourceStore> {
 
     @Override
@@ -23,6 +25,13 @@ public class ScriptCollectionSourceBrowseActionProvider implements HubLeafProvid
     @Override
     public boolean isMajor() {
         return true;
+    }
+
+    @Override
+    public boolean isApplicable(DataStoreEntryRef<ScriptCollectionSourceStore> o) {
+        // Git sources are only cloned on the first refresh
+        var source = o.getStore().getSource();
+        return source != null && Files.exists(source.getLocalPath());
     }
 
     @Override

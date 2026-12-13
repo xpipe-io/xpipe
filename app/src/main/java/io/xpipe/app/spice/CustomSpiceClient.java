@@ -1,9 +1,9 @@
 package io.xpipe.app.spice;
 
 import io.xpipe.app.comp.base.TextFieldComp;
+import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.platform.OptionsBuilder;
 import io.xpipe.app.prefs.ExternalApplicationHelper;
-import io.xpipe.app.process.CommandBuilder;
 
 import javafx.beans.property.Property;
 import javafx.beans.property.SimpleObjectProperty;
@@ -29,7 +29,7 @@ public class CustomSpiceClient implements ExternalSpiceClient {
         return new OptionsBuilder()
                 .nameAndDescription("customSpiceCommand")
                 .addComp(
-                        new TextFieldComp(command, false)
+                        new TextFieldComp(command)
                                 .apply(struc -> struc.setPromptText("myspiceClient $FILE"))
                                 .maxWidth(600),
                         command)
@@ -38,8 +38,8 @@ public class CustomSpiceClient implements ExternalSpiceClient {
 
     @Override
     public void launch(SpiceLaunchConfig configuration) throws Exception {
-        if (command == null) {
-            return;
+        if (command == null || command.isBlank()) {
+            throw ErrorEventFactory.expected(new IllegalStateException("No custom SPICE command specified"));
         }
 
         var format = command.toLowerCase(Locale.ROOT).contains("$file") ? command : command + " $FILE";

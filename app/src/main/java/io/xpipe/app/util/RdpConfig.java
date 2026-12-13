@@ -56,6 +56,7 @@ public class RdpConfig {
 
     public RdpConfig overlay(Map<String, TypedValue> override) {
         var newMap = new LinkedHashMap<>(content);
+        newMap.keySet().removeIf(k -> override.keySet().stream().anyMatch(o -> o.equalsIgnoreCase(k)));
         newMap.putAll(override);
         return new RdpConfig(newMap);
     }

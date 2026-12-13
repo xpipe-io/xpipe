@@ -33,12 +33,17 @@ public final class BrowserHistoryTabModel extends BrowserSessionTab {
 
     @Override
     public ObservableValue<String> getName() {
-        return AppI18n.observable("history").map(s -> " " + s + " ");
+        return AppI18n.observable("overview").map(s -> " " + s + " ");
     }
 
     @Override
     public String getIcon() {
         return null;
+    }
+
+    @Override
+    public String getFontIcon() {
+        return "mdi2v-view-dashboard-outline";
     }
 
     @Override

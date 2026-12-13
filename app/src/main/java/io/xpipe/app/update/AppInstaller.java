@@ -157,7 +157,7 @@ public class AppInstaller {
             }
 
             private String getPowershellCommand(String file, String logFile, boolean uninstall, boolean systemWide) {
-                var property = "MSIFASTINSTALL=7 DISABLEROLLBACK=1" + (systemWide ? " ALLUSERS=1" : " ALLUSERS=0");
+                var property = "MSIFASTINSTALL=7 DISABLEROLLBACK=1" + (systemWide ? " ALLUSERS=1" : "");
                 var startProcessProperty = ", MSIFASTINSTALL=7, DISABLEROLLBACK=1" + (systemWide ? ", ALLUSERS=1" : "");
                 var runas = systemWide ? "-Verb runAs" : "";
                 String uninstallCommand = "";
@@ -202,7 +202,7 @@ public class AppInstaller {
                                                             runinstaller() {
                                                                 echo "Installing downloaded .deb installer ..."
                                                                 echo "+ sudo apt install \\"%s\\""
-                                                                DEBIAN_FRONTEND=noninteractive sudo apt install -y "%s" || return 1
+                                                                sudo DEBIAN_FRONTEND=noninteractive apt install -y "%s" || return 1
                                                                 %s || return 1
                                                             }
 

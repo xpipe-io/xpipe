@@ -63,6 +63,11 @@ public class StoreRestartActionProvider implements HubLeafProvider<DataStore>, B
     }
 
     @Override
+    public Action createBatchAction(DataStoreEntryRef<DataStore> ref) {
+        return Action.builder().ref(ref).build();
+    }
+
+    @Override
     public String getId() {
         return "restartStore";
     }

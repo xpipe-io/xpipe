@@ -6,7 +6,7 @@ import io.xpipe.app.browser.icon.BrowserIconFileType;
 import io.xpipe.app.browser.menu.*;
 import io.xpipe.app.process.CommandBuilder;
 
-import javafx.beans.property.SimpleStringProperty;
+import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.beans.value.ObservableValue;
 
 import java.util.List;
@@ -22,7 +22,7 @@ public class JarMenuProvider extends MultiExecuteMenuProvider
     @Override
     public ObservableValue<String> getName(BrowserFileSystemTabModel model, List<BrowserEntry> entries) {
         var arg = entries.size() == 1 ? entries.getFirst().getFileName() : "(" + entries.size() + ")";
-        return new SimpleStringProperty("java -jar " + arg);
+        return new ReadOnlyStringWrapper("java -jar " + arg);
     }
 
     @Override

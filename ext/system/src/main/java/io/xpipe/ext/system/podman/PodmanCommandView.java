@@ -84,12 +84,12 @@ public class PodmanCommandView extends CommandViewBase {
 
     public class Container extends CommandView {
 
+        // Go templates also accept backtick strings. Using them avoids double quotes inside the format argument,
+        // which can't be passed consistently across shells, e.g. PowerShell passes them to native commands
+        // without escaping them
         public Optional<String> queryLabel(String container, String label) throws Exception {
             var command = build(b -> b.add("inspect")
-                    .add(sc -> {
-                        var quote = ShellDialects.isPowershell(sc) ? "'" : "\"";
-                        return "--format=" + quote + "{{index (index .Config.Labels \\\"" + label + "\\\")}}" + quote;
-                    })
+                    .addLiteralKeyValue("--format", "{{index .Config.Labels `" + label + "`}}")
                     .addQuoted(container));
             return command.readStdoutIfPossible().filter(s -> !s.isBlank());
         }
@@ -108,8 +108,11 @@ public class PodmanCommandView extends CommandViewBase {
         }
 
         public String queryState(String container) throws Exception {
+            // The filter is a regex and '.' is the only metacharacter allowed in container names
+            // A character class avoids backslashes, which shells handle differently
+            var pattern = "^" + container.replace(".", "[.]") + "$";
             return build(commandBuilder -> commandBuilder.add(
-                            "ls", "-a", "-f").addQuotedKeyValue("name", "^" + container + "$").addQuotedKeyValue("--format", "{{.Status}}"))
+                            "ls", "-a", "-f").addQuotedKeyValue("name", pattern).addQuotedKeyValue("--format", "{{.Status}}"))
                     .readStdoutOrThrow();
         }
 
@@ -121,11 +124,13 @@ public class PodmanCommandView extends CommandViewBase {
             try {
                 // The state is passed as JSON as the timestamps would otherwise not be formatted as ISO
                 // and the health field is named differently in older versions
+                // If a container was removed in the meantime, podman still prints the other ones but exits with an
+                // error, so the exit code is ignored
                 var output = build(commandBuilder -> {
                             commandBuilder.add("inspect").addQuotedKeyValue("--format", "{{.Name}};{{json .State}}");
                             containers.forEach(commandBuilder::addQuoted);
                         })
-                        .readStdoutOrThrow();
+                        .readStdoutAndStderr()[0];
                 var map = new HashMap<String, InspectEntry>();
                 for (var line : output.lines().toList()) {
                     var split = line.indexOf(';');
@@ -182,9 +187,9 @@ public class PodmanCommandView extends CommandViewBase {
                 var output = c.readStdoutOrThrow();
                 var l = new ArrayList<ContainerEntry>();
                 for (String s : output.lines().toList()) {
-                    var systemd =
-                            queryLabel(s.split(";")[0], "PODMAN_SYSTEMD_UNIT").orElse(null);
-                    l.add(new ContainerEntry(s.split(";")[0], s.split(";")[1], s.split(";")[2], systemd));
+                    var split = s.split(";");
+                    var systemd = queryLabel(split[0], "PODMAN_SYSTEMD_UNIT").orElse(null);
+                    l.add(new ContainerEntry(split[0], split[1], split[2], systemd));
                 }
                 return l;
             }
@@ -234,32 +239,53 @@ public class PodmanCommandView extends CommandViewBase {
 
         public void restart(String container, String service) throws Exception {
             if (shellControl.getOsType() == OsType.LINUX && service != null) {
-                // Units of rootless quadlets are managed by the user instance, rootful ones by the system instance
-                var userLoadState = shellControl
-                        .command(CommandBuilder.of()
-                                .add("systemctl", "--user", "show", "--property=LoadState", "--value")
-                                .addQuoted(service))
-                        .readStdoutIfPossible();
-                var userUnit = userLoadState.map(s -> s.strip().equals("loaded")).orElse(false);
-
-                var b = CommandBuilder.of().add("systemctl", "restart");
-                if (userUnit) {
-                    b.add("--user");
-                }
-                b.addQuoted(service);
-                // System units require root privileges to restart
-                shellControl
-                        .command(b)
-                        .elevated(
-                                userUnit
-                                        ? ElevationFunction.none()
-                                        : ElevationFunction.ifNotRoot(ElevationFunction.elevated("podman")))
-                        .execute();
+                var userUnit = isUserUnit(service);
+                systemctl(userUnit, b -> b.add("restart").addQuoted(service)).execute();
                 return;
             }
 
             build(commandBuilder -> commandBuilder.add("restart").addQuoted(container))
                     .execute();
+        }
+
+        // The system instance is queried first as it does not require a user bus, which is often missing in SSH
+        // sessions. System units can also run rootless containers via User=
+        public boolean isUserUnit(String service) throws Exception {
+            var systemLoadState = queryUnitProperty(false, service, "LoadState");
+            if (systemLoadState.map(s -> s.equals("loaded")).orElse(false)) {
+                return false;
+            }
+
+            return !shellControl.view().isRoot();
+        }
+
+        public Optional<String> queryUnitProperty(boolean userUnit, String service, String property)
+                throws Exception {
+            var b = CommandBuilder.of().add("systemctl");
+            if (userUnit) {
+                b.add("--user");
+            }
+            b.add("show", "--property=" + property, "--value").addQuoted(service);
+            return shellControl
+                    .command(b)
+                    .readStdoutIfPossible()
+                    .map(String::strip)
+                    .filter(s -> !s.isEmpty());
+        }
+
+        public CommandControl systemctl(boolean userUnit, Consumer<CommandBuilder> builder) {
+            var b = CommandBuilder.of().add("systemctl");
+            if (userUnit) {
+                b.add("--user");
+            }
+            builder.accept(b);
+            // System units require root privileges to be managed
+            return shellControl
+                    .command(b)
+                    .elevated(
+                            userUnit
+                                    ? ElevationFunction.none()
+                                    : ElevationFunction.ifNotRoot(ElevationFunction.elevated("podman")));
         }
 
         public String port(String container) throws Exception {
@@ -278,6 +304,14 @@ public class PodmanCommandView extends CommandViewBase {
 
         public CommandControl logs(String container) {
             return build(commandBuilder -> commandBuilder.add("logs").add("-f").addQuoted(container));
+        }
+
+        public CommandControl followLogs(String container) {
+            return build(commandBuilder -> commandBuilder
+                    .add("logs")
+                    .add("--tail", "200")
+                    .add("--follow")
+                    .addQuoted(container));
         }
 
         @Value

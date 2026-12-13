@@ -1,12 +1,14 @@
 package io.xpipe.app.util;
 
 import io.xpipe.app.comp.SimpleRegionBuilder;
+import io.xpipe.app.core.AppLayoutModel;
 
 import javafx.application.Platform;
 import javafx.beans.value.ChangeListener;
 import javafx.beans.value.ObservableValue;
 import javafx.event.EventHandler;
 import javafx.geometry.Bounds;
+import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
@@ -39,6 +41,11 @@ public class WindowDockComp<T extends WindowDockListener> extends SimpleRegionBu
     }
 
     protected void setupListeners(StackPane stack) {
+        // Ancestors can move without changing the bounds of this node, e.g. when the sidebar location is changed
+        stack.localToSceneTransformProperty().addListener((observable, oldValue, newValue) -> {
+            update(stack);
+        });
+
         var bounds = new ChangeListener<Bounds>() {
             @Override
             public void changed(ObservableValue<? extends Bounds> observable, Bounds oldValue, Bounds newValue) {
@@ -106,9 +113,32 @@ public class WindowDockComp<T extends WindowDockListener> extends SimpleRegionBu
             }
         };
 
+        // Updates are skipped while hidden, so catch up once the page is shown again
+        var page = new ChangeListener<AppLayoutModel.Entry>() {
+            @Override
+            public void changed(
+                    ObservableValue<? extends AppLayoutModel.Entry> observable,
+                    AppLayoutModel.Entry oldValue,
+                    AppLayoutModel.Entry newValue) {
+                var scene = stack.getScene();
+                if (scene == null) {
+                    return;
+                }
+
+                // The newly shown nodes are only laid out in the next pulse
+                scene.addPostLayoutPulseListener(new Runnable() {
+                    @Override
+                    public void run() {
+                        scene.removePostLayoutPulseListener(this);
+                        update(stack);
+                    }
+                });
+            }
+        };
         var parent = new AtomicReference<Parent>();
         stack.sceneProperty().addListener((observable, oldValue, newValue) -> {
             if (newValue == null) {
+                AppLayoutModel.get().getSelected().removeListener(page);
                 var s = (Stage) oldValue.getWindow();
                 s.xProperty().removeListener(update);
                 s.yProperty().removeListener(update);
@@ -140,6 +170,7 @@ public class WindowDockComp<T extends WindowDockListener> extends SimpleRegionBu
                 // We have to listen to the parent bounds to actually receive bounds changes
                 stack.getParent().boundsInParentProperty().addListener(bounds);
                 parent.set(stack.getParent());
+                AppLayoutModel.get().getSelected().addListener(page);
                 update(stack);
             }
         });
@@ -147,11 +178,18 @@ public class WindowDockComp<T extends WindowDockListener> extends SimpleRegionBu
 
     private final AtomicInteger syncCounter = new AtomicInteger();
 
-    protected synchronized void update(Region region) {
+    protected void update(Region region) {
         var currentCounter = syncCounter.incrementAndGet();
 
         if (region.getScene() == null || region.getScene().getWindow() == null) {
             return;
+        }
+
+        // Hidden nodes are not laid out anymore, so their bounds can be outdated
+        for (Node n = region; n != null; n = n.getParent()) {
+            if (!n.isVisible()) {
+                return;
+            }
         }
 
         var bounds = region.localToScene(region.getBoundsInLocal());

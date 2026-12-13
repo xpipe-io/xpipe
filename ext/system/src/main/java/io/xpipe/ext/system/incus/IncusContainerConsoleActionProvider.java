@@ -2,9 +2,11 @@ package io.xpipe.ext.system.incus;
 
 import io.xpipe.app.action.AbstractAction;
 import io.xpipe.app.core.AppI18n;
+import io.xpipe.app.hub.action.HubAgentMode;
 import io.xpipe.app.hub.action.HubLeafProvider;
 import io.xpipe.app.hub.action.StoreAction;
 import io.xpipe.app.platform.LabelGraphic;
+import io.xpipe.app.storage.DataStorage;
 import io.xpipe.app.storage.DataStoreEntryRef;
 import io.xpipe.app.terminal.TerminalLaunch;
 
@@ -27,7 +29,7 @@ public class IncusContainerConsoleActionProvider implements HubLeafProvider<Incu
 
     @Override
     public ObservableValue<String> getName(DataStoreEntryRef<IncusContainerStore> store) {
-        return AppI18n.observable("serialConsole");
+        return HubAgentMode.name(store, AppI18n.observable("serialConsole"), "useConsoleWithAgent");
     }
 
     @Override
@@ -52,6 +54,16 @@ public class IncusContainerConsoleActionProvider implements HubLeafProvider<Incu
         @Override
         public void executeImpl() throws Exception {
             var d = ref.getStore();
+            var host = d.getInstall().getStore().getHost();
+            if (HubAgentMode.launchesAgent(host)) {
+                HubAgentMode.launchConsole(
+                        ref,
+                        host,
+                        "the container " + DataStorage.get().getStoreEntryDisplayName(ref.get()),
+                        sc -> d.view(sc).console(d.getName()));
+                return;
+            }
+
             var view = d.view();
             TerminalLaunch.builder()
                     .entry(ref.get())

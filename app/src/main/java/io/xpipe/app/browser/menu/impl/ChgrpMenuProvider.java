@@ -13,6 +13,7 @@ import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.fs.FileKind;
 import io.xpipe.app.platform.LabelGraphic;
 
+import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.value.ObservableValue;
 import javafx.scene.control.TextField;
@@ -124,7 +125,7 @@ public class ChgrpMenuProvider implements BrowserMenuBranchProvider {
 
         @Override
         public ObservableValue<String> getName(BrowserFileSystemTabModel model, List<BrowserEntry> entries) {
-            return new SimpleStringProperty(group);
+            return new ReadOnlyStringWrapper(group);
         }
 
         @Override
@@ -163,13 +164,13 @@ public class ChgrpMenuProvider implements BrowserMenuBranchProvider {
                             })
                             .prefWidth(350));
             modal.withDefaultButtons(() -> {
-                if (group.getValue() == null) {
+                if (group.getValue() == null || group.getValue().isBlank()) {
                     return;
                 }
 
                 var builder = ChgrpActionProvider.Action.builder();
                 builder.initEntries(model, entries);
-                builder.group(group.getValue());
+                builder.group(group.getValue().strip());
                 builder.recursive(recursive);
                 var action = builder.build();
                 action.executeAsync();

@@ -53,12 +53,18 @@ public class BlobManager {
         return file;
     }
 
-    public long getSize(UUID id) throws IOException {
-        if (memoryBlobs.containsKey(id)) {
-            return memoryBlobs.get(id).length;
-        } else {
-            return Files.size(fileBlobs.get(id));
+    public long getSize(UUID id) throws IOException, BeaconClientException {
+        var memory = memoryBlobs.get(id);
+        if (memory != null) {
+            return memory.length;
         }
+
+        var found = fileBlobs.get(id);
+        if (found == null) {
+            throw new BeaconClientException("No saved data known for id " + id);
+        }
+
+        return Files.size(found);
     }
 
     public void store(UUID uuid, byte[] blob) {

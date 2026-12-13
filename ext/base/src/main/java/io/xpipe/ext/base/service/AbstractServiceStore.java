@@ -3,6 +3,7 @@ package io.xpipe.ext.base.service;
 import io.xpipe.app.storage.DataStorage;
 import io.xpipe.app.storage.DataStoreEntryRef;
 import io.xpipe.app.store.*;
+import io.xpipe.app.util.HostAddress;
 import io.xpipe.app.util.HostHelper;
 import io.xpipe.app.util.LicenseProvider;
 import io.xpipe.app.util.ValidationException;
@@ -22,7 +23,7 @@ import java.net.URI;
 @EqualsAndHashCode
 @ToString
 public abstract class AbstractServiceStore
-        implements SingletonSessionStore<NetworkTunnelSession>, DataStore, StartOnInitStore {
+        implements SingletonSessionStore<NetworkTunnelStoreSession>, DataStore, StartOnInitStore {
 
     private final Integer remotePort;
     private final Integer localPort;
@@ -30,7 +31,7 @@ public abstract class AbstractServiceStore
 
     public abstract boolean shouldTunnel();
 
-    public abstract String getAddress();
+    public abstract HostAddress getAddress();
 
     public abstract DataStoreEntryRef<NetworkTunnelStore> getGateway();
 
@@ -72,7 +73,7 @@ public abstract class AbstractServiceStore
     public String getOpenTargetUrl() {
         var s = getSession();
         if (s == null) {
-            var address = getAddress();
+            var address = getAddress() != null ? getAddress().get() : null;
 
             if (address == null
                     && (getHost().getStore() instanceof HostAddressGatewayStore g)
@@ -141,7 +142,7 @@ public abstract class AbstractServiceStore
 
     @Override
     @SneakyThrows
-    public NetworkTunnelSession newSession() {
+    public NetworkTunnelStoreSession newSession() {
         if (getAddress() != null) {
             if (getGateway() == null || !getGateway().getStore().isLocallyTunnelable()) {
                 return null;
@@ -197,7 +198,7 @@ public abstract class AbstractServiceStore
 
         if (getAddress() != null) {
             var gateway = getGateway();
-            return gateway.getStore().createTunnelSession(l, remotePort, getAddress());
+            return gateway.getStore().createTunnelSession(l, remotePort, getAddress().get());
         }
 
         if (getHost().getStore() instanceof NetworkTunnelStore t) {
@@ -219,7 +220,7 @@ public abstract class AbstractServiceStore
 
     @Override
     public Class<?> getSessionClass() {
-        return NetworkTunnelSession.class;
+        return NetworkTunnelStoreSession.class;
     }
 
     @Override

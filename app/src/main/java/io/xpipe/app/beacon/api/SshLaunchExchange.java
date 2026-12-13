@@ -35,7 +35,7 @@ public class SshLaunchExchange extends BeaconInterface<SshLaunchExchange.Request
             return Response.builder().command(List.of()).build();
         }
 
-        // There are sometimes multiple requests by a terminal client (e.g. Termius)
+        // There are sometimes multiple requests by a terminal client
         // This might fail sometimes, but it is expected
         var r = TerminalLauncherManager.sshLaunchExchange();
         var c = ProcModuleProvider.get()

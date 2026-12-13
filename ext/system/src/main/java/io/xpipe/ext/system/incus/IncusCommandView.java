@@ -161,10 +161,10 @@ public class IncusCommandView extends CommandViewBase {
                 // Sadly the socket location changes based on the installation type, and we can't dynamically query the
                 // path
                 return !shellControl
-                        .command("test -S /var/lib/incus/unix.socket && test -w /var/lib/incus/unix.socket || "
-                                + "test -S /var/snap/incus/common/incus/unix.socket && test -w /var/snap/incus/common/incus/unix.socket || "
-                                + "test -S /var/snap/incus/common/incus/unix.socket.user && test -w /var/snap/incus/common/incus/unix.socket.user || "
-                                + "test -S /var/lib/incus/unix.socket.user && test -w /var/lib/incus/unix.socket.user")
+                        .command("{ test -S /var/lib/incus/unix.socket && test -w /var/lib/incus/unix.socket; } || "
+                                + "{ test -S /var/snap/incus/common/incus/unix.socket && test -w /var/snap/incus/common/incus/unix.socket; } || "
+                                + "{ test -S /var/snap/incus/common/incus/unix.socket.user && test -w /var/snap/incus/common/incus/unix.socket.user; } || "
+                                + "{ test -S /var/lib/incus/unix.socket.user && test -w /var/lib/incus/unix.socket.user; }")
                         .executeAndCheck();
             }
         });
@@ -211,7 +211,7 @@ public class IncusCommandView extends CommandViewBase {
             throws Exception {
         return listContainers().stream()
                 .map(s -> {
-                    boolean running = s.getState().toLowerCase(Locale.ROOT).equals("running");
+                    boolean running = "Running".equals(s.getState());
                     var c = new IncusContainerStore(
                             store, s.getProject(), s.getName(), IdentityValue.ofBreakout(store.get()));
                     var entry = DataStoreEntry.createNew(c.getContainerName(), c);
@@ -221,9 +221,8 @@ public class IncusCommandView extends CommandViewBase {
                             .ipv4(s.getIpv4Address())
                             .ipv6(s.getIpv6Address())
                             .build());
-                    return Optional.of(entry.<IncusContainerStore>ref());
+                    return entry.<IncusContainerStore>ref();
                 })
-                .flatMap(Optional::stream)
                 .toList();
     }
 
@@ -231,6 +230,7 @@ public class IncusCommandView extends CommandViewBase {
     public static class ContainerEntry {
         String project;
         String name;
+        boolean virtualMachine;
         String state;
         String ipv4Address;
         String ipv6Address;
@@ -246,6 +246,8 @@ public class IncusCommandView extends CommandViewBase {
                 var status = jsonNode.required("status").stringValue();
                 var project = jsonNode.required("project").stringValue();
                 var name = jsonNode.required("name").stringValue();
+                var type = jsonNode.path("type");
+                var virtualMachine = type.isString() && type.stringValue().equals("virtual-machine");
                 var state = jsonNode.required("state");
                 var network = state.get("network");
                 String ipv4 = null;
@@ -277,7 +279,7 @@ public class IncusCommandView extends CommandViewBase {
                         }
                     }
                 }
-                l.add(new ContainerEntry(project, name, status, ipv4, ipv6));
+                l.add(new ContainerEntry(project, name, virtualMachine, status, ipv4, ipv6));
             }
             return l;
         } catch (ProcessOutputException ex) {

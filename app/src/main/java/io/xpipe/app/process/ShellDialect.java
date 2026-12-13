@@ -55,9 +55,21 @@ public interface ShellDialect {
 
     CommandControl evaluateExpression(ShellControl shellControl, String s);
 
-    CommandControl resolveDirectory(ShellControl shellControl, String directory);
+    CommandControl resolvePath(ShellControl shellControl, String path);
 
     String literalArgument(String s);
+
+    default String cmdletLiteralArgument(String s) {
+        return literalArgument(s);
+    }
+
+    default String cmdletFileArgument(String s) {
+        return fileArgument(s);
+    }
+
+    default String cmdletFileArgument(FilePath s) {
+        return cmdletFileArgument(s.toString());
+    }
 
     String prepareEnvironmentForCustomTerminalScripts();
 
@@ -68,6 +80,10 @@ public interface ShellDialect {
     }
 
     String quoteArgument(String s);
+
+    default String cmdletQuoteArgument(String s) {
+        return quoteArgument(s);
+    }
 
     String prepareTerminalEnvironmentCommands(boolean local);
 
@@ -98,7 +114,13 @@ public interface ShellDialect {
 
     String getPauseCommand();
 
+    String getWaitForEnterCommand();
+
     String prepareScriptContent(ShellControl sc, String content);
+
+    default String prepareTerminalInitScriptContent(ShellControl sc, String content) {
+        return prepareScriptContent(sc, content);
+    }
 
     default String getPassthroughExitCommand() {
         return "exit";
@@ -123,6 +145,15 @@ public interface ShellDialect {
     ShellDialectAskpass getAskpass();
 
     String getSetEnvironmentVariableCommand(String variable, String value);
+
+    default void setEnvironmentVariable(ShellControl sc, String variable, String value, boolean sensitive)
+            throws Exception {
+        var command = sc.command(getSetEnvironmentVariableCommand(variable, value));
+        if (sensitive) {
+            command.sensitive();
+        }
+        command.execute();
+    }
 
     String getEchoCommand(String s, boolean toErrorStream);
 

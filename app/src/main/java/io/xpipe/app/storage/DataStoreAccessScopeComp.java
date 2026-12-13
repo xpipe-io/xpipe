@@ -54,8 +54,7 @@ public class DataStoreAccessScopeComp extends SimpleRegionBuilder {
         }
 
         var allPrincipals = FXCollections.observableArrayList(handler.getAllEncryptionPrincipals());
-        allPrincipals.removeIf(
-                encryptionPrincipal -> encryptionPrincipal.getName().equals("vault"));
+        allPrincipals.remove(handler.getFallbackPrincipal());
         allPrincipals.remove(handler.getEncryptAllPrincipal());
         allPrincipals.sort(Comparator.comparing(encryptionPrincipal -> encryptionPrincipal.getName()));
 

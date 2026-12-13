@@ -6,9 +6,12 @@ import io.xpipe.app.browser.menu.BrowserMenuCategory;
 import io.xpipe.app.browser.menu.BrowserMenuLeafProvider;
 import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.fs.FileKind;
+import io.xpipe.app.hub.action.HubAgentMode;
 import io.xpipe.app.platform.LabelGraphic;
 import io.xpipe.app.prefs.AppPrefs;
+import io.xpipe.app.util.BooleanScope;
 import io.xpipe.app.util.FilePath;
+import io.xpipe.app.util.ThreadHelper;
 
 import javafx.beans.value.ObservableValue;
 import javafx.scene.input.KeyCode;
@@ -29,6 +32,15 @@ public class OpenTerminalInDirectoryMenuProvider implements BrowserMenuLeafProvi
                 : model.getCurrentDirectory() != null
                         ? List.of(model.getCurrentDirectory().getPath())
                         : Collections.singletonList((FilePath) null);
+        if (HubAgentMode.launchesAgent(model.getEntry())) {
+            var dir = model.getFileSystem().supportsTerminalWorkingDirectory() ? dirs.getFirst() : null;
+            ThreadHelper.runFailableAsync(() -> BooleanScope.executeExclusive(
+                    model.getBusy(),
+                    () -> HubAgentMode.launchInDirectory(
+                            model.getEntry(), dir, launch -> model.openTerminalSync(launch, true))));
+            return;
+        }
+
         for (var dir : dirs) {
             // IntelliJ says the null check is not needed, but it is!
             // noinspection all
@@ -43,6 +55,11 @@ public class OpenTerminalInDirectoryMenuProvider implements BrowserMenuLeafProvi
 
     @Override
     public boolean isApplicable(BrowserFileSystemTabModel model, List<BrowserEntry> entries) {
+        // All agents for a system share its shell session, so they can't work in different directories at once
+        if (HubAgentMode.launchesAgent(model.getEntry()) && entries.size() > 1) {
+            return false;
+        }
+
         return model.getFileSystem().supportsTerminalOpen()
                 && entries.stream().allMatch(entry -> entry.getRawFileEntry().getKind() == FileKind.DIRECTORY);
     }
@@ -68,7 +85,7 @@ public class OpenTerminalInDirectoryMenuProvider implements BrowserMenuLeafProvi
 
     @Override
     public ObservableValue<String> getName(BrowserFileSystemTabModel model, List<BrowserEntry> entries) {
-        return AppI18n.observable("openInTerminal");
+        return HubAgentMode.name(model.getEntry(), AppI18n.observable("openInTerminal"), "launchAgent");
     }
 
     @Override

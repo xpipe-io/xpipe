@@ -81,13 +81,17 @@ public interface OsFileSystem {
                 return true;
             }
 
-            return false;
+            // UNC paths as well as paths relative to the home or working directory
+            return s.startsWith("\\\\")
+                    || s.equals("~")
+                    || s.matches("(~|\\.|\\.\\.)[\\\\/].*");
         }
 
         @Override
         public String makeFileSystemCompatible(String name) {
             var r = name.replaceAll("[<>:\"/\\\\|?*]", "_").replaceAll("\\p{C}", "");
-            return r.strip();
+            // Windows silently drops trailing dots and spaces
+            return r.strip().replaceAll("[. ]+$", "");
         }
 
         @Override
@@ -119,7 +123,8 @@ public interface OsFileSystem {
     class Unix implements OsFileSystem {
 
         public boolean isProbableFilePath(String s) {
-            return s.startsWith("/");
+            // Also paths relative to the home or working directory
+            return s.startsWith("/") || s.equals("~") || s.matches("(~|\\.|\\.\\.)/.*");
         }
 
         @Override
@@ -162,7 +167,8 @@ public interface OsFileSystem {
     final class MacOs implements OsFileSystem {
 
         public boolean isProbableFilePath(String s) {
-            return s.startsWith("/");
+            // Also paths relative to the home or working directory
+            return s.startsWith("/") || s.equals("~") || s.matches("(~|\\.|\\.\\.)/.*");
         }
 
         @Override

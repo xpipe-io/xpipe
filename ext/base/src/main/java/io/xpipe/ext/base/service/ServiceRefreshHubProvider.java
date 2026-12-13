@@ -83,6 +83,7 @@ public class ServiceRefreshHubProvider
             ref.get().setExpanded(true);
             var e = DataStorage.get()
                     .addStoreIfNotPresent(
+                            ref.get(),
                             "Services",
                             FixedServiceGroupStore.builder().parent(ref).build());
             DataStorage.get().refreshChildren(e);

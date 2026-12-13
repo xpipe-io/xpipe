@@ -19,7 +19,7 @@
 }
 
 .scroll-bar:horizontal {
-    -fx-pref-height: 0.3em;
+    -fx-pref-height: 4;
 }
 
 .scroll-pane {

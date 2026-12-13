@@ -62,7 +62,7 @@ public class FixedServiceStoreProvider extends AbstractServiceStoreProvider {
                 () -> {
                     return host.get() == null || !tunnelToLocalhost.get();
                 },
-                hideTunnelToLocalhost,
+                host,
                 tunnelToLocalhost);
 
         var q = new OptionsBuilder()

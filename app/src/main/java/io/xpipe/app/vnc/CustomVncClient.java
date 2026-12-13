@@ -1,9 +1,9 @@
 package io.xpipe.app.vnc;
 
 import io.xpipe.app.comp.base.TextFieldComp;
+import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.platform.OptionsBuilder;
 import io.xpipe.app.prefs.ExternalApplicationHelper;
-import io.xpipe.app.process.CommandBuilder;
 
 import javafx.beans.property.Property;
 import javafx.beans.property.SimpleObjectProperty;
@@ -29,7 +29,7 @@ public class CustomVncClient implements ExternalVncClient {
         return new OptionsBuilder()
                 .nameAndDescription("customVncCommand")
                 .addComp(
-                        new TextFieldComp(command, false)
+                        new TextFieldComp(command)
                                 .apply(struc -> struc.setPromptText("myvncclient $ADDRESS"))
                                 .maxWidth(600),
                         command)
@@ -38,18 +38,18 @@ public class CustomVncClient implements ExternalVncClient {
 
     @Override
     public void launch(VncLaunchConfig configuration) throws Exception {
-        if (command == null) {
-            return;
+        if (command == null || command.isBlank()) {
+            throw ErrorEventFactory.expected(new IllegalStateException("No custom VNC command specified"));
         }
 
-        var address = configuration.getHost() + ":" + configuration.getPort();
+        var address = configuration.getBracketedHost() + ":" + configuration.getPort();
         var format = command.toLowerCase(Locale.ROOT).contains("$address") ? command : command + " $ADDRESS";
         var toExecute = ExternalApplicationHelper.replaceVariableArgument(format, "ADDRESS", address, true);
         ExternalApplicationHelper.startAsync(toExecute);
     }
 
     @Override
-    public boolean supportsPasswords() {
+    public boolean supportsPasswordPassing() {
         return false;
     }
 

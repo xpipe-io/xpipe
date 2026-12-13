@@ -5,6 +5,7 @@ import io.xpipe.app.process.ProcessOutputException;
 import io.xpipe.app.process.ShellControl;
 import io.xpipe.app.storage.DataStorage;
 import io.xpipe.app.storage.DataStoreEntry;
+import io.xpipe.app.util.FilePath;
 import io.xpipe.app.util.OsType;
 
 public class LxdScanProvider extends ScanProvider {
@@ -17,6 +18,18 @@ public class LxdScanProvider extends ScanProvider {
 
         if (entry.getStore() instanceof LxdContainerStore) {
             return null;
+        }
+
+        // Some people symlink lxc to incus
+        var where = sc.view().findProgram("lxc");
+        if (where.isPresent()) {
+            var resolved = sc.getShellDialect()
+                    .resolvePath(sc, where.get().toString())
+                    .readStdoutIfPossible();
+            if (resolved.isPresent()
+                    && FilePath.of(resolved.get().strip()).getFileName().equals("incus")) {
+                return null;
+            }
         }
 
         return new ScanOpportunity("lxdContainers", !new LxdCommandView(sc).isSupported());

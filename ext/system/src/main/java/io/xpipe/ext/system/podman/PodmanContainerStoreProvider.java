@@ -37,6 +37,7 @@ public class PodmanContainerStoreProvider implements ShellStoreProvider {
                 || s.getCmd().getStore().getState().isShowNonRunning();
     }
 
+    @Override
     public void onParentRefresh(DataStoreEntry entry) {
         var services = FixedServiceGroupStore.builder().parent(entry.ref()).build();
         var servicesEntry = DataStorage.get().getStoreEntryIfPresent(services, false);
@@ -99,8 +100,8 @@ public class PodmanContainerStoreProvider implements ShellStoreProvider {
         var state = st.getState();
         var parentInfo = ShellStoreProvider.super.buildInformation(section);
         var cs = state.getContainerState();
-        var running = cs != null && cs.toLowerCase().contains("up");
-        var exited = cs != null && cs.toLowerCase().contains("exited");
+        var running = cs != null && cs.startsWith("Up");
+        var exited = cs != null && cs.startsWith("Exited");
         return parentInfo.append(StoreEntryInformation.of(
                 StoreEntryBadge.ofRunningState(
                         state.formatRunningState(running ? "Up" : exited ? "Exited" : cs, running, exited),

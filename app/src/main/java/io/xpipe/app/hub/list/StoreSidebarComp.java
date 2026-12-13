@@ -40,14 +40,16 @@ public class StoreSidebarComp extends SimpleRegionBuilder {
                 new StoreCategoryListComp(StoreViewState.get().getAllScriptsCategory())
                         .style("color-box")
                         .style("gray")
-                        .style("bar"),
+                        .style("bar")
+                        .hide(StoreViewState.get().getAgentMode()),
                 RegionBuilder.of(() -> new Region())
                         .style("color-box")
                         .style("gray")
                         .style("bar")
                         .style("filler-bar")
                         .minHeight(10)
-                        .vgrow()));
+                        .vgrow(),
+                new StoreSyncStatusBarComp().style("color-box").style("gray").style("bar")));
         sideBar.apply(struc -> struc.setFillWidth(true));
         sideBar.style("sidebar");
         sideBar.prefWidth(240);

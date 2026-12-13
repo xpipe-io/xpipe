@@ -5,6 +5,7 @@ import io.xpipe.app.storage.DataStoreEntryRef;
 import io.xpipe.app.util.HostAddress;
 import io.xpipe.app.util.ValidationException;
 
+import java.util.HashSet;
 import java.util.Optional;
 
 public interface NetworkTunnelStore extends DataStore, SelfReferentialStore {
@@ -17,8 +18,11 @@ public interface NetworkTunnelStore extends DataStore, SelfReferentialStore {
 
         var unsupported = t.getUnsupportedParent();
         if (unsupported.isPresent()) {
-            throw new ValidationException(AppI18n.get(
-                    "parentHostDoesNotSupportTunneling", unsupported.get().get().getName()));
+            // A parent that supports tunneling is only returned if the parents form a loop
+            var key = unsupported.get().getStore() instanceof NetworkTunnelStore
+                    ? "parentHostLoop"
+                    : "parentHostDoesNotSupportTunneling";
+            throw new ValidationException(AppI18n.get(key, unsupported.get().get().getName()));
         }
     }
 
@@ -32,10 +36,16 @@ public interface NetworkTunnelStore extends DataStore, SelfReferentialStore {
 
     default Optional<DataStoreEntryRef<?>> getUnsupportedParent() {
         DataStoreEntryRef<NetworkTunnelStore> current = getSelfEntry().ref();
+        var visited = new HashSet<DataStoreEntryRef<?>>();
+        visited.add(current);
         while (true) {
             var p = current.getStore().getNetworkParent();
             if (p == null) {
                 return Optional.empty();
+            }
+
+            if (!visited.add(p)) {
+                return Optional.of(p);
             }
 
             if (p.getStore() instanceof NetworkTunnelStore) {
@@ -50,5 +60,5 @@ public interface NetworkTunnelStore extends DataStore, SelfReferentialStore {
         return getUnsupportedParent().isEmpty();
     }
 
-    NetworkTunnelSession createTunnelSession(int localPort, int remotePort, String address);
+    NetworkTunnelStoreSession createTunnelSession(int localPort, int remotePort, String address);
 }

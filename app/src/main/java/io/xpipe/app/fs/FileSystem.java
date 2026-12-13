@@ -70,8 +70,6 @@ public interface FileSystem extends Closeable, AutoCloseable {
 
     Optional<FilePath> pwd() throws Exception;
 
-    FileSystem createTransferOptimizedFileSystem() throws Exception;
-
     long getFileSize(FilePath file) throws Exception;
 
     long getDirectorySize(FilePath file) throws Exception;
@@ -102,7 +100,7 @@ public interface FileSystem extends Closeable, AutoCloseable {
 
     void directoryAccessible(FilePath file) throws Exception;
 
-    Optional<FileEntry> getFileInfo(FilePath file) throws Exception;
+    Optional<FileEntry> getFileInfo(FileSystem system, FilePath file) throws Exception;
 
     Stream<FileEntry> listFiles(FileSystem system, FilePath file) throws Exception;
 

@@ -2,6 +2,7 @@ package io.xpipe.app.storage;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 public class DataStorageQuery {
@@ -81,7 +82,7 @@ public class DataStorageQuery {
             }
 
             if (!typeMatcher
-                    .matcher(storeEntry.getProvider().getId().toLowerCase())
+                    .matcher(storeEntry.getProvider().getId().toLowerCase(Locale.ROOT))
                     .matches()) {
                 continue;
             }
@@ -92,7 +93,6 @@ public class DataStorageQuery {
     }
 
     public static String toRegex(String globPattern) {
-        globPattern = globPattern.replaceAll("\\*\\*", "#");
         // https://stackoverflow.com/a/17369948/6477761
         StringBuilder sb = new StringBuilder(globPattern.length());
         int inGroup = 0;
@@ -122,17 +122,14 @@ public class DataStorageQuery {
                     }
                     break;
                 case '*':
-                    if (inClass == 0) {
-                        sb.append("[^/]*");
-                    } else {
+                    if (inClass != 0) {
                         sb.append('*');
-                    }
-                    break;
-                case '#':
-                    if (inClass == 0) {
+                    } else if (i + 1 < arr.length && arr[i + 1] == '*') {
+                        // Handled here instead of replacing it beforehand so that no input character is reinterpreted
                         sb.append(".*");
+                        i++;
                     } else {
-                        sb.append('*');
+                        sb.append("[^/]*");
                     }
                     break;
                 case '?':
@@ -201,9 +198,11 @@ public class DataStorageQuery {
         }
 
         try {
-            return Pattern.compile(toRegex(exact ? globPattern.toLowerCase() : "**" + globPattern.toLowerCase() + "**"));
+            return Pattern.compile(toRegex(exact ? globPattern.toLowerCase(Locale.ROOT) : "**" + globPattern.toLowerCase(Locale.ROOT) + "**"));
         } catch (Throwable e) {
-            return Pattern.compile(Pattern.quote(globPattern.toLowerCase()));
+            // Invalid patterns are matched literally, but should still match in the same places as valid ones
+            var quoted = Pattern.quote(globPattern.toLowerCase(Locale.ROOT));
+            return Pattern.compile(exact ? quoted : ".*" + quoted + ".*");
         }
     }
 }

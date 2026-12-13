@@ -17,8 +17,6 @@ import javafx.scene.layout.StackPane;
 import lombok.Builder;
 import lombok.Value;
 
-import java.util.Objects;
-
 public class LazyTextFieldComp extends RegionStructureBuilder<StackPane, LazyTextFieldComp.Structure> {
 
     private final Property<String> currentValue;
@@ -69,18 +67,24 @@ public class LazyTextFieldComp extends RegionStructureBuilder<StackPane, LazyTex
         r.setDisable(true);
         r.prefWidthProperty().bind(r.minWidthProperty());
 
-        currentValue.subscribe(n -> {
-            PlatformThread.runLaterIfNeeded(() -> {
+        r.setText(currentValue.getValue());
+        currentValue.addListener((observable, oldValue, n) -> {
+            if (Platform.isFxApplicationThread() && TextFieldComp.isSameText(r.getText(), n)) {
+                return;
+            }
+
+            Platform.runLater(() -> {
+                var current = currentValue.getValue();
                 // Check if control value is the same. Then don't set it as that might cause bugs
-                if (Objects.equals(r.getText(), n) || (n == null && r.getText().isEmpty())) {
+                if (TextFieldComp.isSameText(r.getText(), current)) {
                     return;
                 }
 
-                r.setText(n);
+                r.setText(current);
             });
         });
         r.textProperty().addListener((observable, oldValue, newValue) -> {
-            currentValue.setValue(newValue);
+            currentValue.setValue(newValue != null && newValue.length() > 0 ? newValue : null);
         });
 
         r.getStyleClass().add("lazy-text-field-comp");

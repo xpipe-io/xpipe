@@ -84,8 +84,7 @@ public class AppInstance {
                 client.get()
                         .performRequest(DaemonOpenExchange.Request.builder()
                                 .arguments(inputs)
-                                // Don't change dir when opening inputs
-                                .directory(inputs.isEmpty() ? AppProperties.get().getDataDir() : null)
+                                // Don't pass the data dir as opening inputs should not switch it
                                 .build());
             }
         } catch (Exception ex) {

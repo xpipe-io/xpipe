@@ -1,14 +1,10 @@
-tasks.register('createExtOutput', Copy) {
-    mustRunAfter jar
+tasks.register('createExtOutput', Sync) {
+    dependsOn jar
 
-    if (!file("${project.jar.destinationDirectory.get()}_prod").exists()) {
-        copy {
-            from "${project.jar.destinationDirectory.get()}"
-            into "${project.jar.destinationDirectory.get()}_prod"
-        }
+    def shouldObfuscate = fullVersion && obfuscate && privateExtensions.contains(project.name)
+    if (shouldObfuscate) {
+        dependsOn ":dist:obfuscate${project.name}"
     }
-
-    def shouldObfuscate = obfuscate && privateExtensions.contains(project.name)
     var source = shouldObfuscate ? "${project.jar.destinationDirectory.get()}_prod" : "${project.jar.destinationDirectory.get()}"
 
     from source
@@ -26,16 +22,6 @@ apply from: "$rootDir/gradle/gradle_scripts/javafx.gradle"
 apply from: "$rootDir/gradle/gradle_scripts/lombok.gradle"
 apply from: "$rootDir/gradle/gradle_scripts/local_junit_suite.gradle"
 
-localTest {
-    dependencies {
-        if (project.name != 'base') {
-            implementation project(':base')
-        }
-
-        testImplementation project(":$project.name")
-    }
-}
-
 configurations {
     compileOnly.extendsFrom(javafx)
 }
@@ -43,7 +29,7 @@ configurations {
 dependencies {
     compileOnly "tools.jackson.core:jackson-databind:3.2.0"
     compileOnly project(':app')
-    compileOnly 'io.xpipe:atlantafx-base:2.1.2'
+    compileOnly 'io.xpipe:atlantafx-base:2.1.5'
     compileOnly 'commons-io:commons-io:2.22.0'
     compileOnly "org.kordamp.ikonli:ikonli-javafx:12.4.0"
 

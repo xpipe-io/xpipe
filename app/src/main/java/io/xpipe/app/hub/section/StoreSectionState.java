@@ -7,7 +7,7 @@ import io.xpipe.app.hub.list.StoreSectionDrag;
 import io.xpipe.app.hub.list.StoreViewState;
 import io.xpipe.app.platform.DerivedObservableList;
 import io.xpipe.app.platform.Listeners;
-import io.xpipe.app.storage.DataStoreEntry;
+import io.xpipe.app.util.ObservableSubscriber;
 
 import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.SimpleIntegerProperty;
@@ -17,18 +17,15 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 
 import lombok.Getter;
-import org.int4.fx.values.util.Trigger;
 
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 
 public class StoreSectionState {
 
     private final ObservableList<StoreEntryWrapper> all;
-    private final Trigger<Void> entriesListRefreshTrigger;
-    private final Trigger<Void> entriesListVisibilityTrigger;
+    private final ObservableSubscriber entriesListRefreshTrigger;
+    private final ObservableSubscriber entriesListVisibilityTrigger;
 
     private final ObservableValue<StoreFilter> filter;
     private final StoreSectionSelector selector;
@@ -65,8 +62,8 @@ public class StoreSectionState {
 
     public StoreSectionState(
             ObservableList<StoreEntryWrapper> all,
-            Trigger<Void> entriesListRefreshTrigger,
-            Trigger<Void> entriesListVisibilityTrigger,
+            ObservableSubscriber entriesListRefreshTrigger,
+            ObservableSubscriber entriesListVisibilityTrigger,
             ObservableValue<StoreFilter> filter,
             StoreSectionSelector selector,
             ObservableValue<StoreCategoryWrapper> category,
@@ -157,7 +154,7 @@ public class StoreSectionState {
             updateAll();
         });
 
-        Listeners.triggerWeak(entriesListVisibilityTrigger, this, (sec, unused) -> {
+        Listeners.triggerWeak(entriesListVisibilityTrigger, this, sec -> {
             if (!sec.enabled.get()) {
                 return;
             }
@@ -165,7 +162,7 @@ public class StoreSectionState {
             sec.updateShown(true);
         });
 
-        Listeners.triggerWeak(entriesListRefreshTrigger, this, (sec, unused) -> {
+        Listeners.triggerWeak(entriesListRefreshTrigger, this, sec -> {
             if (!sec.enabled.get()) {
                 return;
             }

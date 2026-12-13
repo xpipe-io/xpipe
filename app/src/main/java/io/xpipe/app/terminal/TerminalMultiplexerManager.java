@@ -6,18 +6,41 @@ import io.xpipe.app.process.LocalShell;
 import io.xpipe.app.update.AppDistributionType;
 import io.xpipe.app.util.ThreadHelper;
 
+import lombok.Value;
+
 import java.util.*;
 
 public class TerminalMultiplexerManager {
 
     // Values can be null, so we can't use a concurrent map
-    private static final Map<UUID, TerminalMultiplexer> connectionHubRequests =
+    private static final Map<UUID, Target> connectionHubRequests =
             Collections.synchronizedMap(new HashMap<>());
     private static volatile UUID pendingMultiplexerLaunch;
     private static volatile UUID runningMultiplexerContainer;
+    private static volatile Target runningMultiplexer;
     private static Boolean availableOnWindows;
 
+    // A multiplexer session only exists in the terminal environment it was started in
+    @Value
+    private static class Target {
+
+        TerminalMultiplexer multiplexer;
+        UUID host;
+
+        boolean matches(Target other) {
+            return other != null && multiplexer == other.multiplexer && Objects.equals(host, other.host);
+        }
+    }
+
+    private static Optional<Target> getEffectiveTarget() {
+        var host = TerminalProxyManager.hasConfiguredProxy()
+                ? AppPrefs.get().terminalProxy().getValue()
+                : null;
+        return getEffectiveMultiplexer().map(m -> new Target(m, host));
+    }
+
     public static void registerMultiplexerContainerLaunch(UUID uuid) {
+        var multiplexer = getEffectiveTarget().orElse(null);
         pendingMultiplexerLaunch = uuid;
         var listener = new TerminalView.Listener() {
 
@@ -30,6 +53,7 @@ public class TerminalMultiplexerManager {
                         pendingMultiplexerLaunch = null;
                     }
                     runningMultiplexerContainer = uuid;
+                    runningMultiplexer = multiplexer;
                     opened = true;
                 }
             }
@@ -52,6 +76,7 @@ public class TerminalMultiplexerManager {
                         .count();
                 if (left == 0) {
                     runningMultiplexerContainer = null;
+                    runningMultiplexer = null;
                     TerminalView.get().removeListener(this);
                 }
             }
@@ -60,19 +85,13 @@ public class TerminalMultiplexerManager {
     }
 
     public static boolean isAvailableOnWindows() {
-        // TODO: It seems like zellij is still broken on Windows
-        // Check back later
-        if (true) {
-            return false;
-        }
-
         if (availableOnWindows != null) {
             return availableOnWindows;
         }
 
         try {
             return (availableOnWindows =
-                    LocalShell.getShell().view().findProgram("zellij").isPresent());
+                    LocalShell.getShell().view().findProgram("zellij").isPresent() || LocalShell.getShell().view().findProgram("herdr").isPresent());
         } catch (Exception e) {
             ErrorEventFactory.fromThrowable(e).handle();
             return (availableOnWindows = false);
@@ -105,7 +124,7 @@ public class TerminalMultiplexerManager {
     }
 
     public static void waitForMultiplexerStartup() {
-        var mult = getEffectiveMultiplexer();
+        var mult = getEffectiveTarget();
         if (mult.isEmpty()) {
             return;
         }
@@ -127,7 +146,7 @@ public class TerminalMultiplexerManager {
         }
 
         // Step 2: Wait for first tab to open in multiplexer container to make sure that the session is started
-        if (runningMultiplexerContainer != null) {
+        if (runningMultiplexerContainer != null && mult.get().matches(runningMultiplexer)) {
             // Wait for max 10s
             for (int j = 0; j < 100; j++) {
                 if (getActiveMultiplexerSession().isPresent()) {
@@ -140,7 +159,7 @@ public class TerminalMultiplexerManager {
     }
 
     public static void registerSessionLaunch(TerminalLaunchConfiguration configuration) {
-        var mult = getEffectiveMultiplexer();
+        var mult = getEffectiveTarget();
 
         for (TerminalPaneConfiguration pane : configuration.getPanes()) {
             connectionHubRequests.put(pane.getRequest(), mult.orElse(null));
@@ -148,7 +167,7 @@ public class TerminalMultiplexerManager {
     }
 
     public static Optional<UUID> getActiveMultiplexerContainerRequest() {
-        var mult = getEffectiveMultiplexer();
+        var mult = getEffectiveTarget();
         if (mult.isEmpty()) {
             return Optional.empty();
         }
@@ -156,7 +175,7 @@ public class TerminalMultiplexerManager {
         // Check for changed multiplexer
         var session = TerminalView.get().getSessions().stream()
                 .filter(shellSession -> shellSession.getTerminal().isRunning()
-                        && mult.get() == connectionHubRequests.get(shellSession.getRequest()))
+                        && mult.get().matches(connectionHubRequests.get(shellSession.getRequest())))
                 .findFirst();
         if (session.isEmpty()) {
             return Optional.empty();
@@ -166,14 +185,14 @@ public class TerminalMultiplexerManager {
     }
 
     public static Optional<TerminalView.TerminalSession> getActiveMultiplexerSession() {
-        var mult = getEffectiveMultiplexer();
+        var mult = getEffectiveTarget();
         if (mult.isEmpty()) {
             return Optional.empty();
         }
 
         var session = TerminalView.get().getSessions().stream()
                 .filter(shellSession -> shellSession.getTerminal().isRunning()
-                        && (mult.get() == connectionHubRequests.get(shellSession.getRequest())))
+                        && mult.get().matches(connectionHubRequests.get(shellSession.getRequest())))
                 .findFirst();
         return session.map(shellSession -> shellSession.getTerminal());
     }

@@ -79,7 +79,7 @@ public class BrowserFileSystemHelper {
                 model.getFileSystem().getShell().orElseThrow().view().userHome());
         var resolved = FilePath.of(shell.get()
                 .getShellDialect()
-                .resolveDirectory(shell.get(), tildeResolved.toString())
+                .resolvePath(shell.get(), tildeResolved.toString())
                 .readStdoutOrThrow());
 
         if (!resolved.isAbsolute()) {

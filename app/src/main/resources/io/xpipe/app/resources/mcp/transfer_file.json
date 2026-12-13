@@ -1,0 +1,40 @@
+{
+  "name": "transfer_file",
+  "description": "Copies a single file from one system to another, or to another location on the same system. The content is transferred directly without having to be read first, so this also works for large and binary files. Directories are not supported.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "source_system": {
+        "type": "string",
+        "description": "The identifier of the system to copy from"
+      },
+      "source_path": {
+        "type": "string",
+        "description": "The path of the file to copy"
+      },
+      "target_system": {
+        "type": "string",
+        "description": "The identifier of the system to copy to"
+      },
+      "target_path": {
+        "type": "string",
+        "description": "The file path of the copy on the target system, including its name. The parent directory has to exist"
+      },
+      "overwrite": {
+        "type": "boolean",
+        "description": "Whether to replace an existing file at the target path"
+      }
+    },
+    "required": [
+      "source_system",
+      "source_path",
+      "target_system",
+      "target_path"
+    ]
+  },
+  "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "openWorldHint": false
+  }
+}

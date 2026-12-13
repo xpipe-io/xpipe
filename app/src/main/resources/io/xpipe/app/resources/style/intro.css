@@ -7,10 +7,30 @@
 }
 
 .intro .title {
-    -fx-padding: 0 0 0.2em 0;
+    -fx-padding: 0 0 3 0;
     -fx-text-fill: -color-fg-emphasis;
 }
 
 .intro .separator {
-    -fx-padding: 0.75em 0 0.75em 0;
+    -fx-padding: 11 0 11 0;
+}
+
+.intro {
+    -fx-background-radius: 12px;
+    -fx-border-color: -color-border-muted;
+    -fx-border-radius: 12px;
+    -fx-border-width: 1;
+}
+
+.root:light .intro {
+    -fx-background-color: derive(-color-bg-default, -3%);
+}
+
+.root:dark .intro {
+    -fx-background-color: derive(-color-bg-default, 5%);
+}
+
+.root:nord .intro {
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
 }

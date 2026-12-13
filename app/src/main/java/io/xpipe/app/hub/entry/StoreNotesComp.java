@@ -2,7 +2,6 @@ package io.xpipe.app.hub.entry;
 
 import io.xpipe.app.comp.*;
 import io.xpipe.app.comp.base.*;
-import io.xpipe.app.core.AppFontSizes;
 import io.xpipe.app.storage.DataStorage;
 import io.xpipe.app.util.FileOpener;
 
@@ -53,7 +52,7 @@ public class StoreNotesComp extends RegionBuilder<Button> {
     protected Button createSimple() {
         var n = wrapper.getNotes();
         var button = new IconButtonComp("mdi2n-note-text-outline")
-                .apply(struc -> AppFontSizes.xs(struc))
+                .fontXs()
                 .describe(d ->
                         d.nameKey("notes").focusTraversal(RegionDescriptor.FocusTraversal.ENABLED_FOR_ACCESSIBILITY))
                 .style("notes-button")

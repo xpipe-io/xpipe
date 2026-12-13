@@ -80,7 +80,7 @@ public class SystemIconManager {
         var dir = SystemIconCache.getDirectory(icon.getSource());
         var res = !allRes
                 ? List.of(40)
-                : AppDisplayScale.hasOnlyDefaultDisplayScale() ? List.of(16, 24, 40) : List.of(16, 24, 40, 80);
+                : AppDisplayScale.isDefaultUiScale() ? List.of(16, 24, 40) : List.of(16, 24, 40, 80);
         var files = new ArrayList<Path>();
         for (Integer re : res) {
             files.add(dir.resolve(icon.getId() + "-" + re + ".png"));
@@ -146,6 +146,14 @@ public class SystemIconManager {
         AppPrefs.get().getIconSources().addListener((observableValue, o, n) -> {
             sourceHash = calculateSourceHash();
         });
+    }
+
+    public static synchronized void reset() {
+        LOADED_SOURCES.clear();
+        ICONS.clear();
+        loadedIconImages.clear();
+        cacheSourceHash = 0;
+        sourceHash = 0;
     }
 
     public static void initAdditional() {

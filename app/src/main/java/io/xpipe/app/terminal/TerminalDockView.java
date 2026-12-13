@@ -9,14 +9,22 @@ import io.xpipe.app.util.ThreadHelper;
 import io.xpipe.app.util.WindowDockListener;
 
 import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 
 public class TerminalDockView implements WindowDockListener {
 
     private final Set<TerminalView.ControllableTerminalSession> terminalInstances = new HashSet<>();
+
+    // Tracking is delayed until the window open animation is done. A status refresh in between must not see the
+    // view as empty, as that would deactivate it right before the terminal is docked
+    private final Set<TerminalView.ControllableTerminalSession> pendingInstances = new HashSet<>();
 
     private final UnaryOperator<Rect> windowBoundsFunction;
 
@@ -25,6 +33,10 @@ public class TerminalDockView implements WindowDockListener {
 
     public TerminalDockView(UnaryOperator<Rect> windowBoundsFunction) {
         this.windowBoundsFunction = windowBoundsFunction;
+    }
+
+    public synchronized Optional<Rect> getViewBounds() {
+        return Optional.ofNullable(viewBounds);
     }
 
     public synchronized void removeTerminal(TerminalView.TerminalSession s) {
@@ -40,7 +52,12 @@ public class TerminalDockView implements WindowDockListener {
     }
 
     public synchronized boolean isRunning() {
-        return !terminalInstances.isEmpty() && terminalInstances.stream().anyMatch(terminal -> terminal.isRunning());
+        return Stream.concat(terminalInstances.stream(), pendingInstances.stream())
+                .anyMatch(terminal -> terminal.isRunning());
+    }
+
+    public synchronized void announceTerminal(TerminalView.ControllableTerminalSession terminal) {
+        pendingInstances.add(terminal);
     }
 
     public synchronized boolean isCustomBounds() {
@@ -50,8 +67,9 @@ public class TerminalDockView implements WindowDockListener {
     }
 
     public synchronized boolean isMinimized() {
-        return terminalInstances.stream()
-                .noneMatch(terminal -> terminal.getControllable().isActive());
+        return !terminalInstances.isEmpty()
+                && terminalInstances.stream()
+                        .noneMatch(terminal -> terminal.getControllable().isActive());
     }
 
     public synchronized void updateCustomBounds() {
@@ -69,7 +87,7 @@ public class TerminalDockView implements WindowDockListener {
                         + Math.abs(targetBounds.getH() - currentBounds.getH());
                 if (sum < 30) {
                     ThreadHelper.sleep(300);
-                    trackTerminal(terminal, true);
+                    trackTerminalDirect(terminal, true);
                     return;
                 }
             }
@@ -82,7 +100,37 @@ public class TerminalDockView implements WindowDockListener {
         });
     }
 
-    public synchronized void trackTerminal(TerminalView.ControllableTerminalSession terminal, boolean dock) {
+    public void trackTerminal(TerminalView.ControllableTerminalSession terminal, boolean dock) {
+        boolean tracked;
+        synchronized (this) {
+            tracked = terminalInstances.contains(terminal);
+        }
+
+        // Windows draws a window as fully transparent for a few frames if it is changed during its open animation
+        // The window is shown right after its shell is started, and the animation takes around 200ms
+        if (!tracked && dock) {
+            var remaining = Duration.between(Instant.now(), terminal.getShellStart().plusMillis(400))
+                    .toMillis();
+            if (remaining > 0) {
+                ThreadHelper.sleep(remaining);
+            }
+        }
+
+        trackTerminalDirect(terminal, dock);
+    }
+
+    private synchronized void trackTerminalDirect(TerminalView.ControllableTerminalSession terminal, boolean dock) {
+        pendingInstances.remove(terminal);
+
+        // The main window might have been minimized while the terminal was starting up
+        if (viewActive
+                && dock
+                && !terminalInstances.contains(terminal)
+                && NativeWinWindowControl.MAIN_WINDOW.isVisible()
+                && NativeWinWindowControl.MAIN_WINDOW.isIconified()) {
+            NativeWinWindowControl.MAIN_WINDOW.restore();
+        }
+
         if (viewActive
                 && dock
                 && viewBounds != null
@@ -90,12 +138,13 @@ public class TerminalDockView implements WindowDockListener {
                 && !NativeWinWindowControl.MAIN_WINDOW.isIconified()) {
             var controllable = terminal.getControllable();
 
+            // Own it first, as owned windows stay above their owner, so activating the main window won't cover it
+            controllable.own(NativeWinWindowControl.MAIN_WINDOW);
+            controllable.removeIcon();
+            controllable.removeStyle(terminal.manageBorders());
+
             // Bring main window to foreground since initial launch
             NativeWinWindowControl.MAIN_WINDOW.activate();
-
-            controllable.removeIcon();
-            controllable.own(NativeWinWindowControl.MAIN_WINDOW);
-            controllable.removeStyle(terminal.manageBorders());
 
             // The window might be minimized
             // We always want to show the terminal though
@@ -171,8 +220,9 @@ public class TerminalDockView implements WindowDockListener {
         var controllable = terminal.getControllable();
 
         // Reset style in case close is blocked by terminal
-        controllable.restoreIcon();
+        // Disown first, as showing and hiding an owned window waits for the owner's thread
         controllable.disown();
+        controllable.restoreIcon();
         controllable.restoreStyle(terminal.manageBorders());
 
         controllable.close();
@@ -214,6 +264,11 @@ public class TerminalDockView implements WindowDockListener {
 
         this.viewActive = false;
         terminalInstances.forEach(terminalInstance -> {
+            // Disowning or reordering a closing window would make Windows pass activation to another application
+            if (!terminalInstance.isRunning()) {
+                return;
+            }
+
             var controllable = terminalInstance.getControllable();
             controllable.disown();
             controllable.backOfWindow(NativeWinWindowControl.MAIN_WINDOW);
@@ -264,7 +319,7 @@ public class TerminalDockView implements WindowDockListener {
     public synchronized void onClose() {
         TrackEvent.withTrace("Terminal view closed").handle();
 
-        terminalInstances.forEach(terminalInstance -> {
+        new ArrayList<>(terminalInstances).forEach(terminalInstance -> {
             var controllable = terminalInstance.getControllable();
             controllable.updateBoundsState();
             if (controllable.isCustomBounds()) {

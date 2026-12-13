@@ -6,8 +6,6 @@ import io.xpipe.app.fs.FileKind;
 import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.util.*;
 
-import javafx.scene.Node;
-import javafx.scene.control.ContextMenu;
 import javafx.scene.control.TableView;
 import javafx.scene.image.Image;
 import javafx.scene.input.*;
@@ -165,7 +163,8 @@ public class BrowserFileListCompEntry {
                 return false;
             }
 
-            return true;
+            // There is no target to drop into in the overview
+            return model.getFileSystemModel().getCurrentDirectory() != null;
         }
 
         BrowserClipboard.Instance cb = BrowserClipboard.currentDragClipboard;
@@ -220,6 +219,10 @@ public class BrowserFileListCompEntry {
             var target = item != null && item.getRawFileEntry().resolved().getKind() == FileKind.DIRECTORY
                     ? item.getRawFileEntry().resolved()
                     : model.getFileSystemModel().getCurrentDirectory();
+            // The file list stays visible shortly after switching to the overview
+            if (target == null) {
+                return;
+            }
             model.getFileSystemModel().dropLocalFilesIntoAsync(target, list);
             event.setDropCompleted(true);
             event.consume();
@@ -243,10 +246,7 @@ public class BrowserFileListCompEntry {
             model.getFileSystemModel()
                     .dropFilesIntoAsync(
                             target,
-                            files.stream()
-                                    .map(browserEntry ->
-                                            browserEntry.getRawFileEntry().resolved())
-                                    .toList(),
+                            files.stream().map(BrowserEntry::getRawFileEntry).toList(),
                             db.getMode());
             event.setDropCompleted(true);
             event.consume();
@@ -290,6 +290,7 @@ public class BrowserFileListCompEntry {
     }
 
     public void onDragDone(DragEvent event) {
+        BrowserClipboard.endDrag();
         if (model.getFileSystemModel().getBrowserModel() instanceof BrowserFullSessionModel sessionModel) {
             sessionModel.getDraggingFiles().setValue(false);
             event.consume();

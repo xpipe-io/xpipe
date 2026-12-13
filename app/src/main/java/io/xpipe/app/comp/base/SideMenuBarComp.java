@@ -6,8 +6,10 @@ import io.xpipe.app.core.AppFontSizes;
 import io.xpipe.app.core.AppLayoutModel;
 import io.xpipe.app.core.AppProperties;
 import io.xpipe.app.core.mode.AppOperationMode;
+import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.PlatformThread;
 import io.xpipe.app.prefs.AppPrefs;
+import io.xpipe.app.prefs.SidebarLocation;
 import io.xpipe.app.update.AppDistributionType;
 import io.xpipe.app.update.UpdateAvailableDialog;
 import io.xpipe.app.update.UpdateHandler;
@@ -123,8 +125,11 @@ public class SideMenuBarComp extends RegionBuilder<VBox> {
                 b.apply(struc -> {
                     struc.setOnAction(e -> {
                         struc.setDisable(true);
-                        item.execute();
-                        struc.setDisable(false);
+                        try {
+                            item.execute();
+                        } finally {
+                            struc.setDisable(false);
+                        }
                         e.consume();
                     });
                 });
@@ -162,15 +167,17 @@ public class SideMenuBarComp extends RegionBuilder<VBox> {
                 return;
             }
 
-            value.addListener((c, o, n) -> {
+            Listeners.listenWeak(struc, value, (s, n) -> {
                 PlatformThread.runLaterIfNeeded(() -> {
-                    struc.pseudoClassStateChanged(selected, Objects.equals(n, e));
+                    s.pseudoClassStateChanged(selected, Objects.equals(n, e));
                 });
             });
         });
 
         var indicator = RegionBuilder.empty().style("indicator");
-        var stack = new StackComp(List.of(indicator, b)).apply(struc -> struc.setAlignment(Pos.CENTER_RIGHT));
+        var stack = new StackComp(List.of(indicator, b)).apply(struc -> struc.alignmentProperty().bind(Bindings.createObjectBinding(() -> {
+            return AppPrefs.get().sidebarLocation().getValue() == SidebarLocation.RIGHT ? Pos.CENTER_RIGHT : Pos.CENTER_LEFT;
+        }, AppPrefs.get().sidebarLocation())));
         stack.apply(struc -> {
             var indicatorRegion = (Region) struc.getChildren().getFirst();
             var buttonRegion = (Region) struc.getChildren().get(1);
@@ -181,9 +188,8 @@ public class SideMenuBarComp extends RegionBuilder<VBox> {
                 return;
             }
 
-            value.subscribe(entry -> {
-                var s = entry == e || highlight;
-                struc.pseudoClassStateChanged(selected, s);
+            Listeners.subscribeWeak(struc, value, (s, entry) -> {
+                s.pseudoClassStateChanged(selected, entry == e || highlight);
             });
         });
         stack.style("sidebar-button");

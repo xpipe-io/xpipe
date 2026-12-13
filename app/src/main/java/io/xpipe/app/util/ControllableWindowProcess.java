@@ -53,6 +53,8 @@ public abstract class ControllableWindowProcess {
 
     public abstract Object getRawHandle();
 
+    public void updateScale(double scale) {}
+
     public void updateBoundsState() {
         if (!isActive()) {
             return;

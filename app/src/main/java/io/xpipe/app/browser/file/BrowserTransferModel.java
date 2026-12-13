@@ -26,6 +26,7 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 
 import lombok.Value;
+import lombok.experimental.NonFinal;
 import org.apache.commons.io.FileUtils;
 
 import java.io.IOException;
@@ -47,10 +48,13 @@ public class BrowserTransferModel {
     ObservableBooleanValue empty = Bindings.createBooleanBinding(() -> items.isEmpty(), items);
     BooleanProperty transferring = new SimpleBooleanProperty();
 
+    @NonFinal
+    private volatile boolean stopped;
+
     public BrowserTransferModel(BrowserFullSessionModel browserSessionModel) {
         this.browserSessionModel = browserSessionModel;
         var thread = ThreadHelper.createPlatformThread("file downloader", true, () -> {
-            while (true) {
+            while (!stopped) {
                 Optional<Item> toDownload;
                 synchronized (items) {
                     toDownload = items.stream()
@@ -97,6 +101,10 @@ public class BrowserTransferModel {
         } catch (IOException e) {
             ErrorEventFactory.fromThrowable(e).handle();
         }
+    }
+
+    public void stop() {
+        stopped = true;
     }
 
     public void clear(boolean delete) {

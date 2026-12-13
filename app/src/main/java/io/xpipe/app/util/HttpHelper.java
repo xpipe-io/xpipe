@@ -103,11 +103,15 @@ public class HttpHelper {
             });
         }
 
-        return new TargetReportingHttpClient(builder.build(), proxy);
+        return new PerRequestHttpClient(builder, proxy);
     }
 
     public static void checkOrThrow(HttpResponse<?> res) throws IOException {
         if (res.statusCode() == 407) {
+            if (res.body() instanceof InputStream in) {
+                in.close();
+            }
+
             var ex = new IOException("HTTP proxy authentication required");
             ErrorEventFactory.preconfigure(
                     ErrorEventFactory.fromThrowable(ex).expected().customAction(new ErrorAction() {

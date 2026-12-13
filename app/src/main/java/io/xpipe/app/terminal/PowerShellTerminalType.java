@@ -5,9 +5,16 @@ import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.process.LocalShell;
 import io.xpipe.app.process.ShellDialects;
 
+import com.fasterxml.jackson.annotation.JsonTypeName;
+import lombok.Builder;
+import lombok.extern.jackson.Jacksonized;
+
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 
+@JsonTypeName("powershell")
+@Builder
+@Jacksonized
 public class PowerShellTerminalType implements ExternalApplicationType.PathApplication, TrackableTerminalType {
 
     @Override
@@ -18,11 +25,6 @@ public class PowerShellTerminalType implements ExternalApplicationType.PathAppli
     @Override
     public TerminalOpenFormat getOpenFormat() {
         return TerminalOpenFormat.NEW_WINDOW;
-    }
-
-    @Override
-    public boolean isRecommended() {
-        return false;
     }
 
     @Override
@@ -74,10 +76,5 @@ public class PowerShellTerminalType implements ExternalApplicationType.PathAppli
     @Override
     public boolean detach() {
         return true;
-    }
-
-    @Override
-    public String getId() {
-        return "app.powershell";
     }
 }

@@ -5,6 +5,7 @@ import io.xpipe.app.comp.base.TileButtonComp;
 import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.update.AppDistributionType;
 import io.xpipe.app.update.UpdateAvailableDialog;
+import io.xpipe.app.update.UpdateHandler;
 import io.xpipe.app.util.ThreadHelper;
 
 import javafx.beans.binding.Bindings;
@@ -14,7 +15,7 @@ public class UpdateCheckComp extends SimpleRegionBuilder {
 
     private void showDialog() {
         ThreadHelper.runFailableAsync(() -> {
-            AppDistributionType.get().getUpdateHandler().refreshUpdateCheckSilent(false, false);
+            AppDistributionType.get().getUpdateHandler().refreshUpdateCheckSilent(false, UpdateChannel.forManualCheck());
             // We just checked, so there's no need to check again
             UpdateAvailableDialog.showIfNeeded(false, false);
         });
@@ -22,9 +23,14 @@ public class UpdateCheckComp extends SimpleRegionBuilder {
 
     private void refresh() {
         ThreadHelper.runFailableAsync(() -> {
-            AppDistributionType.get().getUpdateHandler().refreshUpdateCheck(false, false);
+            AppDistributionType.get().getUpdateHandler().refreshUpdateCheck(false, UpdateChannel.forManualCheck());
             AppDistributionType.get().getUpdateHandler().prepareUpdate();
         });
+    }
+
+    private static UpdateHandler.AvailableRelease getAvailableUpdate(UpdateHandler uh) {
+        var result = uh.getLastUpdateCheckResult().getValue();
+        return result != null && result.isUpdate() ? result : null;
     }
 
     @Override
@@ -33,7 +39,7 @@ public class UpdateCheckComp extends SimpleRegionBuilder {
         var name = Bindings.createStringBinding(
                 () -> {
                     if (uh.getBusy().getValue()) {
-                        var available = uh.getLastUpdateCheckResult().getValue();
+                        var available = getAvailableUpdate(uh);
                         if (available != null) {
                             return AppI18n.get("downloadingUpdate", available.getVersion());
                         }
@@ -50,6 +56,11 @@ public class UpdateCheckComp extends SimpleRegionBuilder {
                         return prefix + " (" + version + ")";
                     }
 
+                    var available = getAvailableUpdate(uh);
+                    if (available != null) {
+                        return AppI18n.get("updateAvailable", available.getVersion());
+                    }
+
                     return AppI18n.get("checkForUpdates");
                 },
                 AppI18n.activeLanguage(),
@@ -59,7 +70,7 @@ public class UpdateCheckComp extends SimpleRegionBuilder {
         var description = Bindings.createStringBinding(
                 () -> {
                     if (uh.getBusy().getValue()) {
-                        var available = uh.getLastUpdateCheckResult().getValue();
+                        var available = getAvailableUpdate(uh);
                         if (available != null) {
                             return AppI18n.get("downloadingUpdateDescription");
                         }
@@ -71,6 +82,11 @@ public class UpdateCheckComp extends SimpleRegionBuilder {
                         return AppDistributionType.get() == AppDistributionType.PORTABLE
                                 ? AppI18n.get("updateReadyDescriptionPortable")
                                 : AppI18n.get("updateReadyDescription");
+                    }
+
+                    var available = getAvailableUpdate(uh);
+                    if (available != null) {
+                        return AppI18n.get("updateAvailableDescription");
                     }
 
                     return AppI18n.get("checkForUpdatesDescription");
@@ -85,7 +101,7 @@ public class UpdateCheckComp extends SimpleRegionBuilder {
                         return "mdi2b-button-cursor";
                     }
 
-                    if (uh.getBusy().getValue() && uh.getLastUpdateCheckResult().getValue() != null) {
+                    if (uh.getBusy().getValue() && getAvailableUpdate(uh) != null) {
                         return "mdi2d-download";
                     }
 

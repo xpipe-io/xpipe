@@ -88,7 +88,7 @@ public class FileOpener {
         try (var pc = LocalShell.getShell().start()) {
             if (pc.getOsType() == OsType.WINDOWS) {
                 if (pc.getShellDialect() == ShellDialects.POWERSHELL) {
-                    pc.command(CommandBuilder.of().add("Invoke-Item").addFile(localFile))
+                    pc.command(CommandBuilder.of().add("Invoke-Item").addCmdletFile(localFile))
                             .execute();
                 } else {
                     pc.command(CommandBuilder.of().add("start").addQuoted("").addFile(localFile))

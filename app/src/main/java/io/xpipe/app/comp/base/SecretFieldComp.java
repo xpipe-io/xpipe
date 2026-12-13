@@ -6,7 +6,7 @@ import io.xpipe.app.comp.RegionStructure;
 import io.xpipe.app.comp.RegionStructureBuilder;
 import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.platform.ClipboardHelper;
-import io.xpipe.app.platform.PlatformThread;
+import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.secret.InPlaceSecretValue;
 
 import javafx.application.Platform;
@@ -31,7 +31,6 @@ import org.kordamp.ikonli.javafx.FontIcon;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 
 public class SecretFieldComp extends RegionStructureBuilder<InputGroup, SecretFieldComp.Structure> {
 
@@ -65,17 +64,47 @@ public class SecretFieldComp extends RegionStructureBuilder<InputGroup, SecretFi
 
     @Override
     public Structure createBase() {
-        var field = new PasswordField() {
-            @Override
-            public Object queryAccessibleAttribute(AccessibleAttribute attribute, Object... parameters) {
-                switch (attribute) {
-                    case TEXT:
-                        return getAccessibleText();
-                    default:
-                        return super.queryAccessibleAttribute(attribute, parameters);
+        var copyButton = new ButtonComp(null, new FontIcon("mdi2c-clipboard-multiple-outline"), () -> {
+                    ClipboardHelper.copyPassword(value.getValue(), true);
+                })
+                .disable(value.isNull())
+                .describe(d -> d.nameKey("copy"));
+
+        var list = new ArrayList<BaseRegionBuilder<?, ?>>();
+        var fieldComp = RegionBuilder.of(() -> createField());
+        list.add(fieldComp);
+        if (allowCopy) {
+            list.add(copyButton);
+        }
+        list.addAll(additionalButtons);
+
+        var ig = new InputGroupComp(list);
+        ig.setMainReference(fieldComp);
+        ig.style("secret-field-comp");
+        ig.apply(struc -> {
+            var field = struc.getChildren().getFirst();
+            struc.focusedProperty().addListener((c, o, n) -> {
+                if (n) {
+                    field.requestFocus();
                 }
-            }
-        };
+            });
+        });
+
+        var built = ig.build();
+        return new Structure(built, (TextField) built.getChildren().getFirst());
+    }
+
+    private PasswordField createField() {
+        var capsPopover = new Popover();
+        var label = new Label();
+        label.textProperty().bind(AppI18n.observable("capslockWarning"));
+        label.setGraphic(new FontIcon("mdi2i-information-outline"));
+        label.setPadding(new Insets(0, 10, 0, 10));
+        capsPopover.setContentNode(label);
+        capsPopover.setArrowLocation(Popover.ArrowLocation.BOTTOM_CENTER);
+        capsPopover.setDetachable(false);
+
+        var field = new SecretPasswordField(capsPopover);
         field.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
             if (e.isControlDown() && e.getCode() == KeyCode.BACK_SPACE) {
                 var sel = field.getSelection();
@@ -90,63 +119,56 @@ public class SecretFieldComp extends RegionStructureBuilder<InputGroup, SecretFi
             value.setValue(n != null && n.length() > 0 ? encrypt(n.toCharArray()) : null);
         });
 
-        var capsPopover = new Popover();
-        var label = new Label();
-        label.textProperty().bind(AppI18n.observable("capslockWarning"));
-        label.setGraphic(new FontIcon("mdi2i-information-outline"));
-        label.setPadding(new Insets(0, 10, 0, 10));
-        capsPopover.setContentNode(label);
-        capsPopover.setArrowLocation(Popover.ArrowLocation.BOTTOM_CENTER);
-        capsPopover.setDetachable(false);
+        var value = this.value;
+        Listeners.listenWeak(field, value, (f, changed) -> {
+            if (Platform.isFxApplicationThread()
+                    && TextFieldComp.isSameText(f.getText(), changed != null ? changed.getSecretValue() : null)) {
+                f.updateCapsPopover();
+                return;
+            }
 
-        value.addListener((c, o, n) -> {
-            PlatformThread.runLaterIfNeeded(() -> {
+            Platform.runLater(() -> {
+                var n = value.getValue();
                 // Check if control value is the same. Then don't set it as that might cause bugs
-                if ((n == null && field.getText().isEmpty())
-                        || Objects.equals(field.getText(), n != null ? n.getSecretValue() : null)) {
-                    return;
+                if (!TextFieldComp.isSameText(f.getText(), n != null ? n.getSecretValue() : null)) {
+                    f.setText(n != null ? n.getSecretValue() : null);
                 }
-
-                field.setText(n != null ? n.getSecretValue() : null);
-
-                var capslock = Platform.isKeyLocked(KeyCode.CAPS);
-                if (!capslock.orElse(false)) {
-                    capsPopover.hide();
-                    return;
-                }
-                if (!capsPopover.isShowing() && field.getScene() != null) {
-                    capsPopover.show(field);
-                }
+                f.updateCapsPopover();
             });
         });
         HBox.setHgrow(field, Priority.ALWAYS);
+        return field;
+    }
 
-        var copyButton = new ButtonComp(null, new FontIcon("mdi2c-clipboard-multiple-outline"), () -> {
-                    ClipboardHelper.copyPassword(value.getValue(), true);
-                })
-                .disable(value.isNull())
-                .describe(d -> d.nameKey("copy"));
+    // The value listener reaches the popover through the field, as the popover references the field once shown
+    private static class SecretPasswordField extends PasswordField {
 
-        var list = new ArrayList<BaseRegionBuilder<?, ?>>();
-        var fieldComp = RegionBuilder.of(() -> field);
-        list.add(fieldComp);
-        if (allowCopy) {
-            list.add(copyButton);
+        private final Popover capsPopover;
+
+        private SecretPasswordField(Popover capsPopover) {
+            this.capsPopover = capsPopover;
         }
-        list.addAll(additionalButtons);
 
-        var ig = new InputGroupComp(list);
-        ig.setMainReference(fieldComp);
-        ig.style("secret-field-comp");
-        ig.apply(struc -> {
-            struc.focusedProperty().addListener((c, o, n) -> {
-                if (n) {
-                    field.requestFocus();
-                }
-            });
-        });
+        private void updateCapsPopover() {
+            var capslock = Platform.isKeyLocked(KeyCode.CAPS);
+            if (!capslock.orElse(false)) {
+                capsPopover.hide();
+                return;
+            }
+            if (!capsPopover.isShowing() && getScene() != null) {
+                capsPopover.show(this);
+            }
+        }
 
-        return new Structure(ig.build(), field);
+        @Override
+        public Object queryAccessibleAttribute(AccessibleAttribute attribute, Object... parameters) {
+            switch (attribute) {
+                case TEXT:
+                    return getAccessibleText();
+                default:
+                    return super.queryAccessibleAttribute(attribute, parameters);
+            }
+        }
     }
 
     @AllArgsConstructor

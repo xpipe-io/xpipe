@@ -4,6 +4,7 @@ import io.xpipe.app.comp.base.ChoicePaneComp;
 import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.issue.ErrorEventFactory;
 
+import io.xpipe.app.util.LombokHelper;
 import javafx.beans.property.Property;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.SimpleIntegerProperty;
@@ -12,11 +13,9 @@ import javafx.beans.value.ObservableValue;
 import javafx.scene.control.ComboBox;
 import javafx.scene.layout.Region;
 
-import com.fasterxml.jackson.annotation.JsonTypeName;
 import lombok.Builder;
 import lombok.SneakyThrows;
 
-import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -32,6 +31,8 @@ public class OptionsChoiceBuilder {
     private final Function<ComboBox<ChoicePaneComp.Entry>, Region> transformer;
     private final boolean allowNull;
     private final Object customConfiguration;
+    // Applied to newly created default instances, but not to an existing value
+    private final Function<Object, Object> defaultTransformer;
 
     @SneakyThrows
     private String createIdForClass(Class<?> c) {
@@ -49,12 +50,7 @@ public class OptionsChoiceBuilder {
             return (String) customConfig.get().invoke(null, customConfiguration);
         }
 
-        var a = c.getAnnotation(JsonTypeName.class);
-        if (a != null) {
-            return a.value();
-        }
-
-        return null;
+        return LombokHelper.getJsonTypeId(c);
     }
 
     private static Method findCreateOptionsMethod(Class<?> c) {
@@ -79,22 +75,22 @@ public class OptionsChoiceBuilder {
             if (r != null) {
                 return (OptionsBuilder) r;
             }
-        } catch (InvocationTargetException e) {
+        } catch (Exception e) {
             ErrorEventFactory.fromThrowable(e).handle();
-        } catch (Exception ignored) {
         }
         return new OptionsBuilder();
     }
 
-    private static Object createDefaultInstanceForClass(Class<?> c) {
+    public static Object createDefaultInstanceForClass(Class<?> c) {
+        // A missing method just means that the class does not support this way of creating a default instance
         try {
             var cd = c.getDeclaredMethod("createDefault");
             cd.setAccessible(true);
             var defValue = cd.invoke(null);
             return defValue;
-        } catch (InvocationTargetException e) {
+        } catch (NoSuchMethodException ignored) {
+        } catch (Exception e) {
             ErrorEventFactory.fromThrowable(e).handle();
-        } catch (Exception ignored) {
         }
 
         try {
@@ -105,17 +101,34 @@ public class OptionsChoiceBuilder {
             m.setAccessible(true);
             var defValue = c.cast(m.invoke(b));
             return defValue;
-        } catch (InvocationTargetException e) {
+        } catch (NoSuchMethodException ignored) {
+        } catch (Exception e) {
             ErrorEventFactory.fromThrowable(e).handle();
-        } catch (Exception ignored) {
         }
 
         try {
             var defConstructor = c.getDeclaredConstructor();
+            defConstructor.setAccessible(true);
             var defValue = defConstructor.newInstance();
             return defValue;
+        } catch (NoSuchMethodException ignored) {
         } catch (Exception e) {
-            return null;
+            ErrorEventFactory.fromThrowable(e).handle();
+        }
+        return null;
+    }
+
+    private Object createDefaultValue(Class<?> c) {
+        var value = createDefaultInstanceForClass(c);
+        if (value == null || defaultTransformer == null) {
+            return value;
+        }
+
+        try {
+            return defaultTransformer.apply(value);
+        } catch (Exception e) {
+            ErrorEventFactory.fromThrowable(e).handle();
+            return value;
         }
     }
 
@@ -137,30 +150,38 @@ public class OptionsChoiceBuilder {
             properties.add(new SimpleObjectProperty<>());
         }
         for (Class<?> aClass : available) {
-            var compatible = aClass.isInstance(s.getValue());
-            properties.add(
-                    new SimpleObjectProperty<>(compatible ? s.getValue() : createDefaultInstanceForClass(aClass)));
+            var compatible = s.getValue() != null && aClass.equals(s.getValue().getClass());
+            properties.add(new SimpleObjectProperty<>(compatible ? s.getValue() : createDefaultValue(aClass)));
         }
 
-        property.addListener((obs, oldValue, newValue) -> {
+        var available = this.available;
+        var offset = allowNull ? 1 : 0;
+        Listeners.listenWeak(selected, properties, property, (sel, props, newValue) -> {
             if (newValue == null) {
-                selected.set(allowNull ? 0 : -1);
+                sel.set(offset - 1);
                 return;
             }
 
             for (int i = 0; i < available.size(); i++) {
                 var c = available.get(i);
-                if (c.isAssignableFrom(newValue.getClass())) {
-                    properties.get(i + (allowNull ? 1 : 0)).setValue(newValue);
-                    selected.setValue(i + (allowNull ? 1 : 0));
+                if (c.equals(newValue.getClass())) {
+                    props.get(i + offset).setValue(newValue);
+                    sel.setValue(i + offset);
+                    break;
                 }
             }
         });
 
         var map = new LinkedHashMap<ObservableValue<String>, OptionsBuilder>();
         for (int i = 0; i < available.size(); i++) {
+            var name = AppI18n.observable(createIdForClass(available.get(i)));
+            // Translations are cached per key, so classes with the same name key would collapse into one entry
+            // and shift all following indices
+            if (map.containsKey(name)) {
+                name = name.map(n -> n);
+            }
             map.put(
-                    AppI18n.observable(createIdForClass(available.get(i))),
+                    name,
                     createOptionsForClass(
                             available.get(i), properties.get(i + (allowNull ? 1 : 0)), customConfiguration));
         }

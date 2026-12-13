@@ -11,6 +11,7 @@ import lombok.Getter;
 import lombok.SneakyThrows;
 
 import java.lang.reflect.Method;
+import java.util.OptionalDouble;
 
 @Getter
 public class NativeMacOsWindowControl {
@@ -47,5 +48,24 @@ public class NativeMacOsWindowControl {
             ErrorEventFactory.fromThrowable(e).handle();
         }
         return true;
+    }
+
+    public OptionalDouble getCornerRadius() {
+        if (!AppProperties.get().isFullVersion()) {
+            return OptionalDouble.empty();
+        }
+
+        var lib = NativeBridge.getMacOsLibrary();
+        if (lib.isEmpty()) {
+            return OptionalDouble.empty();
+        }
+
+        try {
+            var radius = lib.get().getCornerRadius(new NativeLong(nsWindow));
+            return radius > 0 ? OptionalDouble.of(radius) : OptionalDouble.empty();
+        } catch (Throwable e) {
+            ErrorEventFactory.fromThrowable(e).handle();
+            return OptionalDouble.empty();
+        }
     }
 }

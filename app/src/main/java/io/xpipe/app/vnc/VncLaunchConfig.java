@@ -27,6 +27,11 @@ public class VncLaunchConfig {
                 && !entry.getStore().getPassword().query().requiresUserInteraction();
     }
 
+    // IPv6 addresses need brackets so that their colons are not mistaken for the port separator
+    public String getBracketedHost() {
+        return host.contains(":") && !host.startsWith("[") ? "[" + host + "]" : host;
+    }
+
     public boolean isTunneled() {
         return shellControl != null;
     }

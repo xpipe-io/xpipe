@@ -13,7 +13,6 @@ import io.xpipe.app.util.Hyperlinks;
 import javafx.geometry.Pos;
 import javafx.scene.control.ListCell;
 import javafx.scene.layout.StackPane;
-import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
 
 import org.kordamp.ikonli.javafx.FontIcon;
@@ -26,12 +25,12 @@ public class PersonalizationCategory extends AppPrefsCategory {
 
     public static OptionsBuilder themeChoice() {
         var prefs = AppPrefs.get();
-        var c = ChoiceComp.ofTranslatable(prefs.theme, AppTheme.Theme.ALL, false)
+        var c = ChoiceComp.ofTranslatable(prefs.theme, AppTheme.ALL, false)
                 .style("theme-switcher");
         c.apply(struc -> {
-            Supplier<ListCell<AppTheme.Theme>> cell = () -> new ListCell<>() {
+            Supplier<ListCell<AppTheme>> cell = () -> new ListCell<>() {
                 @Override
-                protected void updateItem(AppTheme.Theme theme, boolean empty) {
+                protected void updateItem(AppTheme theme, boolean empty) {
                     super.updateItem(theme, empty);
                     if (theme == null) {
                         setText(null);
@@ -52,7 +51,6 @@ public class PersonalizationCategory extends AppPrefsCategory {
                     d.setArcHeight(theme.getDisplayBorderRadius() + 2);
                     d.getStyleClass().add("dot");
                     d.setFill(theme.getBorderColor());
-                    d.setFill(Color.GRAY);
 
                     var s = new StackPane(d, b);
                     setGraphic(s);

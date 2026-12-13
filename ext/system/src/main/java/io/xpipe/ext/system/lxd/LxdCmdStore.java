@@ -1,6 +1,6 @@
 package io.xpipe.ext.system.lxd;
 
-import io.xpipe.app.process.CommandSupport;
+import io.xpipe.app.process.ExecutableLookup;
 import io.xpipe.app.storage.DataStoreEntryRef;
 import io.xpipe.app.store.*;
 import io.xpipe.app.util.Validators;
@@ -59,7 +59,7 @@ public class LxdCmdStore implements FixedHierarchyStore, StatefulDataStore<LxdCm
     public List<? extends DataStoreEntryRef<? extends FixedChildStore>> listChildren() throws Exception {
         var sc = getHost().getStore().getOrStartSession();
         var view = new LxdCommandView(sc);
-        CommandSupport.isSupported(() -> view.isSupported(), "LXD CLI client (lxc)", host.get());
+        ExecutableLookup.isSupported(() -> view.isSupported(), sc, "lxc", "LXD CLI client", host.get());
         updateState(view);
         return view.listContainers(getSelfEntry().ref());
     }

@@ -33,7 +33,7 @@ import java.util.*;
 @Getter
 public class BrowserFullSessionModel extends BrowserAbstractSessionModel<BrowserSessionTab> {
 
-    public static final BrowserFullSessionModel DEFAULT = new BrowserFullSessionModel();
+    public static BrowserFullSessionModel DEFAULT = new BrowserFullSessionModel();
     private final BrowserTransferModel localTransfersStage = new BrowserTransferModel(this);
     private final Property<Boolean> draggingFiles = new SimpleBooleanProperty();
     private final Property<BrowserSessionTab> globalPinnedTab = new SimpleObjectProperty<>();
@@ -177,7 +177,13 @@ public class BrowserFullSessionModel extends BrowserAbstractSessionModel<Browser
         });
     }
 
-    public void reset() {
+    public static void resetDefault() {
+        DEFAULT.cleanup();
+        // The UI listens on the model properties, so a fresh instance releases it
+        DEFAULT = new BrowserFullSessionModel();
+    }
+
+    public void cleanup() {
         synchronized (BrowserFullSessionModel.this) {
             if (globalPinnedTab.getValue() != null) {
                 globalPinnedTab.setValue(null);
@@ -201,6 +207,7 @@ public class BrowserFullSessionModel extends BrowserAbstractSessionModel<Browser
 
         // Delete all files
         localTransfersStage.clear(true);
+        localTransfersStage.stop();
     }
 
     public void openFileSystemAsync(

@@ -7,6 +7,7 @@ import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.ext.ProcModuleProvider;
 import io.xpipe.app.hub.action.HubLeafProvider;
 import io.xpipe.app.hub.action.StoreAction;
+import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.platform.LabelGraphic;
 import io.xpipe.app.storage.DataStoreEntryRef;
 import io.xpipe.app.util.FilePath;
@@ -55,14 +56,25 @@ public class IncusContainerEditRunConfigActionProvider implements HubLeafProvide
         @Override
         public void executeImpl() throws Exception {
             var d = ref.getStore();
+            var entry = d.view().queryContainerState(d.getContainerName());
+            if (entry.isPresent() && entry.get().isVirtualMachine()) {
+                throw ErrorEventFactory.expected(new IllegalStateException(
+                        "Run configuration files are only available for containers, not virtual machines"));
+            }
+
             var elevatedRef = ProcModuleProvider.get()
                     .elevated(d.getInstall().getStore().getHost().get().ref());
-            var file = FilePath.of("/run/incus/" + d.getContainerName() + "/lxc.conf");
+            var project = d.getProjectName();
+            var runName = project != null && !project.equals("default")
+                    ? project + "_" + d.getContainerName()
+                    : d.getContainerName();
+            var file = FilePath.of("/run/incus", runName, "lxc.conf");
             var model = BrowserFullSessionModel.DEFAULT.openFileSystemSync(
                     elevatedRef, null, m -> file.getParent(), null, true);
             var found = model.findFile(file);
             if (found.isEmpty()) {
-                return;
+                throw ErrorEventFactory.expected(new IllegalStateException(
+                        "Run configuration file " + file + " not found"));
             }
             BrowserFileOpener.openInTextEditor(model, found.get());
         }

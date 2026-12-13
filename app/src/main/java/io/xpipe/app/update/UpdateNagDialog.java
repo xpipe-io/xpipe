@@ -19,8 +19,7 @@ public class UpdateNagDialog {
             return;
         }
 
-        if (AppPrefs.get().checkForSecurityUpdates().get()
-                || AppPrefs.get().automaticallyUpdate().getValue()) {
+        if (AppPrefs.get().updateChannel().getValue().isEnabled()) {
             return;
         }
 

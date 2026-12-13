@@ -7,6 +7,7 @@ import io.xpipe.app.comp.base.*;
 import io.xpipe.app.core.AppFontSizes;
 import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.hub.category.StoreCategoryWrapper;
+import io.xpipe.app.hub.entry.StoreEntryWrapper;
 import io.xpipe.app.hub.list.StoreViewState;
 import io.xpipe.app.platform.LabelGraphic;
 import io.xpipe.app.storage.DataStorage;
@@ -18,6 +19,7 @@ import io.xpipe.app.store.DataStoreCreationCategory;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.*;
+import javafx.beans.value.ObservableValue;
 import javafx.geometry.Pos;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.AnchorPane;
@@ -29,6 +31,7 @@ import lombok.Setter;
 import org.kordamp.ikonli.javafx.FontIcon;
 
 import java.util.ArrayList;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 @RequiredArgsConstructor
@@ -40,6 +43,9 @@ public class StoreChoiceComp<T extends DataStore> extends SimpleRegionBuilder {
 
     @Setter
     private boolean editable = true;
+
+    private DataStoreEntryRef<T> resetValue;
+    private boolean clearable = true;
 
     public StoreChoiceComp(
             DataStoreEntry self,
@@ -87,6 +93,34 @@ public class StoreChoiceComp<T extends DataStore> extends SimpleRegionBuilder {
         this(self, selected, storeClass, applicableCheck, initialCategory, true, creationCategory);
     }
 
+    public StoreChoiceComp<T> resetTo(DataStoreEntryRef<T> value) {
+        this.resetValue = value;
+        return this;
+    }
+
+    public StoreChoiceComp<T> clearable(boolean clearable) {
+        this.clearable = clearable;
+        return this;
+    }
+
+    private DataStoreEntry displayedEntry() {
+        return selected.getValue() != null ? selected.getValue().get() : null;
+    }
+
+    private boolean canReset() {
+        if (!clearable || selected.getValue() == null) {
+            return false;
+        }
+
+        return resetValue == null || !selected.getValue().get().equals(resetValue.get());
+    }
+
+    private void reset() {
+        if (canReset()) {
+            selected.setValue(resetValue);
+        }
+    }
+
     protected String toName(DataStoreEntry entry) {
         if (entry == null) {
             return null;
@@ -103,39 +137,48 @@ public class StoreChoiceComp<T extends DataStore> extends SimpleRegionBuilder {
         return entry.getEffectiveIconFile();
     }
 
+    private ObservableValue<String> wrapperProperty(Function<StoreEntryWrapper, ObservableValue<String>> f) {
+        return selected.flatMap(ref -> StoreViewState.get()
+                .getEntryWrapperIfPresent(ref.get())
+                .map(f)
+                .orElse(null));
+    }
+
     @Override
     protected Region createSimple() {
+        // The selected entry stays the same after an edit, so also listen to its wrapper
+        var wrapperName = wrapperProperty(StoreEntryWrapper::getName);
+        var wrapperIcon = wrapperProperty(StoreEntryWrapper::getIconFile);
+        var graphic = new LabelGraphic.NodeGraphic(() -> PrettyImageHelper.ofFixedSize(
+                        Bindings.createStringBinding(
+                                () -> {
+                                    return toGraphic(displayedEntry());
+                                },
+                                selected,
+                                wrapperIcon),
+                        16,
+                        16)
+                .build());
         var button = new ButtonComp(
                 Bindings.createStringBinding(
                         () -> {
-                            var val = selected.getValue();
-                            return toName(val != null ? val.get() : null);
+                            return toName(displayedEntry());
                         },
-                        selected),
+                        selected,
+                        wrapperName),
+                graphic,
                 () -> {});
         button.describe(d -> d.name(Bindings.createStringBinding(
                 () -> {
-                    return selected.getValue() != null
-                            ? toName(selected.getValue().get())
-                            : AppI18n.get("selectConnection");
+                    var entry = displayedEntry();
+                    return entry != null ? toName(entry) : AppI18n.get("selectConnection");
                 },
                 selected,
+                wrapperName,
                 AppI18n.activeLanguage())));
         button.apply(struc -> {
                     struc.setMaxWidth(20000);
                     struc.setAlignment(Pos.CENTER_LEFT);
-                    BaseRegionBuilder<?, ?> graphic = PrettyImageHelper.ofFixedSize(
-                            Bindings.createStringBinding(
-                                    () -> {
-                                        return toGraphic(
-                                                selected.getValue() != null
-                                                        ? selected.getValue().get()
-                                                        : null);
-                                    },
-                                    selected),
-                            16,
-                            16);
-                    struc.setGraphic(graphic.build());
                     struc.setOnAction(event -> {
                         popover.show(struc);
                         event.consume();
@@ -145,7 +188,7 @@ public class StoreChoiceComp<T extends DataStore> extends SimpleRegionBuilder {
                             return;
                         }
 
-                        selected.setValue(null);
+                        reset();
                         event.consume();
                     });
                 })
@@ -155,6 +198,32 @@ public class StoreChoiceComp<T extends DataStore> extends SimpleRegionBuilder {
             button.style(Styles.LEFT_PILL);
         }
 
+        var editGraphic = new LabelGraphic.IconGraphic("mdal-edit");
+        var editButton = new ButtonComp(null, editGraphic, () -> {
+            var ref = selected.getValue();
+            StoreCreationDialog.showEdit(ref.get());
+        });
+        editButton.disable(Bindings.createBooleanBinding(
+                () -> {
+                    return selected.getValue() == null
+                            || selected.get().get().getProvider() == null
+                            || !selected.get().get().getProvider().canConfigure();
+                },
+                selected));
+        editButton.describe(d -> d.nameKey("edit"));
+
+        var l = new ArrayList<BaseRegionBuilder<?, ?>>();
+        l.add(RegionBuilder.of(() -> createSelectorPane(button)).hgrow());
+        if (editable) {
+            l.add(editButton);
+        }
+        var box = new InputGroupComp(l);
+        box.setMainReference(0);
+        box.style("store-choice-comp");
+        return box.build();
+    }
+
+    private AnchorPane createSelectorPane(ButtonComp button) {
         var r = button.build();
 
         var dropdownIcon = new FontIcon("mdal-keyboard_arrow_down");
@@ -180,14 +249,15 @@ public class StoreChoiceComp<T extends DataStore> extends SimpleRegionBuilder {
         pane.setMaxWidth(20000);
 
         var clearButton = new IconButtonComp("mdi2c-close", () -> {
-            selected.setValue(null);
+            reset();
             Platform.runLater(() -> {
                 pane.requestFocus();
             });
         });
         clearButton.describe(d -> d.nameKey("clear"));
         clearButton.style(Styles.FLAT);
-        clearButton.hide(selected.isNull().or(pane.disabledProperty()));
+        clearButton.hide(Bindings.createBooleanBinding(() -> !canReset(), selected)
+                .or(pane.disabledProperty()));
         clearButton.apply(struc -> {
             struc.setOpacity(0.7);
             struc.getStyleClass().add("clear-button");
@@ -197,29 +267,6 @@ public class StoreChoiceComp<T extends DataStore> extends SimpleRegionBuilder {
             AnchorPane.setBottomAnchor(struc, 3.0);
         });
         pane.getChildren().add(clearButton.build());
-
-        var editGraphic = new LabelGraphic.IconGraphic("mdal-edit");
-        var editButton = new ButtonComp(null, editGraphic, () -> {
-            var ref = selected.getValue();
-            StoreCreationDialog.showEdit(ref.get());
-        });
-        editButton.disable(Bindings.createBooleanBinding(
-                () -> {
-                    return selected.getValue() == null
-                            || selected.get().get().getProvider() == null
-                            || !selected.get().get().getProvider().canConfigure();
-                },
-                selected));
-        editButton.describe(d -> d.nameKey("edit"));
-
-        var l = new ArrayList<BaseRegionBuilder<?, ?>>();
-        l.add(RegionBuilder.of(() -> pane).hgrow());
-        if (editable) {
-            l.add(editButton);
-        }
-        var box = new InputGroupComp(l);
-        box.setMainReference(0);
-        box.style("store-choice-comp");
-        return box.build();
+        return pane;
     }
 }

@@ -2,12 +2,9 @@ package io.xpipe.app.hub.creation;
 
 import io.xpipe.app.comp.base.*;
 import io.xpipe.app.platform.OptionsBuilder;
-import io.xpipe.app.util.GuiDialog;
-import io.xpipe.app.util.ThreadHelper;
 
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
-import javafx.beans.property.SimpleObjectProperty;
 import javafx.geometry.Insets;
 import javafx.scene.control.*;
 import javafx.scene.control.skin.ScrollPaneSkin;
@@ -60,28 +57,20 @@ public class StoreCreationComp extends ModalOverlayContentComp {
         }
         layout.getChildren().add(new Region());
 
-        var activeDialog = new SimpleObjectProperty<GuiDialog>();
         model.getProvider().subscribe(n -> {
             if (n != null) {
+                var showsExistingStore = model.getExistingEntry() != null
+                        && model.getExistingEntry().getStore().equals(model.getStore().getValue());
                 var d = n.guiDialog(model, model.getStore());
-                activeDialog.set(d);
+                model.getActiveDialog().set(d);
                 if (d == null) {
                     return;
                 }
 
-                if (d.getOnFinish() != null) {
-                    model.getFinished().addListener((observable, oldValue, newValue) -> {
-                        if (newValue && d.equals(activeDialog.get())) {
-                            ThreadHelper.runAsync(() -> {
-                                d.getOnFinish().accept(model.getEntry().getValue());
-                            });
-                        }
-                    });
-                }
-
-                model.getInitialStore().setValue(model.getStore().getValue());
+                model.onStoreDialogBuilt(showsExistingStore);
 
                 var valSp = new GraphicDecorationStackPane();
+                valSp.getStyleClass().add("decoration-pane");
                 valSp.setFocusTraversable(false);
 
                 var full = new OptionsBuilder();
@@ -103,20 +92,34 @@ public class StoreCreationComp extends ModalOverlayContentComp {
                 var region = comp.style("store-creator-options").build();
                 valSp.getChildren().add(region);
 
-                var sp = new ScrollPane(valSp);
+                // Binding to the content height lags one layout pass behind, causing flicker and missed resizes
+                var sp = new ScrollPane(valSp) {
+                    @Override
+                    protected double computePrefHeight(double width) {
+                        var viewportWidth = getViewportBounds().getWidth();
+                        return snappedTopInset()
+                                + snappedBottomInset()
+                                + valSp.prefHeight(viewportWidth > 0 ? viewportWidth : -1);
+                    }
+                };
                 sp.setFocusTraversable(false);
                 sp.setSkin(new ScrollPaneSkin(sp));
                 sp.setFitToWidth(true);
-                sp.prefHeightProperty().bind(valSp.heightProperty());
+                // The scroll pane viewport is a layout root, so content changes would not reach the modal otherwise
+                valSp.needsLayoutProperty().addListener((obs, o, nl) -> {
+                    if (nl) {
+                        sp.requestLayout();
+                    }
+                });
                 var vbar = (ScrollBar) sp.lookup(".scroll-bar:vertical");
 
                 var topSep = new Separator();
                 topSep.setPadding(new Insets(10, 0, 0, 0));
-                topSep.visibleProperty().bind(vbar.visibleProperty());
+                topSep.visibleProperty().bind(vbar.visibleProperty().and(vbar.valueProperty().isNotEqualTo(0)));
 
                 var bottomSep = new Separator();
                 bottomSep.setPadding(new Insets(0, 0, 0, 0));
-                bottomSep.visibleProperty().bind(vbar.visibleProperty());
+                bottomSep.visibleProperty().bind(vbar.visibleProperty().and(vbar.valueProperty().isNotEqualTo(1)));
 
                 var vbox = new VBox(topSep, sp, bottomSep);
                 VBox.setVgrow(sp, Priority.ALWAYS);

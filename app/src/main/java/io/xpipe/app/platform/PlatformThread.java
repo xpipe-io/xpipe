@@ -5,15 +5,20 @@ import io.xpipe.app.issue.ErrorEventFactory;
 
 import javafx.application.Platform;
 import javafx.beans.InvalidationListener;
+import javafx.beans.Observable;
+import javafx.beans.WeakListener;
 import javafx.beans.value.ChangeListener;
 import javafx.beans.value.ObservableValue;
+import javafx.collections.FXCollections;
 import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 
 import lombok.NonNull;
+import lombok.Value;
 
 import java.util.*;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 @SuppressWarnings("unchecked")
 public class PlatformThread {
@@ -27,9 +32,7 @@ public class PlatformThread {
 
             @Override
             public synchronized void addListener(ChangeListener<? super T> listener) {
-                ChangeListener<? super T> l = (c, o, n) -> {
-                    PlatformThread.runLaterIfNeeded(() -> listener.changed(c, o, n));
-                };
+                ChangeListener<? super T> l = new SyncChangeListener<>(listener);
 
                 changeListenerMap.put(listener, l);
                 ov.addListener(l);
@@ -50,9 +53,7 @@ public class PlatformThread {
 
             @Override
             public synchronized void addListener(InvalidationListener listener) {
-                InvalidationListener l = o -> {
-                    PlatformThread.runLaterIfNeeded(() -> listener.invalidated(o));
-                };
+                InvalidationListener l = new SyncInvalidationListener(listener);
 
                 invListenerMap.put(listener, l);
                 ov.addListener(l);
@@ -79,9 +80,7 @@ public class PlatformThread {
 
             @Override
             public synchronized void addListener(ListChangeListener<? super T> listener) {
-                ListChangeListener<? super T> l = (lc) -> {
-                    PlatformThread.runLaterIfNeeded(() -> listener.onChanged(lc));
-                };
+                ListChangeListener<? super T> l = new SyncListChangeListener<>(ol, listener);
 
                 listChangeListenerMap.put(listener, l);
                 ol.addListener(l);
@@ -242,9 +241,7 @@ public class PlatformThread {
 
             @Override
             public synchronized void addListener(InvalidationListener listener) {
-                InvalidationListener l = o -> {
-                    PlatformThread.runLaterIfNeeded(() -> listener.invalidated(o));
-                };
+                InvalidationListener l = new SyncInvalidationListener(listener);
 
                 invListenerMap.put(listener, l);
                 ol.addListener(l);
@@ -259,6 +256,171 @@ public class PlatformThread {
             }
         };
         return obs;
+    }
+
+    private static boolean wasGarbageCollected(Object listener) {
+        return listener instanceof WeakListener w && w.wasGarbageCollected();
+    }
+
+    @Value
+    private static class SyncChangeListener<T> implements ChangeListener<T>, WeakListener {
+
+        ChangeListener<? super T> listener;
+
+        @Override
+        public void changed(ObservableValue<? extends T> observable, T oldValue, T newValue) {
+            if (wasGarbageCollected()) {
+                observable.removeListener(this);
+                return;
+            }
+
+            runLaterIfNeeded(() -> listener.changed(observable, oldValue, newValue));
+        }
+
+        @Override
+        public boolean wasGarbageCollected() {
+            return PlatformThread.wasGarbageCollected(listener);
+        }
+    }
+
+    @Value
+    private static class SyncInvalidationListener implements InvalidationListener, WeakListener {
+
+        InvalidationListener listener;
+
+        @Override
+        public void invalidated(Observable observable) {
+            if (wasGarbageCollected()) {
+                observable.removeListener(this);
+                return;
+            }
+
+            runLaterIfNeeded(() -> listener.invalidated(observable));
+        }
+
+        @Override
+        public boolean wasGarbageCollected() {
+            return PlatformThread.wasGarbageCollected(listener);
+        }
+    }
+
+    @Value
+    private static class SyncListChangeListener<T> implements ListChangeListener<T>, WeakListener {
+
+        ObservableList<T> source;
+        ListChangeListener<? super T> listener;
+
+        @Override
+        public void onChanged(Change<? extends T> c) {
+            if (wasGarbageCollected()) {
+                source.removeListener(this);
+                return;
+            }
+
+            if (Platform.isFxApplicationThread()) {
+                runLaterIfNeeded(() -> listener.onChanged(c));
+                return;
+            }
+
+            // A change is only valid during the callback, so capture its state before deferring it
+            var snapshot = SnapshotChange.of(c);
+            runLaterIfNeeded(() -> listener.onChanged(snapshot));
+        }
+
+        @Override
+        public boolean wasGarbageCollected() {
+            return PlatformThread.wasGarbageCollected(listener);
+        }
+    }
+
+    private static final class SnapshotChange<T> extends ListChangeListener.Change<T> {
+
+        @Value
+        private static class Part<T> {
+            int from;
+            int to;
+            List<T> removed;
+            int[] permutation;
+            boolean updated;
+        }
+
+        private final List<Part<T>> parts;
+        private int cursor = -1;
+
+        private SnapshotChange(ObservableList<T> list, List<Part<T>> parts) {
+            super(list);
+            this.parts = parts;
+        }
+
+        static <T> SnapshotChange<T> of(ListChangeListener.Change<? extends T> c) {
+            var parts = new ArrayList<Part<T>>();
+            c.reset();
+            while (c.next()) {
+                var permutation = new int[0];
+                if (c.wasPermutated()) {
+                    permutation = new int[c.getTo() - c.getFrom()];
+                    for (int i = c.getFrom(); i < c.getTo(); i++) {
+                        permutation[i - c.getFrom()] = c.getPermutation(i);
+                    }
+                }
+                parts.add(new Part<>(
+                        c.getFrom(),
+                        c.getTo(),
+                        List.copyOf(c.getRemoved()),
+                        permutation,
+                        c.wasUpdated()));
+            }
+            c.reset();
+            var list = FXCollections.unmodifiableObservableList(
+                    FXCollections.observableArrayList(new ArrayList<T>(c.getList())));
+            return new SnapshotChange<>(list, parts);
+        }
+
+        private Part<T> current() {
+            if (cursor < 0 || cursor >= parts.size()) {
+                throw new IllegalStateException("Invalid Change state: next() must be called before inspecting the Change.");
+            }
+            return parts.get(cursor);
+        }
+
+        @Override
+        public boolean next() {
+            if (cursor + 1 >= parts.size()) {
+                return false;
+            }
+            cursor++;
+            return true;
+        }
+
+        @Override
+        public void reset() {
+            cursor = -1;
+        }
+
+        @Override
+        public int getFrom() {
+            return current().getFrom();
+        }
+
+        @Override
+        public int getTo() {
+            return current().getTo();
+        }
+
+        @Override
+        public List<T> getRemoved() {
+            return current().getRemoved();
+        }
+
+        @Override
+        protected int[] getPermutation() {
+            return current().getPermutation();
+        }
+
+        @Override
+        public boolean wasUpdated() {
+            return current().isUpdated();
+        }
     }
 
     public static boolean canRunPlatform() {
@@ -349,7 +511,13 @@ public class PlatformThread {
                 latch.countDown();
             });
             try {
-                latch.await();
+                // Stop waiting if the platform thread becomes unavailable in the meantime,
+                // e.g. if it is blocked by an external shutdown. Otherwise, this would wait forever
+                while (!latch.await(20, TimeUnit.MILLISECONDS)) {
+                    if (!canRunPlatform()) {
+                        break;
+                    }
+                }
             } catch (InterruptedException ignored) {
             }
         } else {

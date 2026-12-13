@@ -21,6 +21,8 @@ import io.xpipe.app.util.*;
 
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.SimpleObjectProperty;
+import javafx.beans.value.ChangeListener;
+import javafx.beans.value.ObservableValue;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
@@ -58,52 +60,58 @@ public class StoreCreationDialog {
             Consumer<DataStoreEntry> c,
             boolean confirmChanges) {
         StoreCreationConsumer consumer = (newE, validated) -> {
-            ThreadHelper.runAsync(() -> {
-                if (!addToStorage) {
-                    DataStorage.get().carryOverEntryMetadata(e, newE);
-                    DataStorage.get().updateEntry(e, newE);
-                    c.accept(e);
-                    return;
+            if (!addToStorage) {
+                DataStorage.get().carryOverEntryMetadata(e, newE);
+                DataStorage.get().updateEntry(e, newE);
+                c.accept(e);
+                return e;
+            }
+
+            var inStorage = DataStorage.get().getStoreEntries().contains(e);
+            if (inStorage && DataStorage.get().getEffectiveReadOnlyState(e)) {
+                ErrorEventFactory.fromMessage("Unable to save changes as " + e.getName() + " is read-only")
+                        .expected()
+                        .handle();
+                return null;
+            }
+
+            if (!inStorage) {
+                DataStorage.get().addStoreEntryIfNotPresent(newE);
+            } else {
+                var wasChanged = !e.getStore().equals(newE.getStore());
+                var madeValid = !e.getValidity().isUsable() && newE.getValidity().isUsable();
+
+                // We might still have changed some auxiliary config value
+                // So, always force an update, regardless of wasChanged
+                DataStorage.get().carryOverEntryMetadata(e, newE);
+                DataStorage.get().updateEntry(e, newE);
+
+                if (wasChanged
+                        && madeValid
+                        && validated
+                        && e.getProvider().shouldShowScan()
+                        && AppPrefs.get()
+                                .openConnectionSearchWindowOnConnectionCreation()
+                                .get()) {
+                    ScanDialog.showSingleAsync(e);
                 }
+            }
 
-                if (!DataStorage.get().getStoreEntries().contains(e)
-                        || DataStorage.get().getEffectiveReadOnlyState(e)) {
-                    DataStorage.get().addStoreEntryIfNotPresent(newE);
-                } else {
-                    var wasChanged = !e.getStore().equals(newE.getStore());
-                    var madeValid =
-                            !e.getValidity().isUsable() && newE.getValidity().isUsable();
-
-                    // We might still have changed some auxiliary config value
-                    // So, always force an update, regardless of wasChanged
-                    DataStorage.get().carryOverEntryMetadata(e, newE);
-                    DataStorage.get().updateEntry(e, newE);
-
-                    if (wasChanged
-                            && madeValid
-                            && validated
-                            && e.getProvider().shouldShowScan()
-                            && AppPrefs.get()
-                                    .openConnectionSearchWindowOnConnectionCreation()
-                                    .get()) {
-                        ScanDialog.showSingleAsync(e);
-                    }
-                }
-
-                if (switchCategory) {
-                    // Select new category if needed
-                    var cat = DataStorage.get()
-                            .getStoreCategoryIfPresent(e.getCategoryUuid())
-                            .orElseThrow();
+            if (switchCategory) {
+                // Select new category if needed
+                // The category might have been removed while the dialog was open
+                var cat = DataStorage.get().getStoreCategoryIfPresent(e.getCategoryUuid());
+                if (cat.isPresent()) {
                     PlatformThread.runLaterIfNeeded(() -> {
                         StoreViewState.get()
                                 .selectCategoryIntoViewIfNeeded(
-                                        StoreViewState.get().getCategoryWrapper(cat));
+                                        StoreViewState.get().getCategoryWrapper(cat.get()));
                     });
                 }
+            }
 
-                c.accept(e);
-            });
+            c.accept(e);
+            return inStorage ? e : newE;
         };
         return show(e.getName(), DataStoreProvider.byStore(base), base, v -> true, consumer, true, e, confirmChanges);
     }
@@ -125,8 +133,9 @@ public class StoreCreationDialog {
             boolean selectCategory) {
         var prov = base != null ? DataStoreProvider.byStore(base) : null;
         StoreCreationConsumer consumer = (e, validated) -> {
+            DataStoreEntry returned = null;
             try {
-                var returned = DataStorage.get().addStoreEntryIfNotPresent(e);
+                returned = DataStorage.get().addStoreEntryIfNotPresent(e);
                 listener.accept(returned);
                 if (validated
                         && e.getProvider().shouldShowScan()
@@ -138,18 +147,20 @@ public class StoreCreationDialog {
 
                 if (selectCategory) {
                     // Select new category if needed
-                    var cat = DataStorage.get()
-                            .getStoreCategoryIfPresent(e.getCategoryUuid())
-                            .orElseThrow();
-                    PlatformThread.runLaterIfNeeded(() -> {
-                        StoreViewState.get()
-                                .selectCategoryIntoViewIfNeeded(
-                                        StoreViewState.get().getCategoryWrapper(cat));
-                    });
+                    // The category might have been removed while the dialog was open
+                    var cat = DataStorage.get().getStoreCategoryIfPresent(e.getCategoryUuid());
+                    if (cat.isPresent()) {
+                        PlatformThread.runLaterIfNeeded(() -> {
+                            StoreViewState.get()
+                                    .selectCategoryIntoViewIfNeeded(
+                                            StoreViewState.get().getCategoryWrapper(cat.get()));
+                        });
+                    }
                 }
             } catch (Exception ex) {
                 ErrorEventFactory.fromThrowable(ex).handle();
             }
+            return returned;
         };
         return show(
                 name,
@@ -196,7 +207,10 @@ public class StoreCreationDialog {
     private static void showNotice() {
         var shown = AppCache.getBoolean("creationMinimizeDialogShown", false);
         if (!shown) {
-            AppDialog.information("creationMinimizeNotice");
+            var modal = ModalOverlay.of(
+                    "creationMinimizeNoticeTitle", AppDialog.dialogTextKey("creationMinimizeNoticeContent"));
+            modal.addButton(ModalButton.ok());
+            AppDialog.show(modal);
             AppCache.update("creationMinimizeDialogShown", true);
         }
     }
@@ -225,14 +239,27 @@ public class StoreCreationDialog {
             showNotice();
         });
 
-        AppLayoutModel.get().getSelected().addListener((observable, oldValue, newValue) -> {
-            if (model.getFinished().get() || !modal.isShowing()) {
-                return;
-            }
+        AppLayoutModel.get().getSelected().addListener(new ChangeListener<>() {
+            @Override
+            public void changed(
+                    ObservableValue<? extends AppLayoutModel.Entry> observable,
+                    AppLayoutModel.Entry oldValue,
+                    AppLayoutModel.Entry newValue) {
+                var gone = !modal.isShowing()
+                        && !AppLayoutModel.get().getQueueEntries().contains(queueEntry);
+                if (model.getFinished().get() || gone) {
+                    observable.removeListener(this);
+                    return;
+                }
 
-            modal.hide();
-            AppLayoutModel.get().showQueueEntry(queueEntry);
-            showNotice();
+                if (!modal.isShowing()) {
+                    return;
+                }
+
+                modal.hide();
+                AppLayoutModel.get().showQueueEntry(queueEntry);
+                showNotice();
+            }
         });
         modal.setRequireCloseButtonForClose(true);
 

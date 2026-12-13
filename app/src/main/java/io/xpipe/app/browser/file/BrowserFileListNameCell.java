@@ -3,11 +3,9 @@ package io.xpipe.app.browser.file;
 import io.xpipe.app.browser.icon.BrowserIconManager;
 import io.xpipe.app.comp.base.LazyTextFieldComp;
 import io.xpipe.app.comp.base.PrettyImageHelper;
-import io.xpipe.app.fs.FileEntry;
 import io.xpipe.app.fs.FileKind;
 import io.xpipe.app.platform.InputHelper;
 import io.xpipe.app.platform.Listeners;
-import io.xpipe.app.platform.MenuHelper;
 import io.xpipe.app.platform.PlatformThread;
 import io.xpipe.app.util.BooleanScope;
 import io.xpipe.app.util.ContextMenuWrapper;
@@ -29,8 +27,13 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.util.Subscription;
 
 import atlantafx.base.controls.Spacer;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 
 class BrowserFileListNameCell extends TableCell<BrowserEntry, String> {
 
@@ -100,24 +103,37 @@ class BrowserFileListNameCell extends TableCell<BrowserEntry, String> {
     }
 
     private void setupShortcuts(TableView<BrowserEntry> tableView, ButtonBase quickAccess, Label textDisplay) {
-        InputHelper.onExactKeyCode(tableView, KeyCode.RIGHT, false, event -> {
+        // Table refreshes discard cells by removing them from the scene, so only keep handlers on the table while attached
+        var subscriptions = new ArrayList<Subscription>();
+        sceneProperty().subscribe(scene -> {
+            subscriptions.forEach(Subscription::unsubscribe);
+            subscriptions.clear();
+            if (scene != null) {
+                subscriptions.addAll(registerShortcuts(tableView, quickAccess, textDisplay));
+            }
+        });
+    }
+
+    private List<Subscription> registerShortcuts(
+            TableView<BrowserEntry> tableView, ButtonBase quickAccess, Label textDisplay) {
+        var right = InputHelper.onExactKeyCode(tableView, KeyCode.RIGHT, false, event -> {
             var selected = fileList.getSelection();
             if (selected.size() == 1 && selected.getFirst() == getTableRow().getItem()) {
                 quickAccess.fire();
                 event.consume();
             }
         });
-        InputHelper.onExactKeyCode(tableView, KeyCode.SPACE, true, event -> {
+        var space = InputHelper.onExactKeyCode(tableView, KeyCode.SPACE, true, event -> {
             // Don't show when renaming files
             if (fileList.getEditing().getValue() != null) {
                 return;
             }
 
-            if (!typedSelection.get().isEmpty()) {
-                var selection = typedSelection.get() + " ";
+            if (typedSelection.get() != null) {
+                var selection = (typedSelection.get() + " ").toLowerCase(Locale.ROOT);
                 var found = fileList.getShown().getValue().stream()
                         .filter(browserEntry ->
-                                browserEntry.getFileName().toLowerCase().startsWith(selection))
+                                browserEntry.getFileName().toLowerCase(Locale.ROOT).startsWith(selection))
                         .findFirst();
                 // Ugly fix to prevent space from showing the menu when there is a file matching
                 // Due to the table view input map, these events always get sent and consumed, not allowing us to
@@ -134,6 +150,7 @@ class BrowserFileListNameCell extends TableCell<BrowserEntry, String> {
                 event.consume();
             }
         });
+        return List.of(right, space);
     }
 
     private void setupRename(BrowserFileListModel fileList, TextField textField) {

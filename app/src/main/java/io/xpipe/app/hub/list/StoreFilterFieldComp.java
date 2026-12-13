@@ -14,6 +14,7 @@ import io.xpipe.app.util.ObservableSubscriber;
 import javafx.beans.binding.Bindings;
 import javafx.geometry.Bounds;
 import javafx.scene.Cursor;
+import javafx.scene.control.Button;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.Region;
@@ -43,6 +44,32 @@ public class StoreFilterFieldComp extends SimpleRegionBuilder {
         popover.setArrowLocation(Popover.ArrowLocation.TOP_CENTER);
         popover.setAutoHide(!AppPrefs.get().limitedTouchscreenMode().get());
 
+        var menuButton = new IconButtonComp("mdi2a-animation-play");
+        menuButton.describe(d -> d.nameKey("quickConnect"));
+        menuButton.style("quick-connect-button");
+        menuButton.apply(struc -> {
+            struc.getStyleClass().remove(Styles.FLAT);
+        });
+        menuButton.prefWidth(30);
+
+        var fieldComp = RegionBuilder.of(() -> createField(state, popover));
+        var inputGroup = new InputGroupComp(List.of(fieldComp, menuButton));
+        inputGroup.setMainReference(fieldComp);
+        inputGroup.prefHeight(47);
+        inputGroup.minHeight(47);
+        inputGroup.apply(struc -> {
+            var field = (CustomTextField) struc.getChildren().get(0);
+            var button = (Button) struc.getChildren().get(1);
+            button.setOnAction(e -> {
+                Bounds bounds = field.localToScreen(field.getBoundsInLocal());
+                popover.show(field, bounds.getMinX() + (field.getWidth() / 1.5), bounds.getMaxY() - 4.0);
+                e.consume();
+            });
+        });
+        return inputGroup.build();
+    }
+
+    private CustomTextField createField(StoreFilterState state, Popover popover) {
         var field = new CustomTextField();
 
         filterTrigger.subscribe(() -> {
@@ -141,22 +168,6 @@ public class StoreFilterFieldComp extends SimpleRegionBuilder {
             state.getFieldText().setValue(n != null && n.length() > 0 ? n : null);
         });
 
-        var menuButton = new IconButtonComp("mdi2a-animation-play", () -> {
-            Bounds bounds = field.localToScreen(field.getBoundsInLocal());
-            popover.show(field, bounds.getMinX() + (field.getWidth() / 1.5), bounds.getMaxY() - 4.0);
-        });
-        menuButton.describe(d -> d.nameKey("quickConnect"));
-        menuButton.style("quick-connect-button");
-        menuButton.apply(struc -> {
-            struc.getStyleClass().remove(Styles.FLAT);
-        });
-        menuButton.prefWidth(30);
-
-        var fieldComp = RegionBuilder.of(() -> field);
-        var inputGroup = new InputGroupComp(List.of(fieldComp, menuButton));
-        inputGroup.setMainReference(fieldComp);
-        inputGroup.prefHeight(47);
-        inputGroup.minHeight(47);
-        return inputGroup.build();
+        return field;
     }
 }

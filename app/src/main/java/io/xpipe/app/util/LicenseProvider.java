@@ -49,10 +49,5 @@ public abstract class LicenseProvider {
                     .findFirst()
                     .orElseThrow(() -> ExtensionException.corrupt("Missing license provider"));
         }
-
-        @Override
-        public boolean initForCli() {
-            return false;
-        }
     }
 }

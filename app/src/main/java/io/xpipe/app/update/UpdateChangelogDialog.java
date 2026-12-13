@@ -1,6 +1,5 @@
 package io.xpipe.app.update;
 
-import io.xpipe.app.comp.RegionBuilder;
 import io.xpipe.app.comp.base.MarkdownComp;
 import io.xpipe.app.comp.base.ModalButton;
 import io.xpipe.app.comp.base.ModalOverlay;
@@ -62,10 +61,7 @@ public class UpdateChangelogDialog {
         }
         shown = true;
 
-        var comp = RegionBuilder.of(() -> {
-            var markdown = new MarkdownComp(update.getRawDescription(), s -> s, false).build();
-            return markdown;
-        });
+        var comp = new MarkdownComp(update.getRawDescription(), s -> s, false);
         var modal = ModalOverlay.of("updateChangelogAlertTitle", comp.prefWidth(600), null);
         modal.addButton(ModalButton.ok());
         AppDialog.show(modal);

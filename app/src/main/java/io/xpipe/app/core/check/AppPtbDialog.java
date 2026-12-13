@@ -12,7 +12,7 @@ public class AppPtbDialog {
             return;
         }
 
-        if (AppProperties.get().isAotTrainMode()) {
+        if (AppProperties.get().getRunMode().isUnattended()) {
             return;
         }
 

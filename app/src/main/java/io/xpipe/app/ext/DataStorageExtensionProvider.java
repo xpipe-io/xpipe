@@ -13,7 +13,7 @@ public abstract class DataStorageExtensionProvider {
         return ALL;
     }
 
-    public void storageInit() {}
+    public void storageInit() throws Exception {}
 
     public static class Loader implements ModuleLayerLoader {
 
@@ -21,14 +21,8 @@ public abstract class DataStorageExtensionProvider {
         public void init(ModuleLayer layer) {
             ALL = ServiceLoader.load(layer, DataStorageExtensionProvider.class).stream()
                     .map(ServiceLoader.Provider::get)
-                    .sorted(Comparator.comparing(
-                            scanProvider -> scanProvider.getClass().getName()))
+                    .sorted(Comparator.comparing(p -> p.getClass().getName()))
                     .collect(Collectors.toList());
-        }
-
-        @Override
-        public boolean initForCli() {
-            return false;
         }
     }
 }

@@ -41,6 +41,7 @@ open module io.xpipe.ext.base {
             HostAddressSwitchBranchProvider,
             LocalIdentityConvertHubLeafProvider,
             MultiIdentityConvertHubLeafProvider,
+            ModeIdentityConvertHubLeafProvider,
             MultiIdentitySwitchBranchProvider,
             RunBackgroundScriptActionProvider,
             RunHubBatchScriptActionProvider,
@@ -74,6 +75,7 @@ open module io.xpipe.ext.base {
             LocalIdentityStoreProvider,
             SyncedIdentityStoreProvider,
             MultiIdentityStoreProvider,
+            ModeIdentityStoreProvider,
             AbstractHostStoreProvider;
     provides DataStorageExtensionProvider with ScriptValidDataStorageProvider, PredefinedScriptDataStorageProvider;
 }

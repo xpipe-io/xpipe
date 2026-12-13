@@ -93,7 +93,7 @@ public class ErrorHandlerDialog {
     private static Region createStackTraceContent(ErrorEvent event) {
         if (event.getThrowable() != null) {
             String stackTrace = Deobfuscator.deobfuscateToString(event.getThrowable());
-            if (event.getThrowable() instanceof ProcessOutputException pex) {
+            if (event.getThrowable() instanceof ProcessOutputException pex && pex.getMessage() != null) {
                 stackTrace = stackTrace.replace(event.getThrowable().getMessage(), pex.getDetailedMessage());
             }
             stackTrace = stackTrace.replace("\t", "");

@@ -3,7 +3,6 @@ package io.xpipe.app.action;
 import io.xpipe.app.util.Base64Helper;
 import io.xpipe.app.util.JacksonMapper;
 
-import lombok.SneakyThrows;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -40,7 +39,6 @@ public class ActionUrls {
         return List.of("~" + enc);
     }
 
-    @SneakyThrows
     public static String toUrl(AbstractAction action) {
         if (!(action instanceof SerializableAction sa)) {
             return null;

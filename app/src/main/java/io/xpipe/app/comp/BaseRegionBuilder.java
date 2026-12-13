@@ -1,6 +1,8 @@
 package io.xpipe.app.comp;
 
+import io.xpipe.app.core.AppFontSizes;
 import io.xpipe.app.platform.BindingsHelper;
+import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.PlatformThread;
 
 import javafx.beans.value.ObservableValue;
@@ -46,12 +48,44 @@ public abstract class BaseRegionBuilder<T extends Region, B extends BaseRegionBu
         return apply(struc -> {
             var region = struc;
             BindingsHelper.preserve(region, o);
-            o.subscribe(n -> {
+            Listeners.subscribeWithScene(region, o, n -> {
                 PlatformThread.runLaterIfNeeded(() -> {
                     region.setVisible(n);
                 });
             });
         });
+    }
+
+    public B fontXs() {
+        return apply(AppFontSizes::xs);
+    }
+
+    public B fontSm() {
+        return apply(AppFontSizes::sm);
+    }
+
+    public B fontBase() {
+        return apply(AppFontSizes::base);
+    }
+
+    public B fontLg() {
+        return apply(AppFontSizes::lg);
+    }
+
+    public B fontXl() {
+        return apply(AppFontSizes::xl);
+    }
+
+    public B fontXxl() {
+        return apply(AppFontSizes::xxl);
+    }
+
+    public B fontXxxl() {
+        return apply(AppFontSizes::xxxl);
+    }
+
+    public B fontTitle() {
+        return apply(AppFontSizes::title);
     }
 
     public B padding(Insets insets) {
@@ -62,7 +96,7 @@ public abstract class BaseRegionBuilder<T extends Region, B extends BaseRegionBu
         return apply(struc -> {
             var region = struc;
             BindingsHelper.preserve(region, o);
-            o.subscribe(n -> {
+            Listeners.subscribeWithScene(region, o, n -> {
                 PlatformThread.runLaterIfNeeded(() -> {
                     region.setDisable(n);
                 });
@@ -78,7 +112,7 @@ public abstract class BaseRegionBuilder<T extends Region, B extends BaseRegionBu
         return apply(struc -> {
             var region = struc;
             BindingsHelper.preserve(region, o);
-            o.subscribe(n -> {
+            Listeners.subscribeWithScene(region, o, n -> {
                 PlatformThread.runLaterIfNeeded(() -> {
                     if (!n) {
                         region.setVisible(true);

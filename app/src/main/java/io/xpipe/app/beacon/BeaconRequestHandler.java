@@ -12,6 +12,7 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import lombok.SneakyThrows;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -42,8 +43,7 @@ public class BeaconRequestHandler<T> implements HttpHandler {
 
         if (beaconInterface.requiresEnabledApi()
                 && !AppPrefs.get().enableHttpApi().get()) {
-            var ex = new BeaconServerException("HTTP API is not enabled in the settings menu");
-            writeError(exchange, ex, 403);
+            writeError(exchange, new BeaconClientErrorResponse("HTTP API is not enabled in the settings menu"), 403);
             return;
         }
 
@@ -55,12 +55,12 @@ public class BeaconRequestHandler<T> implements HttpHandler {
             }
 
             var token = auth.replace("Bearer ", "");
-            var session = AppBeaconServer.get().getSessions().stream()
-                    .filter(s -> AppBeaconServer.secretEquals(s.getToken(), token))
-                    .findFirst()
-                    .orElse(null);
-            if (session == null) {
-                writeError(exchange, new BeaconClientErrorResponse("Unknown token"), 403);
+            // The API key can be used directly as well, like for the MCP server
+            var authorized = AppBeaconServer.secretEquals(AppPrefs.get().apiKeyString(), token)
+                    || AppBeaconServer.get().getSessions().stream()
+                            .anyMatch(s -> AppBeaconServer.secretEquals(s.getToken(), token));
+            if (!authorized) {
+                writeError(exchange, new BeaconClientErrorResponse("Authorization with API key or token failed"), 403);
                 return;
             }
         }
@@ -88,9 +88,6 @@ public class BeaconRequestHandler<T> implements HttpHandler {
                     } else {
                         try {
                             var tree = JacksonMapper.getDefault().readTree(read);
-                            if (AppProperties.get().isPrintBeaconMessages()) {
-                                TrackEvent.trace("Parsed raw request:\n" + tree.toPrettyString());
-                            }
                             var emptyRequestClass = tree.isEmpty()
                                     && beaconInterface.getRequestClass().getDeclaredFields().length == 0;
                             object = emptyRequestClass
@@ -102,7 +99,8 @@ public class BeaconRequestHandler<T> implements HttpHandler {
                             throw new BeaconClientException(formatRequestParseError(ex));
                         }
                         if (AppProperties.get().isPrintBeaconMessages()) {
-                            TrackEvent.trace("Parsed request object:\n" + object);
+                            TrackEvent.trace("Parsed request object:\n"
+                                    + getLogMapper().valueToTree(object).toPrettyString());
                         }
                     }
                 }
@@ -137,14 +135,8 @@ public class BeaconRequestHandler<T> implements HttpHandler {
             writeError(exchange, new BeaconServerErrorResponse(cause, link), 500);
             return;
         } catch (IOException ex) {
-            // Handle serialization errors as normal exceptions and other IO exceptions as assuming that the connection
-            // is broken
-            if (!ex.getClass().getName().contains("jackson")) {
-                ErrorEventFactory.fromThrowable(ex).omit().expected().handle();
-            } else {
-                ErrorEventFactory.fromThrowable(ex).omit().expected().handle();
-                writeError(exchange, new BeaconClientErrorResponse(formatRequestParseError(ex)), 400);
-            }
+            // Failing to read the request body means that the connection is broken
+            ErrorEventFactory.fromThrowable(ex).omit().expected().handle();
             return;
         } catch (Throwable other) {
             var event = ErrorEventFactory.fromThrowable(other).omit().expected().handle();
@@ -156,14 +148,9 @@ public class BeaconRequestHandler<T> implements HttpHandler {
         try {
             var emptyResponseClass = beaconInterface.getResponseClass().getDeclaredFields().length == 0;
             if (!emptyResponseClass && response != null) {
-                var redact = AppPrefs.get() == null
-                        || !AppPrefs.get().developerMode().getValue()
-                        || !AppPrefs.get().developerShowSensitiveCommands().get();
-                var mapper = redact ? JacksonMapper.getRedactedSecretMapper() : JacksonMapper.getUnredactSecretMapper();
                 if (AppProperties.get().isPrintBeaconMessages()) {
-                    TrackEvent.trace("Sending response:\n" + response);
                     TrackEvent.trace("Sending raw response:\n"
-                            + mapper.valueToTree(response).toPrettyString());
+                            + getLogMapper().valueToTree(response).toPrettyString());
                 }
                 var bytes = JacksonMapper.getDefault()
                         .valueToTree(response)
@@ -188,7 +175,17 @@ public class BeaconRequestHandler<T> implements HttpHandler {
         }
     }
 
-    private static String formatRequestParseError(Exception ex) {
+    private static boolean shouldRedactSecrets() {
+        return AppPrefs.get() == null
+                || !AppPrefs.get().developerMode().getValue()
+                || !AppPrefs.get().developerShowSensitiveCommands().get();
+    }
+
+    private static JsonMapper getLogMapper() {
+        return shouldRedactSecrets() ? JacksonMapper.getRedactedSecretMapper() : JacksonMapper.getUnredactSecretMapper();
+    }
+
+    public static String formatRequestParseError(Exception ex) {
         // Make deserialization error message more readable
         var message = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
         return message.replace("$RequestBuilder", "")
@@ -202,14 +199,38 @@ public class BeaconRequestHandler<T> implements HttpHandler {
 
     private void writeError(HttpExchange exchange, Object errorMessage, int code) {
         try {
-            var bytes =
-                    JacksonMapper.getDefault().writeValueAsString(errorMessage).getBytes(StandardCharsets.UTF_8);
+            byte[] bytes;
+            try {
+                bytes = serializeError(errorMessage);
+            } catch (JacksonException ex) {
+                // Otherwise, the client would only see a closed connection without any status code
+                ErrorEventFactory.fromThrowable(ex).omit().expected().handle();
+                exchange.sendResponseHeaders(code, -1);
+                return;
+            }
+
             exchange.sendResponseHeaders(code, bytes.length);
             try (OutputStream os = exchange.getResponseBody()) {
                 os.write(bytes);
             }
         } catch (IOException ex) {
             ErrorEventFactory.fromThrowable(ex).omit().expected().handle();
+        }
+    }
+
+    private static byte[] serializeError(Object errorMessage) {
+        try {
+            return JacksonMapper.getDefault().writeValueAsBytes(errorMessage);
+        } catch (JacksonException ex) {
+            if (!(errorMessage instanceof BeaconServerErrorResponse r)) {
+                throw ex;
+            }
+
+            // Arbitrary exceptions can have fields that are not serializable, so only keep the message
+            ErrorEventFactory.fromThrowable(ex).omit().expected().handle();
+            var plain = new BeaconServerErrorResponse(
+                    new BeaconServerException(r.getError().getMessage()), r.getDocumentationLink());
+            return JacksonMapper.getDefault().writeValueAsBytes(plain);
         }
     }
 

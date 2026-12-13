@@ -14,6 +14,7 @@ import io.xpipe.app.util.GuiDialog;
 import io.xpipe.app.util.JacksonMapper;
 import io.xpipe.app.util.LicenseProvider;
 
+import javafx.application.Platform;
 import javafx.beans.property.*;
 import javafx.beans.value.ChangeListener;
 import javafx.beans.value.ObservableValue;
@@ -123,12 +124,14 @@ public class OptionsBuilder {
                 new SimpleObjectProperty<>(selectedIndex.getValue() != -1 ? list.get(selectedIndex.getValue()) : null);
         selected.addListener((observable, oldValue, newValue) -> {
             selectedIndex.setValue(newValue != null ? list.indexOf(newValue) : -1);
-            if (newValue != null) {
-                validatorList.get(list.indexOf(newValue)).validate();
-            }
         });
         selectedIndex.addListener((observable, oldValue, newValue) -> {
             selected.setValue(selectedIndex.getValue() != -1 ? list.get(newValue.intValue()) : null);
+            Platform.runLater(() -> {
+                if (selectedIndex.getValue() != -1) {
+                    validatorList.get(selectedIndex.getValue()).validate();
+                }
+            });
         });
         var pane = new ChoicePaneComp(list, selected);
         if (transformer != null) {
@@ -238,13 +241,14 @@ public class OptionsBuilder {
     public OptionsBuilder title(String titleKey) {
         finishCurrent();
         entries.add(new OptionsComp.Entry(
-                null, null, null, new LabelComp(AppI18n.observable(titleKey)).style("title-header")));
+                null, null, null, new LabelComp(AppI18n.observable(titleKey)).style("title-header").fontXxl()));
         return this;
     }
 
     public OptionsBuilder title(ObservableValue<String> title) {
         finishCurrent();
-        entries.add(new OptionsComp.Entry(null, null, null, new LabelComp(title).style("title-header")));
+        entries.add(new OptionsComp.Entry(
+                null, null, null, new LabelComp(title).style("title-header").fontXxl()));
         return this;
     }
 
@@ -299,7 +303,7 @@ public class OptionsBuilder {
     }
 
     public OptionsBuilder disable() {
-        lastCompHeadReference.disable(new SimpleBooleanProperty(true));
+        lastCompHeadReference.disable(new ReadOnlyBooleanWrapper(true));
         return this;
     }
 
@@ -309,7 +313,16 @@ public class OptionsBuilder {
     }
 
     public OptionsBuilder hide(boolean b) {
-        return hide(new SimpleBooleanProperty(b));
+        return hide(new ReadOnlyBooleanWrapper(b));
+    }
+
+    public OptionsBuilder show(boolean b) {
+        return show(new ReadOnlyBooleanWrapper(b));
+    }
+
+    public OptionsBuilder show(ObservableValue<Boolean> b) {
+        lastCompHeadReference.show(b);
+        return this;
     }
 
     public OptionsBuilder hide(ObservableValue<Boolean> b) {
@@ -318,7 +331,7 @@ public class OptionsBuilder {
     }
 
     public OptionsBuilder disable(boolean b) {
-        lastCompHeadReference.disable(new SimpleBooleanProperty(b));
+        lastCompHeadReference.disable(new ReadOnlyBooleanWrapper(b));
         return this;
     }
 
@@ -361,15 +374,15 @@ public class OptionsBuilder {
     }
 
     public OptionsBuilder addStaticString(Object o) {
-        return addStaticString(new SimpleStringProperty(o != null ? o.toString() : null));
+        return addStaticString(new ReadOnlyStringWrapper(o != null ? o.toString() : null));
     }
 
     public OptionsBuilder addStaticString(ObservableValue<String> s) {
         var prop = new SimpleStringProperty();
         s.subscribe(prop::set);
-        var comp = new TextFieldComp(prop, false);
-        BindingsHelper.preserve(comp, s);
+        var comp = new TextFieldComp(prop);
         comp.apply(struc -> {
+            BindingsHelper.preserve(struc, s);
             struc.setEditable(false);
             struc.setOpacity(0.9);
             struc.setFocusTraversable(false);
@@ -379,7 +392,7 @@ public class OptionsBuilder {
     }
 
     public OptionsBuilder addString(Property<String> prop) {
-        var comp = new TextFieldComp(prop, false);
+        var comp = new TextFieldComp(prop);
         pushComp(comp);
         props.add(prop);
         return this;

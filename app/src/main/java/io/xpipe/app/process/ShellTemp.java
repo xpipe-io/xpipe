@@ -7,6 +7,7 @@ import io.xpipe.app.util.FilePath;
 import io.xpipe.app.util.OsType;
 
 import java.io.IOException;
+import java.util.Locale;
 
 public class ShellTemp {
 
@@ -39,7 +40,7 @@ public class ShellTemp {
                 if (hasChmod) {
                     var chmodSuccess = proc.command("chmod 700 " + proc.getShellDialect().fileArgument(base)).executeAndCheck();
                     if (!chmodSuccess) {
-                        throw new IOException("Unexpected directory ownership and permissions for " + base);
+                        throw ErrorEventFactory.expected(new IOException("Unexpected directory ownership and permissions for " + base));
                     }
                 }
             } else {
@@ -50,14 +51,14 @@ public class ShellTemp {
                         var split = lsOut.get().split("\\s+");
                         if (split.length >= 3) {
                             if (!split[2].equals("0")) {
-                                throw new IOException("Unexpected directory ownership for " + base);
+                                throw ErrorEventFactory.expected(new IOException("Unexpected directory ownership for " + base));
                             }
 
                             var hasChmod = proc.view().findProgram("chmod").isPresent();
                             if (hasChmod) {
                                 var chmodSuccess = proc.command("chmod 700 " + proc.getShellDialect().fileArgument(base)).executeAndCheck();
                                 if (!chmodSuccess) {
-                                    throw new IOException("Unexpected directory ownership and permissions for " + base);
+                                    throw ErrorEventFactory.expected(new IOException("Unexpected directory ownership and permissions for " + base));
                                 }
                             }
                         }
@@ -75,9 +76,8 @@ public class ShellTemp {
             return false;
         }
 
-        var d = sc.getShellDialect();
         var systemTemp = sc.getSystemTemporaryDirectory();
-        var hasValidTemp = d.directoryExists(sc, systemTemp.toString()).executeAndCheck()
+        var hasValidTemp = sc.view().directoryExists(systemTemp)
                 && checkDirectoryPermissions(sc, systemTemp.toString());
 
         // We only really need temp for cmd
@@ -109,7 +109,7 @@ public class ShellTemp {
                 try {
                     sc.view().touch(sessionFile);
                 } catch (ProcessOutputException pex) {
-                    if (!pex.getOutput().toLowerCase().contains("no space left on device")) {
+                    if (!pex.getOutput().toLowerCase(Locale.ROOT).contains("no space left on device")) {
                         throw pex;
                     }
                 }
@@ -140,7 +140,7 @@ public class ShellTemp {
                             .add("Remove-Item",
                                     "-Recurse",
                                     "-Force")
-                            .addFile(dir))
+                            .addCmdletFile(dir))
                     .executeAndCheck();
         } else {
             sc.command(CommandBuilder.of()

@@ -1,5 +1,6 @@
 package io.xpipe.app.hub.creation;
 
+import io.xpipe.app.comp.base.OptionsComp;
 import io.xpipe.app.hub.action.impl.OpenHubMenuLeafProvider;
 import io.xpipe.app.hub.entry.StoreChangeConfirmation;
 import io.xpipe.app.hub.list.StoreViewState;
@@ -7,6 +8,7 @@ import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.platform.SimpleValidator;
 import io.xpipe.app.platform.Validator;
 import io.xpipe.app.storage.DataStorage;
+import io.xpipe.app.storage.DataStorageElement;
 import io.xpipe.app.storage.DataStoreCategory;
 import io.xpipe.app.storage.DataStoreEntry;
 import io.xpipe.app.store.DataStore;
@@ -35,12 +37,15 @@ import java.util.function.Predicate;
 public class StoreCreationModel {
 
     ObjectProperty<DataStore> initialStore = new SimpleObjectProperty<>();
+    // The existing store as rebuilt by the dialog, which can differ from the stored one, e.g. by filled in defaults
+    ObjectProperty<DataStore> initialExistingStore = new SimpleObjectProperty<>();
     Property<DataStoreProvider> provider;
     ObjectProperty<DataStore> store;
     Predicate<DataStoreProvider> filter;
     BooleanProperty busy = new SimpleBooleanProperty();
     Property<Validator> validator = new SimpleObjectProperty<>(new SimpleValidator());
     BooleanProperty finished = new SimpleBooleanProperty();
+    ObjectProperty<GuiDialog> activeDialog = new SimpleObjectProperty<>();
     BooleanProperty showing = new SimpleBooleanProperty();
     ObservableValue<DataStoreEntry> entry;
     BooleanProperty skippable = new SimpleBooleanProperty();
@@ -167,39 +172,15 @@ public class StoreCreationModel {
                 name));
     }
 
+    void onStoreDialogBuilt(boolean showsExistingStore) {
+        initialStore.setValue(store.getValue());
+        if (showsExistingStore && existingEntry != null && initialExistingStore.getValue() == null) {
+            initialExistingStore.setValue(store.getValue());
+        }
+    }
+
     private DataStoreCategory getTargetCategory(UUID baseCategory) {
-        var targetCategory = baseCategory != null
-                ? baseCategory
-                : DataStorage.get().getSelectedCategory().getUuid();
-        var rootCategory = DataStorage.get()
-                .getRootCategory(DataStorage.get()
-                        .getStoreCategoryIfPresent(targetCategory)
-                        .orElse(DataStorage.get().getAllConnectionsCategory()));
-
-        // Don't put it in the wrong root category
-        if ((provider.getValue().getCreationCategory() != null
-                && !provider.getValue().getCreationCategory().getCategory().equals(rootCategory.getUuid()))) {
-            targetCategory = provider.getValue().getCreationCategory().getCategory();
-        }
-
-        // Don't use the all connections category
-        if (targetCategory.equals(DataStorage.get().getAllConnectionsCategory().getUuid())) {
-            targetCategory = DataStorage.get().getDefaultConnectionsCategory().getUuid();
-        }
-
-        // Don't use the all scripts category
-        if (targetCategory.equals(DataStorage.get().getAllScriptsCategory().getUuid())) {
-            targetCategory = DataStorage.CUSTOM_SCRIPTS_CATEGORY_UUID;
-        }
-
-        // Don't use the all identities category
-        if (targetCategory.equals(DataStorage.get().getAllIdentitiesCategory().getUuid())) {
-            targetCategory = DataStorage.LOCAL_IDENTITIES_CATEGORY_UUID;
-        }
-
-        // Custom category stuff
-        targetCategory = provider.getValue().getTargetCategory(store.getValue(), targetCategory);
-        return DataStorage.get().getStoreCategoryIfPresent(targetCategory).orElseThrow();
+        return DataStorage.get().getTargetCategory(provider.getValue(), store.getValue(), baseCategory);
     }
 
     ObservableBooleanValue canConnect() {
@@ -252,7 +233,10 @@ public class StoreCreationModel {
             return true;
         }
 
-        if (!existingEntry.getStore().equals(store.getValue())) {
+        var baseline = initialExistingStore.getValue() != null
+                ? initialExistingStore.getValue()
+                : existingEntry.getStore();
+        if (!baseline.equals(store.getValue())) {
             return true;
         }
 
@@ -269,6 +253,7 @@ public class StoreCreationModel {
     boolean confirmChangesIfNeeded() {
         if (!confirmChanges
                 || existingEntry == null
+                || existingEntry.getValidity() != DataStoreEntry.Validity.COMPLETE
                 || !DataStorage.get().getStoreEntries().contains(existingEntry)
                 || DataStorage.get().getEffectiveReadOnlyState(existingEntry)) {
             return true;
@@ -292,6 +277,7 @@ public class StoreCreationModel {
         }
 
         if (!validator.getValue().validate()) {
+            OptionsComp.scrollToFirstFailedCheck(validator.getValue());
             var msg = validator
                     .getValue()
                     .getValidationResult()
@@ -322,9 +308,19 @@ public class StoreCreationModel {
                 return;
             }
 
+            // The validation can modify the store, e.g. when accepting additional ssh options
+            DataStorageElement.Listener storeListener = () -> {
+                var updated = currentEntry.getStore();
+                Platform.runLater(() -> {
+                    if (updated != null && !finished.get() && !updated.equals(store.getValue())) {
+                        store.setValue(updated);
+                    }
+                });
+            };
             try (var ignored = new BooleanScope(busy).exclusive().start()) {
                 DataStorage.get().addStoreEntryInProgress(currentEntry);
-                validate();
+                currentEntry.addListener(storeListener);
+                validate(currentEntry);
 
                 // If the validation happens while the dialog is minimized, remove queue entry
                 var queueEntry = StoreCreationQueueEntry.findExisting(existingEntry);
@@ -333,8 +329,9 @@ public class StoreCreationModel {
                 }
 
                 // The dialog might be completely closed, then discard changes
+                // Updating the store property recreates the entry binding, so commit the entry that was validated
                 if (showing.get() || queueEntry.isPresent()) {
-                    commit(true);
+                    commit(currentEntry, true);
                 }
             } catch (Throwable ex) {
                 if (ex instanceof ValidationException) {
@@ -351,6 +348,7 @@ public class StoreCreationModel {
                 }
                 event.handle();
             } finally {
+                currentEntry.removeListener(storeListener);
                 if (DataStorage.get() != null) {
                     DataStorage.get().removeStoreEntryInProgress(currentEntry);
                 }
@@ -358,8 +356,8 @@ public class StoreCreationModel {
         });
     }
 
-    private void validate() throws Throwable {
-        var s = entry.getValue().getStore();
+    private void validate(DataStoreEntry currentEntry) throws Throwable {
+        var s = currentEntry.getStore();
         if (s == null) {
             return;
         }
@@ -388,12 +386,22 @@ public class StoreCreationModel {
     }
 
     void commit(boolean validated) {
+        commit(entry.getValue(), validated);
+    }
+
+    private void commit(DataStoreEntry committedEntry, boolean validated) {
         if (finished.get()) {
             return;
         }
 
         finished.setValue(true);
-        consumer.consume(entry.getValue(), validated);
+        var dialog = activeDialog.get();
+        ThreadHelper.runAsync(() -> {
+            var stored = consumer.consume(committedEntry, validated);
+            if (stored != null && dialog != null && dialog.getOnFinish() != null) {
+                dialog.getOnFinish().accept(stored);
+            }
+        });
     }
 
     public String storeTypeNameKey() {

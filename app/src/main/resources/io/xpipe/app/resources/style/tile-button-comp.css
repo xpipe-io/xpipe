@@ -13,6 +13,6 @@
     -fx-background-color: derive(-color-neutral-muted, 25%);
 }
 
-.tile-button-comp:hover, .root:key-navigation .tile-button-comp:focused {
+.tile-button-comp:hover, .root .tile-button-comp:focused:key-focused {
     -fx-background-color: -color-neutral-muted;
 }

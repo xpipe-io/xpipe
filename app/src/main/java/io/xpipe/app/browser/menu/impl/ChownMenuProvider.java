@@ -13,6 +13,7 @@ import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.fs.FileKind;
 import io.xpipe.app.platform.LabelGraphic;
 
+import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.value.ObservableValue;
 import javafx.scene.control.TextField;
@@ -123,7 +124,7 @@ public class ChownMenuProvider implements BrowserMenuBranchProvider {
 
         @Override
         public ObservableValue<String> getName(BrowserFileSystemTabModel model, List<BrowserEntry> entries) {
-            return new SimpleStringProperty(owner);
+            return new ReadOnlyStringWrapper(owner);
         }
 
         @Override
@@ -162,13 +163,13 @@ public class ChownMenuProvider implements BrowserMenuBranchProvider {
                             })
                             .prefWidth(350));
             modal.withDefaultButtons(() -> {
-                if (user.getValue() == null) {
+                if (user.getValue() == null || user.getValue().isBlank()) {
                     return;
                 }
 
                 var builder = ChownActionProvider.Action.builder();
                 builder.initEntries(model, entries);
-                builder.owner(user.getValue());
+                builder.owner(user.getValue().strip());
                 builder.recursive(recursive);
                 var action = builder.build();
                 action.executeAsync();

@@ -2,13 +2,14 @@ package io.xpipe.app.comp.base;
 
 import io.xpipe.app.comp.RegionBuilder;
 import io.xpipe.app.core.AppI18n;
+import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.MenuHelper;
 import io.xpipe.app.platform.PlatformThread;
 import io.xpipe.app.util.Translatable;
 
 import javafx.application.Platform;
 import javafx.beans.property.Property;
-import javafx.beans.property.SimpleObjectProperty;
+import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.value.ObservableValue;
 import javafx.collections.FXCollections;
 import javafx.scene.control.ComboBox;
@@ -18,7 +19,6 @@ import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.experimental.FieldDefaults;
 
-import java.lang.ref.WeakReference;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,7 +35,7 @@ public class ChoiceComp<T> extends RegionBuilder<ComboBox<T>> {
 
     public ChoiceComp(Property<T> value, Map<T, ObservableValue<String>> range, boolean includeNone) {
         this.value = value;
-        this.range = new SimpleObjectProperty<>(range);
+        this.range = new ReadOnlyObjectWrapper<>(range);
         this.includeNone = includeNone;
     }
 
@@ -47,11 +47,8 @@ public class ChoiceComp<T> extends RegionBuilder<ComboBox<T>> {
         return new ChoiceComp<>(value, map, includeNone);
     }
 
-    @Override
-    public ComboBox<T> createSimple() {
-        var cb = MenuHelper.<T>createComboBox();
-
-        Supplier<StringConverter<T>> converter = () -> new StringConverter<>() {
+    private static <T> StringConverter<T> createConverter(ObservableValue<Map<T, ObservableValue<String>>> range) {
+        return new StringConverter<>() {
             @Override
             public String toString(T object) {
                 if (object == null) {
@@ -71,42 +68,47 @@ public class ChoiceComp<T> extends RegionBuilder<ComboBox<T>> {
                 throw new UnsupportedOperationException();
             }
         };
+    }
+
+    @Override
+    public ComboBox<T> createSimple() {
+        var cb = MenuHelper.<T>createComboBox();
+
+        var range = this.range;
+        Supplier<StringConverter<T>> converter = () -> createConverter(range);
         cb.setConverter(converter.get());
 
         // Reset converter on language change to force an update
         // This does not work properly in older JFX versions, see JDK-8384006
-        var ref = new WeakReference<>(cb);
-        AppI18n.activeLanguage().subscribe((v) -> {
-            var refValue = ref.get();
-            if (refValue != null) {
-                Platform.runLater(() -> {
-                    refValue.setConverter(converter.get());
-                });
-            }
-        });
-
-        range.subscribe(c -> {
-            PlatformThread.runLaterIfNeeded(() -> {
-                var list = FXCollections.observableArrayList(c.keySet());
-                if (!list.contains(null) && includeNone) {
-                    list.addFirst(null);
-                }
-
-                cb.getItems().setAll(list);
-
-                if (list.size() == 1) {
-                    value.setValue(list.getFirst());
-                } else if (list.isEmpty()) {
-                    value.setValue(null);
-                }
+        Listeners.subscribeWeak(cb, AppI18n.activeLanguage(), (box, v) -> {
+            Platform.runLater(() -> {
+                box.setConverter(converter.get());
             });
         });
 
         cb.valueProperty().addListener((observable, oldValue, newValue) -> {
             value.setValue(newValue);
         });
-        value.subscribe(val -> {
-            PlatformThread.runLaterIfNeeded(() -> cb.valueProperty().set(val));
+
+        var includeNone = this.includeNone;
+        Listeners.subscribeWeak(cb, value, range, (box, v, c) -> {
+            PlatformThread.runLaterIfNeeded(() -> {
+                var list = FXCollections.observableArrayList(c.keySet());
+                if (!list.contains(null) && includeNone) {
+                    list.addFirst(null);
+                }
+
+                box.getItems().setAll(list);
+
+                if (list.size() == 1) {
+                    v.setValue(list.getFirst());
+                } else if (list.isEmpty()) {
+                    v.setValue(null);
+                }
+            });
+        });
+        Listeners.subscribeWeak(cb, value, (box, val) -> {
+            PlatformThread.runLaterIfNeeded(() -> box.valueProperty().set(val));
         });
 
         cb.getStyleClass().add("choice-comp");

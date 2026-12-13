@@ -24,11 +24,11 @@ public class KrdcVncClient implements ExternalApplicationType.LinuxApplication, 
 
     @Override
     public void launch(VncLaunchConfig configuration) throws Exception {
-        launch(CommandBuilder.of().addQuoted("vnc://" + configuration.getHost() + ":" + configuration.getPort()));
+        launch(CommandBuilder.of().addQuoted("vnc://" + configuration.getBracketedHost() + ":" + configuration.getPort()));
     }
 
     @Override
-    public boolean supportsPasswords() {
+    public boolean supportsPasswordPassing() {
         return false;
     }
 

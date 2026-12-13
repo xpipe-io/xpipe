@@ -1,6 +1,7 @@
 package io.xpipe.app.hub.entry;
 
 import io.xpipe.app.core.AppSizeBreakpoints;
+import io.xpipe.app.storage.DataStorage;
 import io.xpipe.app.storage.DataStoreEntry;
 import io.xpipe.app.store.DataStore;
 
@@ -8,6 +9,7 @@ import lombok.Value;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 @Value
 public class StoreEntryActionProviderSelectionState {
@@ -21,6 +23,8 @@ public class StoreEntryActionProviderSelectionState {
     DataStore store;
     boolean compact;
     boolean template;
+    // Some actions are only applicable depending on the existing children
+    Set<DataStoreEntry> children;
     int changeCounter;
 
     public static void externalChange() {
@@ -41,6 +45,7 @@ public class StoreEntryActionProviderSelectionState {
                 entry.getStore(),
                 AppSizeBreakpoints.compactMode().get(),
                 entry.isTemplate(),
+                Set.copyOf(DataStorage.get().getStoreChildren(entry)),
                 externalChangeCounter);
     }
 }

@@ -31,7 +31,7 @@ public class BrowserFileListFilterComp extends RegionStructureBuilder<HBox, Brow
     @Override
     public Structure createBase() {
         var expanded = new SimpleBooleanProperty();
-        var text = new TextFieldComp(filterString, false).build();
+        var text = new TextFieldComp(filterString).build();
         var button = new Button();
         RegionDescriptor.builder()
                 .nameKey("search")

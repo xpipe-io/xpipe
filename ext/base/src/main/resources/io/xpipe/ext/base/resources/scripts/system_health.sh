@@ -1,24 +1,37 @@
-DELIMITER="-------------------------------------"
+# This script is sourced into the user's shell, so it has to be POSIX compliant and must not leave any variables behind
+_xpipe_delimiter="-------------------------------------"
 
-hostname -f &> /dev/null && printf "Hostname : $(hostname -f)\n" || printf "Hostname : $(hostname -s)\n"
+printf 'Hostname : %s\n' "$(hostname -f 2>/dev/null || hostname -s 2>/dev/null || uname -n)"
+printf 'Kernel Version : %s\n' "$(uname -r)"
+printf 'OS Architecture : %s\n' "$(uname -m)"
+printf 'System Uptime : %s\n' "$(uptime -p 2>/dev/null || uptime 2>/dev/null)"
+printf 'Current System Date & Time : %s\n' "$(date +%c)"
 
-echo -e "Kernel Version :" $(uname -r)
-echo "OS Architecture : $(arch)"
+if [ -r /proc/meminfo ]; then
+    printf 'Total Swap Memory in MiB : %s, in GiB : %s\n' \
+        "$(awk '/^SwapTotal:/ {print $2/1024}' /proc/meminfo)" \
+        "$(awk '/^SwapTotal:/ {print $2/1024/1024}' /proc/meminfo)"
+    printf 'Swap Free Memory in MiB : %s, in GiB : %s\n' \
+        "$(awk '/^SwapFree:/ {print $2/1024}' /proc/meminfo)" \
+        "$(awk '/^SwapFree:/ {print $2/1024/1024}' /proc/meminfo)"
+fi
 
-uptime -p &> /dev/null && echo -en "System Uptime : " $(uptime -p) || echo -en "System Uptime : " $(uptime)
-echo -e "\nCurrent System Date & Time : "$(date +%c)
+_xpipe_last_events="$(last -x 2>/dev/null)"
 
-echo -e "Total Swap Memory in MiB : "$(grep -w SwapTotal /proc/meminfo|awk '{print $2/1024}')", in GiB : "\
-$(grep -w SwapTotal /proc/meminfo|awk '{print $2/1024/1024}')
-echo -e "Swap Free Memory in MiB : "$(grep -w SwapFree /proc/meminfo|awk '{print $2/1024}')", in GiB : "\
-$(grep -w SwapFree /proc/meminfo|awk '{print $2/1024/1024}')
+printf '\n\nMost Recent 3 Reboots\n%s%s\n' "$_xpipe_delimiter" "$_xpipe_delimiter"
+_xpipe_events="$(printf '%s\n' "$_xpipe_last_events" | grep reboot | head -n 3)"
+if [ -n "$_xpipe_events" ]; then
+    printf '%s\n' "$_xpipe_events"
+else
+    printf 'No reboot events are recorded.\n'
+fi
 
-echo -e "\n\nMost Recent 3 Reboots"
-echo -e "$DELIMITER$DELIMITER"
-last -x 2> /dev/null|grep reboot 1> /dev/null && /usr/bin/last -x 2> /dev/null|grep reboot|head -3 || \
-echo -e "No reboot events are recorded."
+printf '\n\nMost Recent 3 Shutdowns\n%s%s\n' "$_xpipe_delimiter" "$_xpipe_delimiter"
+_xpipe_events="$(printf '%s\n' "$_xpipe_last_events" | grep shutdown | head -n 3)"
+if [ -n "$_xpipe_events" ]; then
+    printf '%s\n' "$_xpipe_events"
+else
+    printf 'No shutdown events are recorded.\n'
+fi
 
-echo -e "\n\nMost Recent 3 Shutdowns"
-echo -e "$DELIMITER$DELIMITER"
-last -x 2> /dev/null|grep shutdown 1> /dev/null && /usr/bin/last -x 2> /dev/null|grep shutdown|head -3 || \
-echo -e "No shutdown events are recorded."
+unset _xpipe_delimiter _xpipe_last_events _xpipe_events

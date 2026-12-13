@@ -37,7 +37,7 @@ public class StoreInfoExchange extends BeaconInterface<StoreInfoExchange.Request
         for (UUID uuid : msg.getStores()) {
             var e = DataStorage.get()
                     .getStoreEntryIfPresent(uuid)
-                    .orElseThrow(() -> new BeaconClientException("Unknown  store: " + uuid));
+                    .orElseThrow(() -> new BeaconClientException("Unknown store: " + uuid));
 
             var names = DataStorage.get()
                     .getStorePath(DataStorage.get()

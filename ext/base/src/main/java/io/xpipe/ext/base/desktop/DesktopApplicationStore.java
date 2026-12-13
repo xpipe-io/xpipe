@@ -1,9 +1,10 @@
 package io.xpipe.ext.base.desktop;
 
-import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.storage.DataStoreEntryRef;
 import io.xpipe.app.store.DataStore;
 import io.xpipe.app.store.DataStoreDependencies;
+import io.xpipe.app.util.FilePath;
+import io.xpipe.app.util.ValidationException;
 import io.xpipe.app.util.Validators;
 
 import com.fasterxml.jackson.annotation.JsonTypeName;
@@ -20,7 +21,7 @@ import java.util.List;
 public class DesktopApplicationStore implements DataStore {
 
     DataStoreEntryRef<DesktopBaseStore> desktop;
-    String path;
+    FilePath path;
     String arguments;
 
     @Override
@@ -33,12 +34,9 @@ public class DesktopApplicationStore implements DataStore {
         Validators.nonNull(desktop);
         Validators.isType(desktop, DesktopBaseStore.class);
         desktop.checkComplete();
+        if (!desktop.getStore().supportsDesktopAccess()) {
+            throw new ValidationException("Connection " + desktop.get().getName() + " does not support desktop access");
+        }
         Validators.nonNull(path);
-    }
-
-    public CommandBuilder getFullCommand() {
-        var builder = CommandBuilder.of().addFile(path).add(arguments != null ? " " + arguments : "");
-        builder = desktop.getStore().getUsedDesktopDialect().launchAsync(builder, true);
-        return builder;
     }
 }

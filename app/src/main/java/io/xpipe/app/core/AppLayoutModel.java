@@ -13,6 +13,7 @@ import io.xpipe.app.hub.list.StoreViewState;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.issue.UserReportComp;
 import io.xpipe.app.platform.LabelGraphic;
+import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.PlatformThread;
 import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.prefs.AppPrefsComp;
@@ -40,7 +41,6 @@ import lombok.Getter;
 import lombok.Value;
 import lombok.experimental.NonFinal;
 import lombok.extern.jackson.Jacksonized;
-import org.int4.fx.builders.FX;
 import org.kordamp.ikonli.javafx.FontIcon;
 
 import java.time.Duration;
@@ -92,6 +92,7 @@ public class AppLayoutModel {
                 var prefs = AppPrefs.get();
                 if (prefs != null) {
                     prefs.save();
+                    prefs.notifyExit();
                 }
                 var storage = DataStorage.get();
                 if (storage != null) {
@@ -107,7 +108,6 @@ public class AppLayoutModel {
                                 showPrefsRestartDialog();
                             },
                             Duration.ofSeconds(1));
-                    AppPrefs.get().getRequiresRestart().set(false);
                 }
 
                 if (prefs != null && WebtopAppListManager.get() != null) {
@@ -123,9 +123,10 @@ public class AppLayoutModel {
             }
         });
 
-        AppPrefs.get().getRequiresRestart().addListener((observable, oldValue, newValue) -> {
-            if (newValue && !entries.get(2).equals(selected.getValue())) {
-                showPrefsRestartDialog();
+        // The flag might have already been set on startup before this model existed, e.g. by synced prefs
+        Listeners.subscribeWeak(this, AppPrefs.get().getRequiresRestart(), (model, newValue) -> {
+            if (newValue && !model.isSettingsActive()) {
+                model.showPrefsRestartDialog();
             }
         });
 
@@ -143,12 +144,12 @@ public class AppLayoutModel {
                     return false;
                 },
                 true);
-        AppSizeBreakpoints.compactMode().subscribe(v -> {
+        Listeners.subscribeWeak(this, AppSizeBreakpoints.compactMode(), (model, v) -> {
             if (v) {
-                showQueueEntry(toggleExpand);
+                model.showQueueEntry(toggleExpand);
                 portraitExpanded.set(false);
             } else {
-                hideQueueEntry(toggleExpand);
+                model.hideQueueEntry(toggleExpand);
                 portraitExpanded.set(true);
             }
         });
@@ -161,12 +162,22 @@ public class AppLayoutModel {
     }
 
     private void showPrefsRestartDialog() {
-        if (!AppOperationMode.isInShutdown()) {
-            var modal = ModalOverlay.of("prefsRestartTitle", AppDialog.dialogTextKey("prefsRestartContent"));
-            modal.addButton(ModalButton.cancel());
-            modal.addButton(new ModalButton("restart", () -> AppRestart.restart(), true, true));
-            modal.show();
+        if (AppOperationMode.isInShutdown()) {
+            return;
         }
+
+        var modal = ModalOverlay.of("prefsRestartTitle", AppDialog.dialogTextKey("prefsRestartContent"));
+        modal.addButton(ModalButton.cancel());
+        modal.addButton(new ModalButton("restart", () -> AppRestart.restart(), true, true));
+        // Showing it from a background thread blocks until it is closed
+        ThreadHelper.runAsync(() -> {
+            try {
+                modal.showAndWait();
+            } finally {
+                // Reset it so that later changes will show the dialog again
+                AppPrefs.get().getRequiresRestart().set(false);
+            }
+        });
     }
 
     public static void reset() {
@@ -266,7 +277,7 @@ public class AppLayoutModel {
                         new KeyCodeCombination(KeyCode.DIGIT3, KeyCombination.SHORTCUT_DOWN)),
                 new Entry(
                         AppI18n.observable("explorePlans"),
-                        new LabelGraphic.IconGraphic("mdi2p-professional-hexagon"),
+                        new LabelGraphic.IconGraphic("mdi2s-seal-variant"),
                         LicenseProvider.get().overviewPage(),
                         null,
                         null)));
@@ -289,16 +300,7 @@ public class AppLayoutModel {
                     AppI18n.observable("webtopAppList"),
                     new LabelGraphic.IconGraphic("mdi2a-archive-sync-outline"),
                     null,
-                    () -> WebtopAppListDialog.show(List.of()),
-                    null));
-            l.add(new Entry(
-                    AppI18n.observable("webtopMobileConnect"),
-                    new LabelGraphic.IconGraphic("mdi2c-cast-connected"),
-                    null,
-                    () -> {
-                        selectConnections();
-                        ProcModuleProvider.get().showLocalWebtopMobileConnectDialog();
-                    },
+                    () -> WebtopAppListDialog.show(List.of(), true),
                     null));
         }
 
@@ -363,13 +365,6 @@ public class AppLayoutModel {
 
         public static QueueEntry ofNotification(String nameKey, String icon) {
             return new QueueEntry(AppI18n.observable(nameKey), new LabelGraphic.IconGraphic(icon), () -> true);
-        }
-
-        public static QueueEntry ofNotification(String nameKey, String modalKey, String icon, boolean hideOnClick) {
-            return new QueueEntry(AppI18n.observable(nameKey), new LabelGraphic.IconGraphic(icon), () -> {
-                AppDialog.information(modalKey);
-                return hideOnClick;
-            });
         }
 
         public QueueEntry(ObservableValue<String> name, LabelGraphic icon, Supplier<Boolean> action) {

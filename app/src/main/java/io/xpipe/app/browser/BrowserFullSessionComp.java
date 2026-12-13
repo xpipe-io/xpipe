@@ -23,6 +23,8 @@ import javafx.beans.binding.Bindings;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleDoubleProperty;
 import javafx.beans.property.SimpleObjectProperty;
+import javafx.collections.ListChangeListener;
+import javafx.collections.MapChangeListener;
 import javafx.geometry.Insets;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCodeCombination;
@@ -192,11 +194,23 @@ public class BrowserFullSessionComp extends SimpleRegionBuilder {
         var cache = new HashMap<BrowserSessionTab, Region>();
         var splitStack = new StackComp(List.of());
         splitStack.apply(struc -> struc.setPickOnBounds(false));
+        Runnable cleanCache = () -> {
+            var all = model.getAllTabs();
+            cache.keySet().removeIf(browserSessionTab -> !all.contains(browserSessionTab));
+        };
+        model.getSessionEntries().addListener((ListChangeListener<? super BrowserSessionTab>) c -> {
+            PlatformThread.runLaterIfNeeded(cleanCache);
+        });
+        model.getSplits().addListener((MapChangeListener<? super BrowserSessionTab, ? super BrowserSessionTab>) c -> {
+            PlatformThread.runLaterIfNeeded(cleanCache);
+        });
+        model.getGlobalPinnedTab().addListener((observable, oldValue, newValue) -> {
+            PlatformThread.runLaterIfNeeded(cleanCache);
+        });
         splitStack.apply(struc -> {
             model.getEffectiveRightTab().subscribe((newValue) -> {
                 PlatformThread.runLaterIfNeeded(() -> {
-                    var all = model.getAllTabs();
-                    cache.keySet().removeIf(browserSessionTab -> !all.contains(browserSessionTab));
+                    cleanCache.run();
 
                     if (newValue == null) {
                         struc.setMinWidth(0);

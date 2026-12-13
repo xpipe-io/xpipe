@@ -15,12 +15,12 @@ public class ObservableSubscriber implements Observable {
     }
 
     @Override
-    public void addListener(InvalidationListener listener) {
+    public synchronized void addListener(InvalidationListener listener) {
         property.addListener(listener);
     }
 
     @Override
-    public void removeListener(InvalidationListener listener) {
+    public synchronized void removeListener(InvalidationListener listener) {
         property.removeListener(listener);
     }
 }

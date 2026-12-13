@@ -1,8 +1,10 @@
 package io.xpipe.app.terminal;
 
+import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.process.*;
 import io.xpipe.app.util.FilePath;
+import io.xpipe.app.util.HttpProxy;
 import io.xpipe.app.util.OsType;
 import io.xpipe.app.util.ThreadHelper;
 import io.xpipe.app.webtop.WebtopApp;
@@ -22,9 +24,7 @@ public class ZellijTerminalMultiplexer implements TerminalMultiplexer {
 
     @Override
     public boolean requiresUnixEnvironment() {
-        // TODO: It seems like zellij is still broken on Windows
-        // Check back later
-        return true;
+        return false;
     }
 
     @Override
@@ -39,8 +39,8 @@ public class ZellijTerminalMultiplexer implements TerminalMultiplexer {
     }
 
     @Override
-    public WebtopApp getRequiredWebtopApp() {
-        return WebtopApp.ZELLIJ;
+    public List<WebtopApp> getRequiredWebtopApps() {
+        return List.of(WebtopApp.ZELLIJ);
     }
 
     @Override
@@ -60,25 +60,81 @@ public class ZellijTerminalMultiplexer implements TerminalMultiplexer {
 
     @Override
     public void checkSupported(ShellControl sc) throws Exception {
-        CommandSupport.isInPathOrThrow(sc, "zellij");
+        ExecutableLookup.isInPathOrThrow(sc, "zellij");
     }
 
-    private String getPauseTiming() {
-        return OsType.ofLocal() == OsType.WINDOWS && ShellDialects.isPowershell(LocalShell.getDialect()) ? "1.5" : "0.5";
+    private int getPauseMillis() {
+        // zellij is prone to issues when running commands too fast after each other
+        // WSL in PowerShell seems to respond slower
+        return OsType.ofLocal() == OsType.WINDOWS && ShellDialects.isPowershell(LocalShell.getDialect())
+                && TerminalProxyManager.getProxy().isPresent() ? 1500 : 500;
+    }
+
+    private String getPaneInput(ShellControl sc, String command) {
+        return " " + command + sc.getShellDialect().getConcatenationOperator() + "exit";
+    }
+
+    private String getCwdArgument(ShellControl control) {
+        return TerminalMultiplexer.getPaneDirectory(control)
+                .map(dir -> " --cwd " + TerminalMultiplexer.literalArgument(control.getShellDialect(), dir))
+                .orElse("");
+    }
+
+    private String getEnterCommand(ShellControl sc) {
+        return "zellij -s xpipe action write " + (sc.getOsType() == OsType.WINDOWS ? "13" : "10");
+    }
+
+    private void createBackgroundSession(ShellControl sc) throws Exception {
+        var command = CommandBuilder.of().add("zellij", "attach", "--create-background", "xpipe");
+        if (sc.getOsType() != OsType.WINDOWS) {
+            sc.command(command).executeAndCheck();
+            return;
+        }
+
+        // Use the current shell to be able to write commands with the correct syntax into the panes
+        command.fixedEnvironment("SHELL", sc.getShellDialect().getExecutableName() + ".exe");
+        command.fixedEnvironment("TERM", "xterm-256color");
+        command.fixedEnvironment("COLORTERM", "truecolor");
+        command.fixedEnvironment(HttpProxy.getEnvironmentVariables());
+
+        // The zellij server and its panes inherit and use our stdio on Windows,
+        // so launch it from a hidden window that does not inherit any handles
+        // The local powershell can be the parent of this shell, which would block while this shell is active
+        var powershell = ShellDialects.isPowershell(sc)
+                ? sc
+                : LocalShell.getLocalPowershell()
+                        .orElseThrow(() -> new IllegalStateException("Unable to start local powershell"));
+        powershell.command(powershell.getShellDialect().launchAsync(command, false)).execute();
+
+        // We need to wait for the start as we launched it async
+        for (int i = 0; i < 100; i++) {
+            var sessions = sc.command(CommandBuilder.of().add("zellij", "list-sessions", "--short", "--no-formatting"))
+                    .readStdoutIfPossible();
+            if (sessions.isPresent() && sessions.get().lines().anyMatch(s -> s.strip().equals("xpipe"))) {
+                return;
+            }
+            ThreadHelper.sleep(100);
+        }
+
+        throw ErrorEventFactory.expected(
+                new IllegalStateException("The zellij session xpipe did not start within 10 seconds"));
     }
 
     @Override
-    public ShellScript launchForExistingSession(ShellControl control, TerminalLaunchConfiguration config) {
+    public ShellScript launchForExistingSession(ShellControl control, TerminalLaunchConfiguration config)
+            throws Exception {
+        createBackgroundSession(control);
+
+        var cwd = getCwdArgument(control);
         var l = new ArrayList<String>();
         var firstCommand =
                 config.getPanes().getFirst().getDialectLaunchCommand().buildSimple();
         l.addAll(List.of(
-                "zellij attach --create-background xpipe",
-                "zellij -s xpipe action new-tab --name "
-                        + control.getShellDialect().literalArgument(config.getColoredTitle()),
-                "zellij -s xpipe action write-chars -- " + control.getShellDialect().literalArgument(" " + firstCommand + ";exit"),
+                "zellij -s xpipe action new-tab" + cwd + " --name "
+                        + TerminalMultiplexer.literalArgument(control.getShellDialect(), config.getColoredTitle()),
+                "zellij -s xpipe action write-chars -- " + TerminalMultiplexer.literalArgument(control.getShellDialect(), getPaneInput(control, firstCommand)),
                 "zellij -s xpipe action clear",
-                "zellij -s xpipe action write 10"));
+                getEnterCommand(control)));
 
         if (config.getPanes().size() > 1) {
             var splitIterator =
@@ -94,11 +150,12 @@ public class ZellijTerminalMultiplexer implements TerminalMultiplexer {
                         : "--direction down";
                 l.addAll(List.of(
                         "zellij -s xpipe action new-pane " + directionString
+                                + cwd
                                 + " --name "
-                                + control.getShellDialect().literalArgument(config.getPanes().get(i).getTitle()),
-                        "zellij -s xpipe action write-chars -- " + control.getShellDialect().literalArgument(" " + iCommand + ";exit"),
+                                + TerminalMultiplexer.literalArgument(control.getShellDialect(), config.getPanes().get(i).getTitle()),
+                        "zellij -s xpipe action write-chars -- " + TerminalMultiplexer.literalArgument(control.getShellDialect(), getPaneInput(control, iCommand)),
                         "zellij -s xpipe action clear",
-                        "zellij -s xpipe action write 10",
+                        getEnterCommand(control),
                         "zellij -s xpipe action focus-next-pane"));
                 splitIterator.next();
             }
@@ -144,25 +201,29 @@ public class ZellijTerminalMultiplexer implements TerminalMultiplexer {
                 control.start();
                 sub.start();
                 sub.writeLine(sub.getShellDialect().prepareTerminalEnvironmentCommands(true));
-                sub.command(CommandBuilder.of().add("killall", "zellij")).executeAndCheck();
+                var kill = sub.getOsType() == OsType.WINDOWS
+                        ? CommandBuilder.of().add("taskkill", "/F", "/IM", "zellij.exe")
+                        : CommandBuilder.of().add("killall", "zellij");
+                sub.command(kill).executeAndCheck();
                 sub.command("zellij delete-session -f xpipe").execute();
             }
 
-            sub.command("zellij attach --create-background xpipe").executeAndCheck();
+            createBackgroundSession(sub);
         }
 
+        // Pause before each batch in Java, as there is no sleep command that works in all dialects
+        var pause = getPauseMillis();
+        var cwd = getCwdArgument(control);
+        var batches = new ArrayList<List<String>>();
+        batches.add(List.of("zellij -s xpipe action new-tab" + cwd + " --name "
+                + TerminalMultiplexer.literalArgument(control.getShellDialect(), config.getColoredTitle())));
+        batches.add(List.of("zellij -s xpipe action go-to-tab 2"));
         var asyncLines = new ArrayList<String>();
-        var pause = getPauseTiming();
+        batches.add(asyncLines);
         asyncLines.addAll(List.of(
-                "sleep " + pause,
-                "zellij -s xpipe action new-tab --name "
-                        + control.getShellDialect().literalArgument(config.getColoredTitle()),
-                "sleep " + pause,
-                "zellij -s xpipe action go-to-tab 2",
-                "sleep " + pause,
-                "zellij -s xpipe action write-chars -- " + control.getShellDialect().literalArgument(" " + firstCommand + ";exit"),
+                "zellij -s xpipe action write-chars -- " + TerminalMultiplexer.literalArgument(control.getShellDialect(), getPaneInput(control, firstCommand)),
                 "zellij -s xpipe action clear",
-                "zellij -s xpipe action write 10",
+                getEnterCommand(control),
                 "zellij -s xpipe action go-to-tab 1",
                 "zellij -s xpipe action close-tab"));
 
@@ -178,11 +239,11 @@ public class ZellijTerminalMultiplexer implements TerminalMultiplexer {
                         ? "--direction right"
                         : "--direction down";
                 asyncLines.addAll(List.of(
-                        "zellij -s xpipe action new-pane " + directionString + " --name "
-                                + control.getShellDialect().literalArgument(config.getPanes().get(i).getTitle()),
-                        "zellij -s xpipe action write-chars -- " + control.getShellDialect().literalArgument(" " + iCommand + ";exit"),
+                        "zellij -s xpipe action new-pane " + directionString + cwd + " --name "
+                                + TerminalMultiplexer.literalArgument(control.getShellDialect(), config.getPanes().get(i).getTitle()),
+                        "zellij -s xpipe action write-chars -- " + TerminalMultiplexer.literalArgument(control.getShellDialect(), getPaneInput(control, iCommand)),
                         "zellij -s xpipe action clear",
-                        "zellij -s xpipe action write 10",
+                        getEnterCommand(control),
                         "zellij -s xpipe action focus-next-pane"));
                 splitIterator.next();
             }
@@ -203,10 +264,14 @@ public class ZellijTerminalMultiplexer implements TerminalMultiplexer {
                 }
 
                 ThreadHelper.runFailableAsync(() -> {
-                    var command = control.command(String.join("\n", asyncLines));
                     // Zellij sometimes freezes
-                    command.killOnTimeout(CountDown.of().start(10_000));
-                    command.executeAndCheck();
+                    var countDown = CountDown.of().start(10_000 + batches.size() * pause);
+                    for (var batch : batches) {
+                        ThreadHelper.sleep(pause);
+                        var command = control.command(String.join("\n", batch));
+                        command.killOnTimeout(countDown);
+                        command.executeAndCheck();
+                    }
                 });
             }
         };

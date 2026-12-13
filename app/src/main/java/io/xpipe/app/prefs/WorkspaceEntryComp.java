@@ -9,8 +9,8 @@ import io.xpipe.app.core.window.AppDialog;
 import io.xpipe.app.platform.LabelGraphic;
 import io.xpipe.app.util.DesktopHelper;
 
+import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.beans.property.ReadOnlyStringWrapper;
-import javafx.beans.property.SimpleBooleanProperty;
 import javafx.scene.layout.Region;
 
 import java.util.List;
@@ -39,7 +39,7 @@ public class WorkspaceEntryComp extends SimpleRegionBuilder {
             }
         });
         delete.describe(d -> d.nameKey("delete"));
-        delete.hide(new SimpleBooleanProperty(current));
+        delete.hide(new ReadOnlyBooleanWrapper(current));
         var buttons = new HorizontalComp(List.of(view, delete));
         buttons.spacing(7);
         var header = workspace.getName()

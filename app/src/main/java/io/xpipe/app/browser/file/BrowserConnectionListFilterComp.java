@@ -38,9 +38,7 @@ public final class BrowserConnectionListFilterComp extends SimpleRegionBuilder {
                 .hgrow()
                 .maxWidth(10000)
                 .style(Styles.LEFT_PILL)
-                .apply(struc -> {
-                    AppFontSizes.base(struc);
-                });
+                .fontBase();
         var filter = FilterComp.ofStoreFilter(this.filter)
                 .style(Styles.RIGHT_PILL)
                 .minWidth(100)

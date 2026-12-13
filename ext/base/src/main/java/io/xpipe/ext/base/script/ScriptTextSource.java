@@ -42,7 +42,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
 @JsonSubTypes({
@@ -174,10 +173,6 @@ public interface ScriptTextSource {
 
         public void refresh() throws Exception {
             var path = getLocalPath();
-            if (Files.exists(path)) {
-                return;
-            }
-
             var req = HttpRequest.newBuilder().GET().uri(URI.create(url)).build();
             var r = HttpHelper.client().send(req, HttpResponse.BodyHandlers.ofString());
             HttpHelper.checkOrThrow(r);
@@ -235,7 +230,10 @@ public interface ScriptTextSource {
 
         @Override
         public void validate() throws Exception {
-            refresh();
+            // Enabling also validates, so don't require network access when a cached copy exists
+            if (!Files.exists(getLocalPath())) {
+                refresh();
+            }
             checkAvailable();
         }
 
@@ -323,6 +321,7 @@ public interface ScriptTextSource {
         @SneakyThrows
         public void checkComplete() {
             Validators.nonNull(ref);
+            Validators.nonNull(name);
             ref.checkComplete();
         }
 

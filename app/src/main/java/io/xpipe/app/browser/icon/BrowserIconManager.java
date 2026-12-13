@@ -18,8 +18,14 @@ public class BrowserIconManager {
         }
     }
 
+    public static synchronized void reset() {
+        BrowserIconFileType.reset();
+        BrowserIconDirectoryType.reset();
+        loaded = false;
+    }
+
     public static void loadIfNecessary(String s) {
-        var res = AppDisplayScale.hasOnlyDefaultDisplayScale() ? "24" : "40";
+        var res = AppDisplayScale.isDefaultUiScale() ? "24" : "40";
         var key = "browser/" + FilenameUtils.getBaseName(s) + "-" + res + ".png";
         if (AppImages.hasImage(key)) {
             return;

@@ -50,11 +50,21 @@ public class XPipeUrlProvider implements LauncherUrlProvider {
                 return null;
             }
 
-            var repo = new String(Base64Helper.fromBase64UrlString(uri.getPath()), StandardCharsets.UTF_8);
+            var path = uri.getPath() != null ? uri.getPath().replaceAll("^/+|/+$", "") : "";
+            if (path.isEmpty()) {
+                return null;
+            }
+
+            var repo = new String(Base64Helper.fromBase64UrlString(path), StandardCharsets.UTF_8);
             var currentRepo = AppPrefs.get().storageGitRemote().getValue();
             var alreadySynced = currentRepo != null && !currentRepo.isBlank();
             if (alreadySynced && !repo.equals(currentRepo)) {
                 AppDialog.information("syncUrlAlreadySynced");
+                return null;
+            }
+
+            if (alreadySynced && AppPrefs.get().enableGitStorage().get()) {
+                AppDialog.information("syncUrlAlreadyConnected");
                 return null;
             }
 

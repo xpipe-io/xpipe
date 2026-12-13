@@ -267,7 +267,7 @@ public final class BrowserFileSystemTabModel extends BrowserStoreSessionTab<File
 
         try {
             for (var e : all) {
-                var refresh = fileSystem.getFileInfo(e.getPath());
+                var refresh = fileSystem.getFileInfo(fileSystem, e.getPath());
                 fileList.updateEntry(e.getPath(), refresh.orElse(null));
             }
         } catch (Exception e) {
@@ -424,10 +424,10 @@ public final class BrowserFileSystemTabModel extends BrowserStoreSessionTab<File
             var directory = currentPath.get();
             var name = adjustedPath;
             // Only match whole executable names, e.g. shutdown should not be treated as sh
-            var firstWord = adjustedPath.strip().split("\\s+", 2)[0].toLowerCase();
+            var firstWord = adjustedPath.strip().split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
             ThreadHelper.runFailableAsync(() -> {
                 if (ShellDialects.getStartableDialects().stream().anyMatch(dialect -> {
-                    var executable = dialect.getExecutableName().toLowerCase();
+                    var executable = dialect.getExecutableName().toLowerCase(Locale.ROOT);
                     return firstWord.equals(executable) || firstWord.equals(executable + ".exe");
                 })) {
                     var sub = fileSystem.getShell().get().subShell();
@@ -618,13 +618,27 @@ public final class BrowserFileSystemTabModel extends BrowserStoreSessionTab<File
 
     public void openTerminalSync(String name, FilePath directory, ProcessControl processControl, boolean dockIfPossible)
             throws Exception {
+        openTerminalSync(
+                TerminalLaunch.builder()
+                        .entry(entry.get())
+                        .title(name)
+                        .directory(directory)
+                        .command(processControl)
+                        .request(UUID.randomUUID())
+                        .build(),
+                dockIfPossible);
+
+        // Restart connection as we will have to start it anyway, so we speed it up by doing it preemptively
+        startIfNeeded();
+    }
+
+    public void openTerminalSync(TerminalLaunch launch, boolean dockIfPossible) throws Exception {
         var dock = shouldLaunchSplitTerminal() && dockIfPossible;
-        var uuid = UUID.randomUUID();
         if (dock
                 && browserModel instanceof BrowserFullSessionModel fullSessionModel
                 && !(fullSessionModel.getSplits().get(this) instanceof BrowserTerminalDockTabModel)) {
             synchronized (terminalRequests) {
-                terminalRequests.add(uuid);
+                terminalRequests.add(launch.getRequest());
             }
             fullSessionModel.splitTab(this, new BrowserTerminalDockTabModel(browserModel, this, terminalRequests));
         }
@@ -633,17 +647,7 @@ public final class BrowserFileSystemTabModel extends BrowserStoreSessionTab<File
         var preferTabs = !TerminalDockHubManager.get().getDockModel().isRunning() && !wasTerminalDocked && !dock;
         wasTerminalDocked = wasTerminalDocked || dock;
 
-        TerminalLaunch.builder()
-                .entry(entry.get())
-                .title(name)
-                .directory(directory)
-                .command(processControl)
-                .request(uuid)
-                .preferTabs(preferTabs)
-                .launch();
-
-        // Restart connection as we will have to start it anyway, so we speed it up by doing it preemptively
-        startIfNeeded();
+        launch.toBuilder().preferTabs(preferTabs).build().launch();
     }
 
     public void backSync(int i) {

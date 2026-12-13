@@ -6,7 +6,7 @@ import io.xpipe.app.storage.DataStoreColor;
 import io.xpipe.app.storage.DataStoreEntryRef;
 import io.xpipe.app.store.DataStore;
 
-import javafx.beans.property.SimpleStringProperty;
+import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.beans.value.ObservableValue;
 
 import lombok.Getter;
@@ -33,7 +33,7 @@ public abstract class BrowserStoreSessionTab<T extends DataStore> extends Browse
 
     @Override
     public ObservableValue<String> getName() {
-        return new SimpleStringProperty(name);
+        return new ReadOnlyStringWrapper(name);
     }
 
     @Override

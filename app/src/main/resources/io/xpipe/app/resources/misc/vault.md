@@ -13,7 +13,7 @@ You have the option to fetch any sensitive information like passwords from outsi
 In case you choose to store passwords and other secrets within XPipe, all sensitive information is encrypted when it is saved with either:
 
 - A dynamically generated key file `vaultkey` (The data can then only be decrypted with that file present)
-- A custom passphrase that can be set for your user in the vault settings menu (This option can only as secure as the password you choose)
+- A custom passphrase that can be set for your user in the vault settings menu (This option can only be as secure as the password you choose)
 - Role-based secret encryption keys for team vaults (Data can only be decrypted by having access to a certain role and its secret key)
 
 See the vault access settings menu for configuring the vault access.
@@ -27,9 +27,10 @@ There is an available setting in the vault access settings menu to encrypt all c
 Nowadays, most providers require a personal access token (PAT) to authenticate from the command-line instead of traditional passwords.
 You can find common (PAT) pages here:
 - **GitHub**: [Personal access tokens (classic)](https://github.com/settings/tokens)
-- **GitLab**: [Personal access token](https://docs.gitlab.com/ee/user/profile/personal_access_tokens.html)
-- **BitBucket**: [Personal access token](https://support.atlassian.com/bitbucket-cloud/docs/access-tokens/)
+- **GitLab**: [Personal access token](https://docs.gitlab.com/user/profile/personal_access_tokens/)
+- **Bitbucket**: [Personal access token](https://support.atlassian.com/bitbucket-cloud/docs/access-tokens/)
 - **Gitea**: `Settings -> Applications -> Manage Access Tokens section`
+
 Set the token permission for repository to Read and Write. The rest of the token permissions can be set as Read.
 
 Even if your git client prompts you for a password, you should enter your token unless your provider still uses passwords.
@@ -48,7 +49,7 @@ Some modern git clients also take care of storing credentials automatically.
 By default, no connection categories are set to sync so that you have explicit control on what connections to commit.
 
 To have your connections of a category put inside your git repository, you first need to change its sync configuration.
-In your `Connections` tab under the category overview on the left side, you can open the category configuration menu either by right-clicking the category or click on the `⚙️` icon when hovering over the category, and then clicking on the `🔧` configure button.
+In your `Connections` tab under the category overview on the left side, you can open the category configuration menu either by right-clicking the category or clicking on the `⚙️` icon when hovering over the category, and then clicking on the `🔧` configure button.
 
 Then, set the `Sync with git repository` value to `Yes` to sync the category and connections to your git repository.
 This will add all syncable connections in that category to the git repository.

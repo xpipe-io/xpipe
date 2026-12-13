@@ -7,13 +7,16 @@ import io.xpipe.app.core.mode.AppOperationMode;
 import io.xpipe.app.hub.category.StoreCategoryDrag;
 import io.xpipe.app.hub.category.StoreCategoryDragComp;
 import io.xpipe.app.hub.category.StoreCategoryWrapper;
+import io.xpipe.app.hub.entry.StoreEntryActionProviderSelectionState;
 import io.xpipe.app.hub.entry.StoreEntryWrapper;
 import io.xpipe.app.hub.section.StoreSection;
 import io.xpipe.app.hub.section.StoreSectionSelector;
 import io.xpipe.app.hub.section.StoreSectionSortMode;
 import io.xpipe.app.hub.section.StoreSectionState;
+import io.xpipe.app.identity.IdentityMode;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.platform.DerivedObservableList;
+import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.PlatformThread;
 import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.storage.DataStorage;
@@ -22,6 +25,7 @@ import io.xpipe.app.storage.DataStoreCategory;
 import io.xpipe.app.storage.DataStoreEntry;
 import io.xpipe.app.store.DataStoreUsageCategory;
 import io.xpipe.app.util.GlobalTimer;
+import io.xpipe.app.util.ObservableSubscriber;
 
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
@@ -36,7 +40,6 @@ import javafx.scene.input.TransferMode;
 import javafx.scene.layout.Region;
 
 import lombok.Getter;
-import org.int4.fx.values.util.Trigger;
 
 import java.time.Duration;
 import java.util.*;
@@ -58,10 +61,12 @@ public class StoreViewState {
             DerivedObservableList.synchronizedArrayList(true);
 
     @Getter
-    private final Trigger<Void> entriesListVisibilityTrigger = Trigger.of();
+    private final ObservableSubscriber entriesListVisibilityTrigger = new ObservableSubscriber();
 
     @Getter
-    private final Trigger<Void> entriesListRefreshTrigger = Trigger.of();
+    private final ObservableSubscriber entriesListRefreshTrigger = new ObservableSubscriber();
+
+    private final ObservableSubscriber categoriesListVisibilityTrigger = new ObservableSubscriber();
 
     @Getter
     private final Property<StoreCategoryWrapper> activeCategory = new SimpleObjectProperty<>();
@@ -71,6 +76,12 @@ public class StoreViewState {
 
     @Getter
     private final BooleanProperty batchMode = new SimpleBooleanProperty(false);
+
+    @Getter
+    private final BooleanProperty agentMode = new SimpleBooleanProperty(false);
+
+    @Getter
+    private final ObjectProperty<IdentityMode> identityMode = new SimpleObjectProperty<>(IdentityMode.DEFAULT);
 
     @Getter
     private final DerivedObservableList<StoreEntryWrapper> batchModeSelection =
@@ -116,6 +127,7 @@ public class StoreViewState {
 
         INSTANCE = new StoreViewState();
         INSTANCE.initSortMode();
+        INSTANCE.initModes();
         INSTANCE.updateWrappers();
         INSTANCE.initSections();
         INSTANCE.updateWrappers();
@@ -139,6 +151,10 @@ public class StoreViewState {
             AppCache.update("sortMode", globalMode.getId());
         }
 
+        AppCache.update("agentMode", INSTANCE.agentMode.get());
+        AppCache.update("identityMode", INSTANCE.identityMode.getValue().getId());
+
+        StoreSectionSortMode.resetCaches();
         INSTANCE = null;
     }
 
@@ -205,7 +221,7 @@ public class StoreViewState {
         var drag = new StoreCategoryDrag(category, dragTarget);
         this.categoryDragOperation.setValue(drag);
 
-        categories.getList().forEach(c -> c.updateSingle());
+        updateAllCategories();
 
         Dragboard db = r.startDragAndDrop(TransferMode.ANY);
         db.setContent(Map.of(SECTION_DRAG_DATA_FORMAT, "dummy"));
@@ -217,12 +233,12 @@ public class StoreViewState {
     }
 
     public void setSectionDragTarget(StoreSectionDrag.Target target) {
-        var newOp = sectionDragOperation.getValue().withTarget(target);
+        var newOp = new StoreSectionDrag(sectionDragOperation.getValue().getSelection(), target);
         this.sectionDragOperation.setValue(newOp);
     }
 
     public void setCategoryDragTarget(StoreCategoryDrag.Target target) {
-        var newOp = categoryDragOperation.getValue().withTarget(target);
+        var newOp = new StoreCategoryDrag(categoryDragOperation.getValue().getSelection(), target);
         this.categoryDragOperation.setValue(newOp);
     }
 
@@ -233,7 +249,7 @@ public class StoreViewState {
     public void stopCategoryDrag() {
         this.categoryDragOperation.setValue(null);
 
-        categories.getList().forEach(c -> c.updateSingle());
+        updateAllCategories();
     }
 
     public ObservableIntegerValue entriesCount(Predicate<StoreEntryWrapper> filter, ObservableValue<?>... observables) {
@@ -307,8 +323,33 @@ public class StoreViewState {
         sortMode.setValue(globalMode != null ? globalMode : StoreSectionSortMode.INDEX_DESC);
     }
 
+    private void initModes() {
+        // The agent might have been removed in the meantime
+        var agentAvailable = AppPrefs.get() != null && AppPrefs.get().agent().getValue() != null;
+        agentMode.set(agentAvailable && AppCache.getBoolean("agentMode", false));
+        if (agentMode.get() && activeCategory.getValue().getRoot().equals(getAllScriptsCategory())) {
+            activeCategory.setValue(getAllConnectionsCategory());
+        }
+
+        String identity = AppCache.getNonNull("identityMode", String.class, () -> null);
+        if (identity != null) {
+            identityMode.setValue(IdentityMode.getById(identity).orElse(IdentityMode.DEFAULT));
+        }
+    }
+
+    // Category counts include the counts of the child categories, so children have to be updated first
+    public void updateAllCategories() {
+        var depths = new HashMap<StoreCategoryWrapper, Integer>();
+        for (var c : categories.getList()) {
+            depths.put(c, DataStorage.get().getCategoryParentHierarchy(c.getCategory()).size());
+        }
+        categories.getList().stream()
+                .sorted(Comparator.<StoreCategoryWrapper>comparingInt(c -> depths.get(c)).reversed())
+                .forEach(c -> c.updateSingle());
+    }
+
     public void updateWrappers() {
-        categories.getList().forEach(c -> c.updateSingle());
+        updateAllCategories();
         allEntries.getList().forEach(e -> e.update());
     }
 
@@ -341,14 +382,14 @@ public class StoreViewState {
         } catch (Exception exception) {
             var sectionState = new StoreSectionState(
                     FXCollections.observableArrayList(),
-                    Trigger.of(),
-                    Trigger.of(),
+                    new ObservableSubscriber(),
+                    new ObservableSubscriber(),
                     new ReadOnlyObjectWrapper<>(),
                     selector,
                     activeCategory,
                     FXCollections.emptyObservableList(),
-                    new SimpleObjectProperty<>(),
-                    new SimpleObjectProperty<>(),
+                    new ReadOnlyObjectWrapper<>(),
+                    new ReadOnlyObjectWrapper<>(),
                     new ReadOnlyBooleanWrapper(true));
             currentTopLevelSection = sectionState.getRootSection();
             ErrorEventFactory.fromThrowable(exception).handle();
@@ -363,9 +404,7 @@ public class StoreViewState {
 
     private void onFilterUpdate(StoreFilter newValue) {
         var all = getActiveCategory().getValue().getRoot();
-        categories.getList().forEach(e -> {
-            e.updateSingle();
-        });
+        updateAllCategories();
         var matchingCats = categories.getList().stream()
                 .filter(storeCategoryWrapper -> storeCategoryWrapper.getRoot().equals(all))
                 .filter(storeCategoryWrapper -> storeCategoryWrapper.getDirectContainedEntries().getList().stream()
@@ -416,6 +455,34 @@ public class StoreViewState {
             batchModeSelection.getList().clear();
         });
 
+        agentMode.addListener((observable, oldValue, newValue) -> {
+            // The scripts categories are hidden in agent mode
+            var active = activeCategory.getValue();
+            if (newValue && active != null && active.getRoot().equals(getAllScriptsCategory())) {
+                activeCategory.setValue(getAllConnectionsCategory());
+            }
+
+            // Some actions are not available in agent mode
+            StoreEntryActionProviderSelectionState.externalChange();
+            allEntries.getList().forEach(StoreEntryWrapper::updateActionProviders);
+
+            // Keep a mode that the user explicitly chose
+            if (newValue
+                    && identityMode.getValue().equals(IdentityMode.DEFAULT)
+                    && IdentityMode.getAll().contains(IdentityMode.AGENT)) {
+                identityMode.setValue(IdentityMode.AGENT);
+            } else if (!newValue && identityMode.getValue().equals(IdentityMode.AGENT)) {
+                identityMode.setValue(IdentityMode.DEFAULT);
+            }
+        });
+
+        // The shown information can depend on the identity mode, e.g. the active identity of a mode identity
+        identityMode.addListener((observable, oldValue, newValue) -> {
+            if (!oldValue.getId().equals(newValue.getId())) {
+                updateWrappers();
+            }
+        });
+
         sortMode.addListener((observable, oldValue, newValue) -> {
             batchModeSelection.getList().clear();
         });
@@ -461,7 +528,7 @@ public class StoreViewState {
         }
 
         PlatformThread.runLaterIfNeeded(() -> {
-            entriesListVisibilityTrigger.fire(null);
+            entriesListVisibilityTrigger.trigger();
         });
     }
 
@@ -471,7 +538,7 @@ public class StoreViewState {
         }
 
         PlatformThread.runLaterIfNeeded(() -> {
-            entriesListRefreshTrigger.fire(null);
+            entriesListRefreshTrigger.trigger();
         });
     }
 
@@ -487,32 +554,50 @@ public class StoreViewState {
                             wrapper = categoryWrapperMap.get(cat);
                         }
                         if (wrapper != null) {
-                            wrapper.getRenameTrigger().fire(null);
+                            wrapper.getRenameTrigger().trigger();
                         }
                     });
                 },
                 Duration.ofMillis(500));
     }
 
+    private void refreshIdentityMode() {
+        PlatformThread.runLaterIfNeeded(() -> {
+            var active = identityMode.getValue();
+            identityMode.setValue(IdentityMode.getById(active.getId()).orElse(IdentityMode.DEFAULT));
+        });
+    }
+
     private void addListeners() {
         if (AppPrefs.get() != null) {
-            AppPrefs.get().condenseConnectionDisplay().addListener((observable, oldValue, newValue) -> {
+            Listeners.listenWeak(this, AppPrefs.get().condenseConnectionDisplay(), (s, v) -> {
                 Platform.runLater(() -> {
-                    synchronized (this) {
-                        var l = new ArrayList<>(allEntries.getList());
-                        allEntries.getList().clear();
-                        allEntries.getList().setAll(l);
+                    synchronized (s) {
+                        var l = new ArrayList<>(s.allEntries.getList());
+                        s.allEntries.getList().clear();
+                        s.allEntries.getList().setAll(l);
                     }
                 });
             });
+
+            // Pick up renames of the active mode and fall back if it is not available anymore
+            Listeners.listenWeak(this, AppPrefs.get().identityModes(), (s, v) -> s.refreshIdentityMode());
+            Listeners.listenWeak(this, AppPrefs.get().agent(), (s, v) -> s.refreshIdentityMode());
+
+            // Action availability can depend on settings, e.g. the RDP client
+            Listeners.listenWeak(this, AppPrefs.get().exitCounter(), (s, v) -> {
+                StoreEntryActionProviderSelectionState.externalChange();
+                s.allEntries.getList().forEach(StoreEntryWrapper::updateActionProviders);
+            });
         }
 
-        AppI18n.activeLanguage().addListener((observable, oldValue, newValue) -> {
-            updateWrappers();
+        Listeners.listenWeak(this, AppI18n.activeLanguage(), (s, v) -> {
+            s.updateWrappers();
         });
 
-        AppSizeBreakpoints.compactMode().addListener((observable, oldValue, newValue) -> {
-            updateWrappers();
+        // Only the shown action providers depend on the compact mode
+        Listeners.listenWeak(this, AppSizeBreakpoints.compactMode(), (s, v) -> {
+            s.allEntries.getList().forEach(StoreEntryWrapper::updateActionProviders);
         });
 
         getActiveCategory().addListener((observable, oldValue, newValue) -> {
@@ -589,7 +674,9 @@ public class StoreViewState {
                         }
                     }
 
-                    categories.getList().forEach(storeCategoryWrapper -> storeCategoryWrapper.updateSingle());
+                    updateAllCategories();
+                    // Removed entries are not updated anymore, which would otherwise notify the parent
+                    l.forEach(StoreEntryWrapper::updateParentActionProviders);
                 });
             }
 
@@ -649,7 +736,7 @@ public class StoreViewState {
             public void onCategoryListUpdate() {
                 Platform.runLater(() -> {
                     synchronized (StoreViewState.this) {
-                        categories.getList().forEach(storeCategoryWrapper -> storeCategoryWrapper.updateSingle());
+                        updateAllCategories();
                     }
                 });
             }
@@ -657,49 +744,54 @@ public class StoreViewState {
     }
 
     public Optional<StoreSection> getSectionForWrapper(StoreEntryWrapper wrapper) {
+        return findSection(wrapper, false);
+    }
+
+    public Optional<StoreSection> getParentSectionForWrapper(StoreEntryWrapper wrapper) {
+        return findSection(wrapper, true);
+    }
+
+    private Optional<StoreSection> findSection(StoreEntryWrapper wrapper, boolean returnParent) {
         if (currentTopLevelSection == null) {
             return Optional.empty();
         }
 
+        // Starts with the root and ends with the entry itself
+        var h = DataStorage.get().getStoreParentHierarchy(wrapper.getEntry());
+
         StoreSection current = getCurrentTopLevelSection();
+        var start = 0;
         while (true) {
-            var child = current.getAllChildren().getList().stream()
-                    .filter(section -> section.getWrapper().equals(wrapper))
-                    .findFirst();
-            if (child.isPresent()) {
-                return child;
+            // An ancestor can also be shown as a root section, e.g. when its parent is in a different category
+            // In that case, the hierarchy entries before it are skipped
+            StoreSection next = null;
+            var nextIndex = -1;
+            for (var child : current.getAllChildren().getList()) {
+                var index = h.subList(start, h.size()).indexOf(child.getEntry());
+                if (index != -1 && start + index > nextIndex) {
+                    next = child;
+                    nextIndex = start + index;
+                }
             }
 
-            var traverse = current.getAllChildren().getList().stream()
-                    .filter(section -> section.anyMatches(w -> w.equals(wrapper)))
-                    .findFirst();
-            if (traverse.isPresent()) {
-                current = traverse.get();
-            } else {
+            if (next == null) {
                 return Optional.empty();
             }
+
+            if (nextIndex == h.size() - 1) {
+                return Optional.of(returnParent ? current : next);
+            }
+
+            current = next;
+            start = nextIndex + 1;
         }
     }
 
-    public Optional<StoreSection> getParentSectionForWrapper(StoreEntryWrapper wrapper) {
-        StoreSection current = getCurrentTopLevelSection();
-        while (true) {
-            var child = current.getAllChildren().getList().stream()
-                    .filter(section -> section.getWrapper().equals(wrapper))
-                    .findFirst();
-            if (child.isPresent()) {
-                return Optional.of(current);
-            }
-
-            var traverse = current.getAllChildren().getList().stream()
-                    .filter(section -> section.anyMatches(w -> w.equals(wrapper)))
-                    .findFirst();
-            if (traverse.isPresent()) {
-                current = traverse.get();
-            } else {
-                return Optional.empty();
-            }
-        }
+    public void triggerCategoriesListVisibilityUpdate() {
+        // Wrappers can be updated from other threads, e.g. during startup, but the lists are shown in the UI
+        PlatformThread.runLaterIfNeeded(() -> {
+            categoriesListVisibilityTrigger.trigger();
+        });
     }
 
     public DerivedObservableList<StoreCategoryWrapper> getSortedCategories(
@@ -756,10 +848,12 @@ public class StoreViewState {
                         .compareToIgnoreCase(o2.nameProperty().getValue());
             }
         };
-        return categories
-                .filtered(cat -> root == null || cat.getRoot().equals(root))
-                .filtered(storeCategoryWrapper -> !requireExpanded || storeCategoryWrapper.isHierarchyExpanded())
-                .sorted(comparator);
+        var inRoot = categories.filtered(cat -> root == null || cat.getRoot().equals(root));
+        // The expanded state can change at any time, so the list has to be refiltered when that happens
+        var shown = requireExpanded
+                ? inRoot.filtered(StoreCategoryWrapper::isHierarchyExpanded, categoriesListVisibilityTrigger)
+                : inRoot;
+        return shown.sorted(comparator);
     }
 
     public StoreCategoryWrapper getAllConnectionsCategory() {
@@ -787,6 +881,12 @@ public class StoreViewState {
             throw new IllegalStateException("Entry wrapper for " + entry.getName() + " not found");
         }
         return r;
+    }
+
+    public Optional<StoreEntryWrapper> getEntryWrapperIfPresent(DataStoreEntry entry) {
+        synchronized (this) {
+            return Optional.ofNullable(entryWrapperMap.get(entry));
+        }
     }
 
     public Optional<StoreCategoryWrapper> getCategoryWrapper(UUID uuid) {

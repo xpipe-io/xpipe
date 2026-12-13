@@ -75,23 +75,44 @@ public class CustomServiceStoreProvider extends AbstractServiceStoreProvider {
         var localPort = new SimpleObjectProperty<>(st.getLocalPort());
         var remotePort = new SimpleObjectProperty<>(st.getRemotePort());
         var serviceProtocolType = new SimpleObjectProperty<>(st.getServiceProtocolType());
+        serviceProtocolType.addListener((obs, o, n) -> {
+            // Editing the path also creates a new value of the same type, which should not fill a cleared port again
+            if (remotePort.get() != null || n == null || (o != null && o.getClass() == n.getClass())) {
+                return;
+            }
+
+            if (n instanceof ServiceProtocolType.Http) {
+                remotePort.set(80);
+            } else if (n instanceof ServiceProtocolType.Https) {
+                remotePort.set(443);
+            }
+        });
         var tunnelToLocalhost =
                 new SimpleBooleanProperty(st.getTunnelToLocalhost() != null ? st.getTunnelToLocalhost() : true);
         var hideTunnelToLocalhost = Bindings.createBooleanBinding(
                 () -> {
                     return comboHost.get() == null
-                            || gateway.get() != null
+                            || comboHost.get().getRef() == null
                             || (comboHost.get().getRef().getStore() instanceof HostAddressGatewayStore g
                                     && g.getTunnelGateway() != null
                                     && !(g.getTunnelGateway().getStore() instanceof LocalStore));
                 },
-                comboHost,
-                gateway);
+                comboHost);
         var hideLocalPort = Bindings.createBooleanBinding(
                 () -> {
-                    return comboHost.get() == null || !tunnelToLocalhost.get();
+                    if (comboHost.get() == null) {
+                        return true;
+                    }
+
+                    // Manual addresses are only tunneled through a gateway, regardless of the toggle
+                    if (comboHost.get().getRef() == null) {
+                        return gateway.get() == null;
+                    }
+
+                    return !tunnelToLocalhost.get();
                 },
-                hideTunnelToLocalhost,
+                comboHost,
+                gateway,
                 tunnelToLocalhost);
 
         var hostChoice = new StoreComboChoiceComp<>(

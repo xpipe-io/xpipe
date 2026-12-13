@@ -18,6 +18,9 @@ import io.xpipe.app.storage.DataStorage;
 import io.xpipe.app.util.*;
 
 import javafx.beans.binding.Bindings;
+import javafx.beans.property.ReadOnlyBooleanWrapper;
+import javafx.beans.property.ReadOnlyObjectWrapper;
+import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
@@ -27,7 +30,6 @@ import javafx.geometry.Pos;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.TextField;
 import javafx.scene.input.MouseEvent;
-import javafx.scene.layout.Region;
 
 import org.apache.commons.io.FilenameUtils;
 
@@ -66,9 +68,6 @@ public class IconsCategory extends AppPrefsCategory {
             sources.setAll(SystemIconManager.getAllSources());
         });
         var box = new ListBoxViewComp<>(sources, sources, s -> createSourceEntry(s, sources), false);
-        box.apply(struc -> {
-            struc.minHeightProperty().bind(((Region) struc.getContent()).heightProperty());
-        });
 
         var busy = new SimpleBooleanProperty(false);
         var refreshButton = new TileButtonComp("refreshSources", "refreshSourcesDescription", "mdi2r-refresh", e -> {
@@ -156,7 +155,7 @@ public class IconsCategory extends AppPrefsCategory {
                     var modal = ModalOverlay.of(
                             "iconDirectory",
                             new ContextualFileReferenceChoiceComp(
-                                            new SimpleObjectProperty<>(
+                                            new ReadOnlyObjectWrapper<>(
                                                     DataStorage.get().local().ref()),
                                             dir,
                                             null,
@@ -219,7 +218,7 @@ public class IconsCategory extends AppPrefsCategory {
             sources.remove(source);
         });
         if (!AppPrefs.get().getIconSources().getValue().contains(source)) {
-            delete.disable(new SimpleBooleanProperty(true));
+            delete.disable(new ReadOnlyBooleanWrapper(true));
         }
 
         var disabled = AppCache.getNonNull("disabledIconSources", Set.class, () -> Set.<String>of());
@@ -252,12 +251,12 @@ public class IconsCategory extends AppPrefsCategory {
         buttons.spacing(15);
 
         var tile = new TileButtonComp(
-                new SimpleStringProperty(
+                new ReadOnlyStringWrapper(
                         AppPrefs.get().getIconSources().getValue().contains(source)
                                 ? source.getDisplayName()
                                 : source.getId()),
-                new SimpleStringProperty(source.getDescription()),
-                new SimpleObjectProperty<>(source.getIcon()),
+                new ReadOnlyStringWrapper(source.getDescription()),
+                new ReadOnlyObjectWrapper<>(source.getIcon()),
                 actionEvent -> {
                     ThreadHelper.runFailableAsync(() -> {
                         source.open();

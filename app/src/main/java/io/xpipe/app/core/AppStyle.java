@@ -23,10 +23,11 @@ import java.util.*;
 public class AppStyle {
 
     private static final Map<Path, String> STYLESHEET_CONTENTS = new LinkedHashMap<>();
-    private static final Map<AppTheme.Theme, String> THEME_SPECIFIC_STYLESHEET_CONTENTS = new LinkedHashMap<>();
-    private static final Map<AppTheme.Theme, String> THEME_PREFERENCES_STYLESHEET_CONTENTS = new LinkedHashMap<>();
+    private static final Map<AppTheme, String> THEME_SPECIFIC_STYLESHEET_CONTENTS = new LinkedHashMap<>();
+    private static final Map<AppTheme, String> THEME_PREFERENCES_STYLESHEET_CONTENTS = new LinkedHashMap<>();
     private static final WeakHashMap<Scene, Object> scenes = new WeakHashMap<>();
     private static String FONT_CONTENTS = null;
+    private static String FONT_SIZES_CONTENTS = null;
     private static boolean LISTENERS_ADDED = false;
 
     public static void init() {
@@ -65,7 +66,7 @@ public class AppStyle {
     }
 
     private static void loadStylesheets() {
-        AppResources.with(AppResources.MAIN_MODULE, "font-config/font.css", path -> {
+        AppResources.with(AppResources.MAIN_MODULE, "font-config/inter-font.css", path -> {
             var bytes = Files.readAllBytes(path);
             FONT_CONTENTS = "data:text/css;base64," + Base64.getEncoder().encodeToString(bytes);
         });
@@ -110,7 +111,7 @@ public class AppStyle {
                 return;
             }
 
-            for (AppTheme.Theme theme : AppTheme.Theme.ALL) {
+            for (AppTheme theme : AppTheme.ALL) {
                 var file = path.resolve(theme.getId() + ".css");
                 var bytes = Files.readAllBytes(file);
                 var s = "data:text/css;base64," + Base64.getEncoder().encodeToString(bytes);
@@ -131,6 +132,24 @@ public class AppStyle {
                 scene.getStylesheets().remove(FONT_CONTENTS);
             });
         }
+        // The font sizes depend on whether the system font is used
+        updateFontSizes();
+    }
+
+    private static String createFontSizesStylesheet() {
+        return Styles.toDataURI(AppFontSizes.getEffective().toStylesheet());
+    }
+
+    // The font sizes stylesheet is always added last, so that it wins over other rules with the same specificity
+    private static void updateFontSizes() {
+        var old = FONT_SIZES_CONTENTS;
+        FONT_SIZES_CONTENTS = createFontSizesStylesheet();
+        scenes.keySet().forEach(scene -> {
+            if (old != null) {
+                scene.getStylesheets().remove(old);
+            }
+            add(scene, FONT_SIZES_CONTENTS);
+        });
     }
 
     private static void changePlatformPreferences() {
@@ -147,7 +166,7 @@ public class AppStyle {
             scene.getStylesheets().remove(THEME_PREFERENCES_STYLESHEET_CONTENTS.get(t));
         });
         THEME_PREFERENCES_STYLESHEET_CONTENTS.clear();
-        for (AppTheme.Theme theme : AppTheme.Theme.ALL) {
+        for (AppTheme theme : AppTheme.ALL) {
             THEME_PREFERENCES_STYLESHEET_CONTENTS.put(
                     theme, Styles.toDataURI(theme.getPlatformPreferencesStylesheet()));
         }
@@ -156,13 +175,14 @@ public class AppStyle {
         });
     }
 
-    private static void changeTheme(AppTheme.Theme theme) {
+    private static void changeTheme(AppTheme theme) {
         scenes.keySet().forEach(scene -> {
             scene.getStylesheets().removeAll(THEME_SPECIFIC_STYLESHEET_CONTENTS.values());
             scene.getStylesheets().removeAll(THEME_PREFERENCES_STYLESHEET_CONTENTS.values());
             add(scene, THEME_SPECIFIC_STYLESHEET_CONTENTS.get(theme));
             add(scene, THEME_PREFERENCES_STYLESHEET_CONTENTS.get(theme));
         });
+        updateFontSizes();
     }
 
     public static void reloadStylesheets(Scene scene) {
@@ -192,15 +212,21 @@ public class AppStyle {
             }
         }
 
+        // The prefs might have been loaded since the last update
+        if (!createFontSizesStylesheet().equals(FONT_SIZES_CONTENTS)) {
+            updateFontSizes();
+        }
+        add(scene, FONT_SIZES_CONTENTS);
+
         scenes.put(scene, null);
     }
 
     public static void addSizePseudoClasses(Region r) {
-        Listeners.listenWeak(r, AppSizeBreakpoints.compactMode(), (region, v) -> {
+        Listeners.subscribeWeak(r, AppSizeBreakpoints.compactMode(), (region, v) -> {
             region.pseudoClassStateChanged(PseudoClass.getPseudoClass("compact"), v);
         });
-        Listeners.listenWeak(r, AppSizeBreakpoints.compactMode(), (region, v) -> {
-            region.pseudoClassStateChanged(PseudoClass.getPseudoClass("compact"), v);
+        Listeners.subscribeWeak(r, AppSizeBreakpoints.portraitMode(), (region, v) -> {
+            region.pseudoClassStateChanged(PseudoClass.getPseudoClass("portrait"), v);
         });
     }
 }

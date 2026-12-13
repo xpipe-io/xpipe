@@ -4,5 +4,6 @@ import io.xpipe.app.storage.DataStoreEntry;
 
 public interface StoreCreationConsumer {
 
-    void consume(DataStoreEntry entry, boolean validated);
+    // Returns the entry in the storage that was added or updated, or null if nothing was stored
+    DataStoreEntry consume(DataStoreEntry entry, boolean validated);
 }

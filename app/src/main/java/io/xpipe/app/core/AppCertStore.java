@@ -75,7 +75,7 @@ public class AppCertStore {
     private final List<Entry> certificates;
 
     private X509TrustManager trustManager;
-    private boolean modalShowing;
+    private volatile boolean modalShowing;
     private final SavingTrustManager savingTrustManager = new SavingTrustManager();
 
     private AppCertStore(List<Entry> certificates) {
@@ -103,7 +103,7 @@ public class AppCertStore {
         try {
             var dir = getDir();
             Files.createDirectories(dir);
-            var compatName = OsFileSystem.ofLocal().makeFileSystemCompatible(name);
+            var compatName = getUniqueName(OsFileSystem.ofLocal().makeFileSystemCompatible(name));
             var pemFile = dir.resolve(compatName + ".pem");
             var pem = convertToPem(certificate);
             Files.writeString(pemFile, pem);
@@ -119,6 +119,25 @@ public class AppCertStore {
         } catch (Exception e) {
             ErrorEventFactory.fromThrowable(e).handle();
         }
+    }
+
+    private String getUniqueName(String name) {
+        var candidate = name;
+        var counter = 2;
+        while (isNameTaken(candidate)) {
+            candidate = name + " (" + counter++ + ")";
+        }
+        return candidate;
+    }
+
+    private boolean isNameTaken(String name) {
+        var pemFile = getDir().resolve(name + ".pem");
+        if (pemFile.equals(getBundleFileFilePath()) || Files.exists(pemFile)) {
+            return true;
+        }
+
+        // Key store aliases are case-insensitive
+        return certificates.stream().anyMatch(entry -> entry.getName().equalsIgnoreCase(name));
     }
 
     private void refreshCertBundle(boolean force) throws Exception {
@@ -197,41 +216,44 @@ public class AppCertStore {
 
         modalShowing = true;
         ThreadHelper.runAsync(() -> {
-            // We need the platform to create the dialog
-            PlatformInit.init(true);
-            AppMainWindow.init(true);
+            try {
+                // We need the platform to create the dialog
+                PlatformInit.init(true);
+                AppMainWindow.init(true);
 
-            var format = TlsCertificateFormat.format(certificate);
-            var content = new TextAreaComp(new SimpleStringProperty(format))
-                    .applyStructure(structure -> {
-                        structure.getTextArea().setEditable(false);
-                    })
-                    .prefHeight(450);
-            var name = new SimpleStringProperty();
-            var options = new OptionsBuilder()
-                    .nameAndDescription("certificateDetails")
-                    .addComp(content)
-                    .nameAndDescription("certificateName")
-                    .addString(name)
-                    .nonNull()
-                    .buildComp()
-                    .prefWidth(650);
-            var modal = ModalOverlay.of("untrustedCertificateTitle", options);
-            modal.addButton(ModalButton.cancel());
-            modal.addButton(new ModalButton(
-                            "trust",
-                            () -> {
-                                ThreadHelper.runAsync(() -> {
-                                    addCertificate(name.getValue(), certificate);
-                                });
-                            },
-                            true,
-                            true)
-                    .augment(button -> {
-                        button.disableProperty().bind(name.isNull());
-                    }));
-            modal.showAndWait();
-            modalShowing = false;
+                var format = TlsCertificateFormat.format(certificate);
+                var content = new TextAreaComp(new SimpleStringProperty(format))
+                        .applyStructure(structure -> {
+                            structure.getTextArea().setEditable(false);
+                        })
+                        .prefHeight(450);
+                var name = new SimpleStringProperty();
+                var options = new OptionsBuilder()
+                        .nameAndDescription("certificateDetails")
+                        .addComp(content)
+                        .nameAndDescription("certificateName")
+                        .addString(name)
+                        .nonNull()
+                        .buildComp()
+                        .prefWidth(650);
+                var modal = ModalOverlay.of("untrustedCertificateTitle", options);
+                modal.addButton(ModalButton.cancel());
+                modal.addButton(new ModalButton(
+                                "trust",
+                                () -> {
+                                    ThreadHelper.runAsync(() -> {
+                                        addCertificate(name.getValue(), certificate);
+                                    });
+                                },
+                                true,
+                                true)
+                        .augment(button -> {
+                            button.disableProperty().bind(name.isNull());
+                        }));
+                modal.showAndWait();
+            } finally {
+                modalShowing = false;
+            }
         });
     }
 

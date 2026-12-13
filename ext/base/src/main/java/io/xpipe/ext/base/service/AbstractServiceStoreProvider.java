@@ -45,13 +45,11 @@ public abstract class AbstractServiceStoreProvider implements SingletonSessionSt
                 return false;
             }
 
-            if (abs.getHost().getStore() instanceof HostAddressGatewayStore a) {
-                if (a.getTunnelGateway() != null
+            if (!(abs.getHost().getStore() instanceof NetworkTunnelStore)
+                    && abs.getHost().getStore() instanceof HostAddressGatewayStore a) {
+                return a.getTunnelGateway() != null
                         && a.getTunnelGateway().getStore().requiresTunnel()
-                        && a.getTunnelGateway().getStore().isLocallyTunnelable()
-                        && abs.shouldTunnel()) {
-                    return true;
-                }
+                        && a.getTunnelGateway().getStore().isLocallyTunnelable();
             }
 
             if (abs.getHost().getStore() instanceof NetworkTunnelStore t) {
@@ -104,7 +102,7 @@ public abstract class AbstractServiceStoreProvider implements SingletonSessionSt
             l.add("" + s.getLocalPort());
         }
         if (s.getAddress() != null) {
-            l.add(s.getAddress());
+            l.add(s.getAddress().get());
         }
         return l;
     }
@@ -156,13 +154,16 @@ public abstract class AbstractServiceStoreProvider implements SingletonSessionSt
     }
 
     private String formatAddress(AbstractServiceStore s) {
-        var desc = s.getLocalPort() != null
-                ? "localhost:" + s.getLocalPort()
-                : s.isSessionRunning() ? "localhost:" + s.getSession().getLocalPort() : null;
-        return desc;
+        if (s.getLocalPort() != null) {
+            return "localhost:" + s.getLocalPort();
+        }
+
+        // The running state is cached separately, so the session might already be gone
+        var session = s.getSession();
+        return s.isSessionRunning() && session != null ? "localhost:" + session.getLocalPort() : null;
     }
 
     protected String formatPortMapping(AbstractServiceStore s) {
-        return AppI18n.get("servicePort", s.getRemotePort());
+        return ":" + s.getRemotePort();
     }
 }

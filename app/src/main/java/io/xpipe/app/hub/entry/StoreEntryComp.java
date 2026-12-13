@@ -29,12 +29,13 @@ import javafx.beans.value.ObservableObjectValue;
 import javafx.collections.FXCollections;
 import javafx.css.PseudoClass;
 import javafx.event.ActionEvent;
-import javafx.geometry.Bounds;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.input.*;
+import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Region;
 
 import atlantafx.base.layout.InputGroup;
@@ -122,6 +123,12 @@ public abstract class StoreEntryComp extends SimpleRegionBuilder {
 
     @Override
     protected final Region createSimple() {
+        var loading = new LoadingOverlayComp(
+                RegionBuilder.of(() -> createEntryRegion()), getWrapper().getEffectiveBusy(), false);
+        return loading.build();
+    }
+
+    private Region createEntryRegion() {
         var r = createContent();
 
         r.getStyleClass().add("store-entry-comp");
@@ -158,43 +165,47 @@ public abstract class StoreEntryComp extends SimpleRegionBuilder {
 
         contextMenu.installOnMouseClick(r, mouseEvent -> mouseEvent.getButton() == MouseButton.SECONDARY, true);
 
-        var loading =
-                new LoadingOverlayComp(RegionBuilder.of(() -> r), getWrapper().getEffectiveBusy(), false);
-        if (OsType.ofLocal() == OsType.MACOS) {
+        if (OsType.ofLocal() != OsType.WINDOWS) {
             AppFontSizes.base(r);
-        } else if (OsType.ofLocal() == OsType.LINUX) {
-            AppFontSizes.xl(r);
         } else {
-            AppFontSizes.apply(r, sizes -> {
-                if (sizes.getBase().equals("10.5")) {
-                    return sizes.getXl();
-                } else {
-                    return sizes.getLg();
-                }
-            });
+            AppFontSizes.xl(r);
         }
-        return loading.build();
+        return r;
     }
 
     protected abstract Region createContent();
 
     protected void applyState(Node node) {
-        getWrapper().getValidity().subscribe(val -> {
+        Listeners.subscribeWeak(node, getWrapper().getValidity(), (n, val) -> {
             switch (val) {
                 case LOAD_FAILED -> {
-                    node.pseudoClassStateChanged(FAILED, true);
-                    node.pseudoClassStateChanged(INCOMPLETE, false);
+                    n.pseudoClassStateChanged(FAILED, true);
+                    n.pseudoClassStateChanged(INCOMPLETE, false);
                 }
                 case INCOMPLETE -> {
-                    node.pseudoClassStateChanged(FAILED, false);
-                    node.pseudoClassStateChanged(INCOMPLETE, true);
+                    n.pseudoClassStateChanged(FAILED, false);
+                    n.pseudoClassStateChanged(INCOMPLETE, true);
                 }
                 default -> {
-                    node.pseudoClassStateChanged(FAILED, false);
-                    node.pseudoClassStateChanged(INCOMPLETE, false);
+                    n.pseudoClassStateChanged(FAILED, false);
+                    n.pseudoClassStateChanged(INCOMPLETE, false);
                 }
             }
         });
+    }
+
+    protected GridPane createGrid(ColumnConstraints infoCC, Region controls) {
+        // Computed within the layout pass, a binding to the controls width would only apply one frame later
+        return new GridPane() {
+            @Override
+            protected void layoutChildren() {
+                var width = getWrapper().getShownInformation().getValue() != null
+                        ? Math.max(0.0, INFO_WIDTH.get() - controls.prefWidth(-1))
+                        : 0.0;
+                infoCC.setPrefWidth(width);
+                super.layoutChildren();
+            }
+        };
     }
 
     protected BaseRegionBuilder<?, ?> createInformation() {
@@ -211,7 +222,7 @@ public abstract class StoreEntryComp extends SimpleRegionBuilder {
     protected BaseRegionBuilder<?, ?> createName() {
         var prop = new SimpleStringProperty();
         var reverting = new AtomicBoolean();
-        getWrapper().getShownName().subscribe(prop::setValue);
+        Listeners.subscribeWeak(prop, getWrapper().getShownName(), (p, v) -> p.setValue(v));
         prop.addListener((observable, oldValue, newValue) -> {
             if (AppPrefs.get().censorMode().get() || reverting.get()) {
                 return;
@@ -226,9 +237,9 @@ public abstract class StoreEntryComp extends SimpleRegionBuilder {
         var name = new LazyTextFieldComp(prop);
         name.style("name");
         name.applyStructure(struc -> {
-            getWrapper().getRenameTrigger().onFire(() -> {
-                struc.get().requestFocus();
-                struc.getTextField().selectAll();
+            Listeners.triggerWeak(getWrapper().getRenameTrigger(), struc.getTextField(), tf -> {
+                tf.getParent().requestFocus();
+                tf.selectAll();
             });
         });
         return name;
@@ -236,6 +247,11 @@ public abstract class StoreEntryComp extends SimpleRegionBuilder {
 
     private void rename(String newName, Runnable revert) {
         if (Objects.equals(newName, getWrapper().getName().getValue())) {
+            return;
+        }
+
+        if (newName == null) {
+            revert.run();
             return;
         }
 
@@ -260,6 +276,7 @@ public abstract class StoreEntryComp extends SimpleRegionBuilder {
         var tagsLabel = new LabelComp(val);
         tagsLabel.minWidth(Region.USE_PREF_SIZE);
         tagsLabel.style("store-entry-tag");
+        tagsLabel.fontXs();
         tagsLabel.apply(struc -> struc.setOpacity(0.85));
         tagsLabel.hide(Bindings.isNull(val));
         tagsLabel.apply(struc -> struc.setOnMouseClicked(event -> {
@@ -273,10 +290,11 @@ public abstract class StoreEntryComp extends SimpleRegionBuilder {
 
     protected BaseRegionBuilder<?, ?> createTags() {
         var l = FXCollections.<BaseRegionBuilder<?, ?>>observableArrayList();
-        Listeners.subscribeList(getWrapper().getTags(), () -> {
-            l.clear();
-            for (String tag : getWrapper().getTags()) {
-                l.add(createTag(new ReadOnlyStringWrapper(tag)));
+        // The tag comps reference this comp, so only the list can serve as the weak owner
+        Listeners.subscribeListWeak(l, this, getWrapper().getTags(), (list, comp, tags) -> {
+            list.clear();
+            for (String tag : tags) {
+                list.add(comp.createTag(new ReadOnlyStringWrapper(tag)));
             }
         });
         return new HorizontalComp(l).spacing(4);
@@ -284,8 +302,8 @@ public abstract class StoreEntryComp extends SimpleRegionBuilder {
 
     protected BaseRegionBuilder<?, ?> createOrderIndex() {
         var prop = new SimpleStringProperty();
-        getWrapper().getOrderIndex().subscribe(number -> {
-            prop.set(number.toString());
+        Listeners.subscribeWeak(prop, getWrapper().getOrderIndex(), (p, number) -> {
+            p.set(number.toString());
         });
         var tag = createTag(prop);
         var p = AppPrefs.get();
@@ -314,9 +332,7 @@ public abstract class StoreEntryComp extends SimpleRegionBuilder {
 
         button.describe(
                 d -> d.name(text));
-        button.apply(struc -> {
-            AppFontSizes.base(struc);
-        });
+        button.fontBase();
         button.hide(Bindings.not(getWrapper().getAccessScopeRestricted()).or(AppSizeBreakpoints.compactMode()));
         button.apply(struc -> struc.setOpacity(0.85));
         return button;
@@ -327,9 +343,7 @@ public abstract class StoreEntryComp extends SimpleRegionBuilder {
         button.disable();
         button.style("template-icon");
         button.describe(d -> d.nameKey("template"));
-        button.apply(struc -> {
-            AppFontSizes.base(struc);
-        });
+        button.fontBase();
         button.hide(Bindings.not(getWrapper().getTemplate()).or(AppSizeBreakpoints.compactMode()));
         button.apply(struc -> struc.setOpacity(0.85));
         return button;
@@ -337,7 +351,7 @@ public abstract class StoreEntryComp extends SimpleRegionBuilder {
 
     protected BaseRegionBuilder<?, ?> createPinIcon() {
         var button = new IconButtonComp("mdi2p-pin-outline");
-        button.disable(new SimpleBooleanProperty(true));
+        button.disable(new ReadOnlyBooleanWrapper(true));
         button.describe(d -> d.nameKey("pinned"));
         button.apply(struc -> {
             AppFontSizes.xs(struc);
@@ -380,14 +394,17 @@ public abstract class StoreEntryComp extends SimpleRegionBuilder {
                 .getList();
 
         var ig = new InputGroup();
+        var settingsButton = createSettingsButton().build();
+        var children = DerivedObservableList.wrap(ig.getChildren(), true);
         Runnable update = () -> {
             var l = new ArrayList<Node>(buttons);
-            var settingsButton = createSettingsButton().build();
             l.add(settingsButton);
             l.forEach(o -> o.getStyleClass().remove(Styles.FLAT));
-            ig.getChildren().setAll(l);
+            // Only add and remove the changed buttons, re-adding all of them would require matching their styles again
+            children.setContent(l);
         };
         buttons.subscribe(update);
+        BindingsHelper.preserve(ig, buttons);
         update.run();
         ig.setAlignment(Pos.CENTER_RIGHT);
         ig.getStyleClass().add("button-bar");
@@ -490,7 +507,7 @@ public abstract class StoreEntryComp extends SimpleRegionBuilder {
                     case OsType.Windows ignored -> new KeyCodeCombination(KeyCode.F2);
                 });
                 rename.setOnAction(event -> {
-                    getWrapper().getRenameTrigger().fire(null);
+                    getWrapper().getRenameTrigger().trigger();
                     event.consume();
                 });
                 items.add(items.size(), rename);

@@ -7,6 +7,7 @@ import io.xpipe.app.core.AppProperties;
 import io.xpipe.app.core.AppRestart;
 import io.xpipe.app.core.mode.AppOperationMode;
 import io.xpipe.app.issue.ErrorEventFactory;
+import io.xpipe.app.prefs.UpdateChannel;
 import io.xpipe.app.process.*;
 import io.xpipe.app.terminal.TerminalLaunch;
 import io.xpipe.app.util.Hyperlinks;
@@ -25,6 +26,12 @@ public class ChocoUpdater extends UpdateHandler {
     @Override
     public boolean supportsDirectInstallation() {
         return true;
+    }
+
+    @Override
+    public boolean supportsSpecificReleaseInstallation() {
+        // The package manager always installs its latest version, regardless of which release was offered
+        return false;
     }
 
     @Override
@@ -87,8 +94,8 @@ public class ChocoUpdater extends UpdateHandler {
         }
     }
 
-    public synchronized AvailableRelease refreshUpdateCheckImpl(boolean first, boolean securityOnly) throws Exception {
-        var rel = AppDownloads.queryLatestVersion(first, securityOnly);
+    public synchronized AvailableRelease refreshUpdateCheckImpl(boolean first, UpdateChannel channel) throws Exception {
+        var rel = AppDownloads.queryLatestVersion(first, channel);
         event("Determined latest suitable release " + rel.getTag());
 
         var chocoRelease = getOutdatedPackageUpdateVersion();
@@ -109,7 +116,7 @@ public class ChocoUpdater extends UpdateHandler {
                 null,
                 Instant.now(),
                 isUpdate,
-                securityOnly));
+                channel));
         return lastUpdateCheckResult.getValue();
     }
 

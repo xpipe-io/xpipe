@@ -1,17 +1,22 @@
 package io.xpipe.app.prefs;
 
+import io.xpipe.app.agent.ExternalAgent;
 import io.xpipe.app.core.*;
 import io.xpipe.app.core.mode.AppOperationMode;
 import io.xpipe.app.core.window.AppDialog;
+import io.xpipe.app.editor.ExternalEditorType;
 import io.xpipe.app.ext.PrefsProvider;
 import io.xpipe.app.ext.ProcModuleProvider;
 import io.xpipe.app.icon.SystemIconSource;
+import io.xpipe.app.identity.IdentityMode;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.platform.*;
+import io.xpipe.app.process.LocalShell;
 import io.xpipe.app.process.ShellDialect;
 import io.xpipe.app.process.ShellScript;
 import io.xpipe.app.pwman.PasswordManager;
 import io.xpipe.app.rdp.ExternalRdpClient;
+import io.xpipe.app.secret.InPlaceSecretValue;
 import io.xpipe.app.spice.ExternalSpiceClient;
 import io.xpipe.app.storage.DataStorage;
 import io.xpipe.app.terminal.ExternalTerminalType;
@@ -38,7 +43,6 @@ import lombok.Getter;
 import lombok.Value;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JavaType;
-import tools.jackson.databind.type.SimpleType;
 import tools.jackson.databind.type.TypeFactory;
 
 import java.nio.file.Files;
@@ -53,6 +57,7 @@ public final class AppPrefs {
 
     private boolean localInitialized;
     private boolean syncInitialized;
+    private boolean syncedValuesLoaded;
     private final List<Mapping> mapping = new ArrayList<>();
     private FileTime syncedFileModifiedTime;
     private FileTime notesFileModifiedTime;
@@ -83,6 +88,17 @@ public final class AppPrefs {
 
     @Getter
     private final BooleanProperty requiresRestart = new GlobalBooleanProperty(false);
+
+    // Incremented when the settings menu is left, for state that should only be refreshed once after all changes
+    private final IntegerProperty exitCounter = new SimpleIntegerProperty(0);
+
+    public ObservableValue<Number> exitCounter() {
+        return exitCounter;
+    }
+
+    public void notifyExit() {
+        exitCounter.set(exitCounter.get() + 1);
+    }
 
     final BooleanProperty disableHardwareAcceleration = map(Mapping.builder()
             .property(new GlobalBooleanProperty(false))
@@ -134,12 +150,23 @@ public final class AppPrefs {
             .key("mcpAdditionalContext")
             .valueClass(String.class)
             .requiresRestart(true)
+            .log(false)
             .documentationLink(DocumentationLink.MCP_CONTEXT)
             .build());
-    final BooleanProperty dontAutomaticallyStartVmSshServer =
-            mapVaultSynced(new GlobalBooleanProperty(false), "dontAutomaticallyStartVmSshServer", Boolean.class, false);
-    final BooleanProperty dontAcceptNewHostKeys =
-            mapVaultSynced(new GlobalBooleanProperty(false), "dontAcceptNewHostKeys", Boolean.class, false);
+    final BooleanProperty dontAutomaticallyStartVmSshServer = map(Mapping.builder()
+            .property(new GlobalBooleanProperty(false))
+            .sync(true)
+            .key("dontAutomaticallyStartVmSshServer")
+            .valueClass(Boolean.class)
+            .requiresRestart(false)
+            .build());
+    final BooleanProperty dontAcceptNewHostKeys = map(Mapping.builder()
+            .property(new GlobalBooleanProperty(false))
+            .sync(true)
+            .key("dontAcceptNewHostKeys")
+            .valueClass(Boolean.class)
+            .requiresRestart(false)
+            .build());
     public final BooleanProperty performanceMode = map(Mapping.builder()
             .property(new GlobalBooleanProperty())
             .key("performanceMode")
@@ -151,10 +178,15 @@ public final class AppPrefs {
             .valueClass(Boolean.class)
             .requiresRestart(true)
             .build());
-    public final ObjectProperty<AppTheme.Theme> theme = map(Mapping.builder()
+    final ObjectProperty<SidebarLocation> sidebarLocation = map(Mapping.builder()
+            .property(new GlobalObjectProperty<>(SidebarLocation.RIGHT))
+            .key("sidebarLocation")
+            .valueClass(SidebarLocation.class)
+            .build());
+    public final ObjectProperty<AppTheme> theme = map(Mapping.builder()
             .property(new GlobalObjectProperty<>())
             .key("theme")
-            .valueClass(AppTheme.Theme.class)
+            .valueClass(AppTheme.class)
             .build());
     final BooleanProperty useSystemFont = map(Mapping.builder()
             .property(new GlobalBooleanProperty(OsType.ofLocal() != OsType.MACOS))
@@ -207,12 +239,6 @@ public final class AppPrefs {
             .valueClass(Double.class)
             .requiresRestart(false)
             .build());
-    final StringProperty customTerminalCommand = map(Mapping.builder()
-            .property(new GlobalStringProperty(null))
-            .key("customTerminalCommand")
-            .valueClass(String.class)
-            .requiresRestart(false)
-            .build());
     final BooleanProperty clearTerminalOnInit = map(Mapping.builder()
             .property(new GlobalBooleanProperty(true))
             .key("clearTerminalOnInit")
@@ -226,10 +252,12 @@ public final class AppPrefs {
                     TypeFactory.createDefaultInstance().constructType(new TypeReference<List<SystemIconSource>>() {}))
             .sync(true)
             .build());
-    public final BooleanProperty disableCertutilUse = map(Mapping.builder()
-            .property(new GlobalBooleanProperty(false))
-            .key("disableCertutilUse")
-            .valueClass(Boolean.class)
+    // Synced with the vault, as the mode identities that refer to them are as well
+    final Property<List<IdentityMode>> identityModes = map(Mapping.builder()
+            .property(new GlobalObjectProperty<>(new ArrayList<>()))
+            .key("identityModes")
+            .valueType(TypeFactory.createDefaultInstance().constructType(new TypeReference<List<IdentityMode>>() {}))
+            .sync(true)
             .build());
     public final BooleanProperty useLocalFallbackShell = map(Mapping.builder()
             .property(new GlobalBooleanProperty(false))
@@ -246,15 +274,25 @@ public final class AppPrefs {
             .requiresRestart(true)
             .build());
 
-    public final Property<Boolean> alwaysConfirmElevation =
-            mapVaultSynced(new GlobalObjectProperty<>(false), "alwaysConfirmElevation", Boolean.class, false);
+    public final Property<Boolean> alwaysConfirmElevation = map(Mapping.builder()
+            .property(new GlobalObjectProperty<>(false))
+            .sync(true)
+            .key("alwaysConfirmElevation")
+            .valueClass(Boolean.class)
+            .requiresRestart(false)
+            .build());
     public final BooleanProperty focusWindowOnNotifications = map(Mapping.builder()
             .property(new GlobalBooleanProperty(true))
             .key("focusWindowOnNotifications")
             .valueClass(Boolean.class)
             .build());
-    public final BooleanProperty dontCachePasswords =
-            mapVaultSynced(new GlobalBooleanProperty(false), "dontCachePasswords", Boolean.class, false);
+    public final BooleanProperty dontCachePasswords = map(Mapping.builder()
+            .property(new GlobalBooleanProperty(false))
+            .sync(true)
+            .key("dontCachePasswords")
+            .valueClass(Boolean.class)
+            .requiresRestart(false)
+            .build());
     public final Property<ExternalVncClient> vncClient = map(Mapping.builder()
             .property(new GlobalObjectProperty<>(InternalVncClient.builder().build()))
             .key("vncClient")
@@ -266,7 +304,19 @@ public final class AppPrefs {
             .key("spiceClient")
             .valueClass(ExternalSpiceClient.class)
             .build());
-    final Property<PasswordManager> passwordManager = map(Mapping.builder()
+    final Property<ExternalAgent> agent = map(Mapping.builder()
+            .property(new GlobalObjectProperty<>())
+            .key("agent")
+            .valueClass(ExternalAgent.class)
+            .requiresRestart(false)
+            .build());
+    final Property<UUID> agentProxy = map(Mapping.builder()
+            .property(new GlobalObjectProperty<>())
+            .key("agentProxy")
+            .valueClass(UUID.class)
+            .requiresRestart(false)
+            .build());
+    final Property<PasswordManager<?>> passwordManager = map(Mapping.builder()
             .property(new GlobalObjectProperty<>())
             .key("passwordManager")
             .valueClass(PasswordManager.class)
@@ -284,6 +334,7 @@ public final class AppPrefs {
             .key("httpProxy")
             .valueClass(HttpProxy.class)
             .requiresRestart(true)
+            .log(false)
             .documentationLink(DocumentationLink.PROXY)
             .build());
     final ObjectProperty<String> noProxyList = map(Mapping.builder()
@@ -360,14 +411,18 @@ public final class AppPrefs {
             .key("closeBehaviour")
             .valueClass(CloseBehaviour.class)
             .build());
-    final ObjectProperty<ExternalEditorType> externalEditor =
-            mapLocal(new GlobalObjectProperty<>(), "externalEditor", ExternalEditorType.class, false);
-    final StringProperty customEditorCommand =
-            mapLocal(new GlobalStringProperty(""), "customEditorCommand", String.class, false);
-    final BooleanProperty customEditorCommandInTerminal =
-            mapLocal(new GlobalBooleanProperty(false), "customEditorCommandInTerminal", Boolean.class, false);
-    final BooleanProperty automaticallyCheckForUpdates =
-            mapLocal(new GlobalBooleanProperty(true), "automaticallyCheckForUpdates", Boolean.class, false);
+    final ObjectProperty<ExternalEditorType> externalEditor = map(Mapping.builder()
+            .property(new GlobalObjectProperty<>())
+            .key("externalEditor")
+            .valueClass(ExternalEditorType.class)
+            .requiresRestart(false)
+            .build());
+    final ObjectProperty<UpdateChannel> updateChannel = map(Mapping.builder()
+            .property(new GlobalObjectProperty<>(UpdateChannel.ALL))
+            .key("updateChannel")
+            .valueClass(UpdateChannel.class)
+            .requiresRestart(false)
+            .build());
     final BooleanProperty encryptAllVaultData = map(Mapping.builder()
             .property(new GlobalBooleanProperty(false))
             .key("encryptAllVaultData")
@@ -386,16 +441,30 @@ public final class AppPrefs {
             .key("enableTerminalStartupBell")
             .valueClass(Boolean.class)
             .build());
-    final BooleanProperty checkForSecurityUpdates =
-            mapLocal(new GlobalBooleanProperty(true), "checkForSecurityUpdates", Boolean.class, false);
-    final BooleanProperty disableHttpsTlsCheck =
-            mapLocal(new GlobalBooleanProperty(false), "disableHttpsTlsCheck", Boolean.class, false);
-    final BooleanProperty condenseConnectionDisplay =
-            mapLocal(new GlobalBooleanProperty(false), "condenseConnectionDisplay", Boolean.class, false);
-    final BooleanProperty showChildCategoriesInParentCategory =
-            mapLocal(new GlobalBooleanProperty(true), "showChildrenConnectionsInParentCategory", Boolean.class, false);
-    final Property<HibernateBehaviour> hibernateBehaviour =
-            mapLocal(new GlobalObjectProperty<>(), "hibernateBehaviour", HibernateBehaviour.class, false);
+    final BooleanProperty disableHttpsTlsCheck = map(Mapping.builder()
+            .property(new GlobalBooleanProperty(false))
+            .key("disableHttpsTlsCheck")
+            .valueClass(Boolean.class)
+            .requiresRestart(false)
+            .build());
+    final BooleanProperty condenseConnectionDisplay = map(Mapping.builder()
+            .property(new GlobalBooleanProperty(false))
+            .key("condenseConnectionDisplay")
+            .valueClass(Boolean.class)
+            .requiresRestart(false)
+            .build());
+    final BooleanProperty showChildCategoriesInParentCategory = map(Mapping.builder()
+            .property(new GlobalBooleanProperty(true))
+            .key("showChildrenConnectionsInParentCategory")
+            .valueClass(Boolean.class)
+            .requiresRestart(false)
+            .build());
+    final Property<HibernateBehaviour> hibernateBehaviour = map(Mapping.builder()
+            .property(new GlobalObjectProperty<>())
+            .key("hibernateBehaviour")
+            .valueClass(HibernateBehaviour.class)
+            .requiresRestart(false)
+            .build());
     final BooleanProperty openConnectionSearchWindowOnConnectionCreation = map(Mapping.builder()
             .property(new GlobalBooleanProperty(true))
             .key("openConnectionSearchWindowOnConnectionCreation")
@@ -408,24 +477,60 @@ public final class AppPrefs {
             .valueClass(FilePath.class)
             .documentationLink(DocumentationLink.BROWSER_DOWNLOADS)
             .build());
-    final BooleanProperty developerMode =
-            mapLocal(new GlobalBooleanProperty(false), "developerMode", Boolean.class, true);
-    final BooleanProperty developerDisableUpdateVersionCheck =
-            mapLocal(new GlobalBooleanProperty(false), "developerDisableUpdateVersionCheck", Boolean.class, false);
-    final BooleanProperty developerForceSshTty =
-            mapLocal(new GlobalBooleanProperty(false), "developerForceSshTty", Boolean.class, false);
-    final BooleanProperty developerDisableSshTunnelGateways =
-            mapLocal(new GlobalBooleanProperty(false), "developerDisableSshTunnelGateways", Boolean.class, false);
-    final BooleanProperty developerPrintInitFiles =
-            mapLocal(new GlobalBooleanProperty(false), "developerPrintInitFiles", Boolean.class, false);
-    final BooleanProperty developerShowSensitiveCommands =
-            mapLocal(new GlobalBooleanProperty(false), "developerShowSensitiveCommands", Boolean.class, false);
-    final BooleanProperty developerShowOrderIndices =
-            mapLocal(new GlobalBooleanProperty(false), "developerShowOrderIndices", Boolean.class, false);
-    final BooleanProperty disableSshPinCaching =
-            mapLocal(new GlobalBooleanProperty(false), "disableSshPinCaching", Boolean.class, false);
-    final ObjectProperty<SupportedLocale> language =
-            mapLocal(new GlobalObjectProperty<>(SupportedLocale.ENGLISH), "language", SupportedLocale.class, false);
+    final BooleanProperty developerMode = map(Mapping.builder()
+            .property(new GlobalBooleanProperty(false))
+            .key("developerMode")
+            .valueClass(Boolean.class)
+            .requiresRestart(true)
+            .build());
+    final BooleanProperty developerDisableUpdateVersionCheck = map(Mapping.builder()
+            .property(new GlobalBooleanProperty(false))
+            .key("developerDisableUpdateVersionCheck")
+            .valueClass(Boolean.class)
+            .requiresRestart(false)
+            .build());
+    final BooleanProperty developerForceSshTty = map(Mapping.builder()
+            .property(new GlobalBooleanProperty(false))
+            .key("developerForceSshTty")
+            .valueClass(Boolean.class)
+            .requiresRestart(false)
+            .build());
+    final BooleanProperty developerDisableSshTunnelGateways = map(Mapping.builder()
+            .property(new GlobalBooleanProperty(false))
+            .key("developerDisableSshTunnelGateways")
+            .valueClass(Boolean.class)
+            .requiresRestart(false)
+            .build());
+    final BooleanProperty developerPrintInitFiles = map(Mapping.builder()
+            .property(new GlobalBooleanProperty(false))
+            .key("developerPrintInitFiles")
+            .valueClass(Boolean.class)
+            .requiresRestart(false)
+            .build());
+    final BooleanProperty developerShowSensitiveCommands = map(Mapping.builder()
+            .property(new GlobalBooleanProperty(false))
+            .key("developerShowSensitiveCommands")
+            .valueClass(Boolean.class)
+            .requiresRestart(false)
+            .build());
+    final BooleanProperty developerShowOrderIndices = map(Mapping.builder()
+            .property(new GlobalBooleanProperty(false))
+            .key("developerShowOrderIndices")
+            .valueClass(Boolean.class)
+            .requiresRestart(false)
+            .build());
+    final BooleanProperty disableSshPinCaching = map(Mapping.builder()
+            .property(new GlobalBooleanProperty(false))
+            .key("disableSshPinCaching")
+            .valueClass(Boolean.class)
+            .requiresRestart(false)
+            .build());
+    final ObjectProperty<SupportedLocale> language = map(Mapping.builder()
+            .property(new GlobalObjectProperty<>(SupportedLocale.ENGLISH))
+            .key("language")
+            .valueClass(SupportedLocale.class)
+            .requiresRestart(false)
+            .build());
     final ObjectProperty<FilePath> sshAgentSocket = map(Mapping.builder()
             .property(new GlobalObjectProperty<>())
             .key("sshAgentSocket")
@@ -435,10 +540,24 @@ public final class AppPrefs {
 
     final ObjectProperty<FilePath> defaultSshAgentSocket = new SimpleObjectProperty<>();
 
-    final BooleanProperty requireDoubleClickForConnections =
-            mapLocal(new GlobalBooleanProperty(false), "requireDoubleClickForConnections", Boolean.class, false);
-    final BooleanProperty editFilesWithDoubleClick =
-            mapLocal(new GlobalBooleanProperty(false), "editFilesWithDoubleClick", Boolean.class, false);
+    final BooleanProperty requireDoubleClickForConnections = map(Mapping.builder()
+            .property(new GlobalBooleanProperty(false))
+            .key("requireDoubleClickForConnections")
+            .valueClass(Boolean.class)
+            .requiresRestart(false)
+            .build());
+    final BooleanProperty editFilesWithDoubleClick = map(Mapping.builder()
+            .property(new GlobalBooleanProperty(false))
+            .key("editFilesWithDoubleClick")
+            .valueClass(Boolean.class)
+            .requiresRestart(false)
+            .build());
+    final Property<FileBrowserDateFormat> fileBrowserDateFormat = map(Mapping.builder()
+            .property(new GlobalObjectProperty<>(FileBrowserDateFormat.COMPACT))
+            .key("fileBrowserDateFormat")
+            .valueClass(FileBrowserDateFormat.class)
+            .requiresRestart(false)
+            .build());
     final BooleanProperty enableFileBrowserTerminalDocking = map(Mapping.builder()
             .property(new GlobalBooleanProperty(true))
             .key("enableFileBrowserTerminalDocking")
@@ -451,19 +570,38 @@ public final class AppPrefs {
             .valueClass(Boolean.class)
             .documentationLink(DocumentationLink.TERMINAL_DOCKING)
             .build());
-    final BooleanProperty censorMode = mapLocal(new GlobalBooleanProperty(false), "censorMode", Boolean.class, false);
+    final BooleanProperty censorMode = map(Mapping.builder()
+            .property(new GlobalBooleanProperty(false))
+            .key("censorMode")
+            .valueClass(Boolean.class)
+            .requiresRestart(false)
+            .build());
     final BooleanProperty sshVerboseOutput = map(Mapping.builder()
             .property(new GlobalBooleanProperty(false))
             .key("sshVerboseOutput")
             .valueClass(Boolean.class)
             .documentationLink(DocumentationLink.SSH_TROUBLESHOOT)
             .build());
-    final StringProperty apiKey =
-            mapLocal(new GlobalStringProperty(UUID.randomUUID().toString()), "apiKey", String.class, true);
-    final BooleanProperty disableApiAuthentication =
-            mapLocal(new GlobalBooleanProperty(false), "disableApiAuthentication", Boolean.class, false);
-    final BooleanProperty allowExternalApiRequests =
-            mapLocal(new GlobalBooleanProperty(false), "allowExternalApiRequests", Boolean.class, true);
+    final ObjectProperty<InPlaceSecretValue> apiKey = map(Mapping.builder()
+            .property(new GlobalObjectProperty<>(
+                    InPlaceSecretValue.of(UUID.randomUUID().toString())))
+            .key("apiKey")
+            .valueClass(InPlaceSecretValue.class)
+            .requiresRestart(true)
+            .log(false)
+            .build());
+    final BooleanProperty disableApiAuthentication = map(Mapping.builder()
+            .property(new GlobalBooleanProperty(false))
+            .key("disableApiAuthentication")
+            .valueClass(Boolean.class)
+            .requiresRestart(false)
+            .build());
+    final BooleanProperty allowExternalApiRequests = map(Mapping.builder()
+            .property(new GlobalBooleanProperty(false))
+            .key("allowExternalApiRequests")
+            .valueClass(Boolean.class)
+            .requiresRestart(true)
+            .build());
 
     @Getter
     private final List<AppPrefsCategory> categories = List.of(
@@ -472,22 +610,24 @@ public final class AppPrefs {
             new SyncCategory(),
             new VaultAccessCategory(),
             new PasswordManagerCategory(),
+            new IdentitiesCategory(),
             new TerminalCategory(),
             new EditorCategory(),
             new RdpCategory(),
             new VncCategory(),
             new SshCategory(),
+            new AgentCategory(),
+            new McpCategory(),
+            new ApiCategory(),
             new ConnectionHubCategory(),
             new FileBrowserCategory(),
             new IconsCategory(),
             new DisplayCategory(),
+            new WorkspacesCategory(),
             new SystemCategory(),
-            new ApiCategory(),
-            new McpCategory(),
             new UpdatesCategory(),
             new HttpProxyCategory(),
             new SecurityCategory(),
-            new WorkspacesCategory(),
             new DeveloperCategory(),
             new TroubleshootCategory(),
             new LinksCategory());
@@ -499,7 +639,27 @@ public final class AppPrefs {
 
     private final PrefsHandler extensionHandler = new PrefsHandlerImpl();
 
-    private AppPrefs() {}
+    private AppPrefs() {
+        enableMcpServer.addListener((observable, oldValue, newValue) -> {
+            if (newValue) {
+                enableHttpApi.set(true);
+            }
+        });
+
+        httpProxy.addListener((observable, oldValue, newValue) -> {
+            // Values set while loading don't come from the user
+            if (!localInitialized || newValue == null) {
+                return;
+            }
+
+            var channel = updateChannel().getValue();
+            if (channel.isEnabled()) {
+                ThreadHelper.runFailableAsync(() -> {
+                    AppDistributionType.get().getUpdateHandler().refreshUpdateCheck(false, channel);
+                });
+            }
+        });
+    }
 
     public boolean canSaveLocal() {
         return localInitialized;
@@ -549,8 +709,16 @@ public final class AppPrefs {
         return iconSources;
     }
 
+    public ObservableValue<List<IdentityMode>> identityModes() {
+        return identityModes;
+    }
+
     public ObservableValue<TerminalPrompt> terminalPrompt() {
         return terminalPrompt;
+    }
+
+    public ObservableValue<SidebarLocation> sidebarLocation() {
+        return sidebarLocation;
     }
 
     public ObservableValue<UUID> terminalProxy() {
@@ -579,6 +747,10 @@ public final class AppPrefs {
 
     public ObservableBooleanValue editFilesWithDoubleClick() {
         return editFilesWithDoubleClick;
+    }
+
+    public ObservableValue<FileBrowserDateFormat> fileBrowserDateFormat() {
+        return fileBrowserDateFormat;
     }
 
     public ObservableBooleanValue sshVerboseOutput() {
@@ -613,7 +785,7 @@ public final class AppPrefs {
         return focusWindowOnNotifications;
     }
 
-    public ObservableValue<AppTheme.Theme> theme() {
+    public ObservableValue<AppTheme> theme() {
         return theme;
     }
 
@@ -625,16 +797,20 @@ public final class AppPrefs {
         return developerShowSensitiveCommands;
     }
 
-    public ObservableBooleanValue checkForSecurityUpdates() {
-        return checkForSecurityUpdates;
+    public ObservableValue<UpdateChannel> updateChannel() {
+        return updateChannel;
     }
-
     public ObservableBooleanValue enableTerminalLogging() {
         return enableTerminalLogging;
     }
 
-    public ObservableStringValue apiKey() {
+    public ObservableValue<InPlaceSecretValue> apiKey() {
         return apiKey;
+    }
+
+    public String apiKeyString() {
+        var v = apiKey.get();
+        return v != null ? v.getSecretValue() : null;
     }
 
     public ObservableValue<HttpProxy> httpProxy() {
@@ -669,7 +845,7 @@ public final class AppPrefs {
         return pinLocalMachineOnStartup;
     }
 
-    public ObservableValue<PasswordManager> passwordManager() {
+    public ObservableValue<PasswordManager<?>> passwordManager() {
         return passwordManager;
     }
 
@@ -712,10 +888,6 @@ public final class AppPrefs {
 
     public ReadOnlyBooleanProperty clearTerminalOnInit() {
         return clearTerminalOnInit;
-    }
-
-    public ObservableBooleanValue disableCertutilUse() {
-        return disableCertutilUse;
     }
 
     public ObservableValue<ShellDialect> localShellDialect() {
@@ -766,20 +938,8 @@ public final class AppPrefs {
         return externalEditor;
     }
 
-    public ObservableValue<String> customEditorCommand() {
-        return customEditorCommand;
-    }
-
-    public ObservableBooleanValue customEditorCommandInTerminal() {
-        return customEditorCommandInTerminal;
-    }
-
     public ReadOnlyProperty<StartupBehaviour> startupBehaviour() {
         return startupBehaviour;
-    }
-
-    public ReadOnlyBooleanProperty automaticallyUpdate() {
-        return automaticallyCheckForUpdates;
     }
 
     public ObservableValue<ExternalTerminalType> terminalType() {
@@ -790,8 +950,12 @@ public final class AppPrefs {
         return rdpClientType;
     }
 
-    public ObservableValue<String> customTerminalCommand() {
-        return customTerminalCommand;
+    public ObservableValue<ExternalAgent> agent() {
+        return agent;
+    }
+
+    public ObservableValue<UUID> agentProxy() {
+        return agentProxy;
     }
 
     public ObservableValue<FilePath> downloadsDirectory() {
@@ -834,14 +998,6 @@ public final class AppPrefs {
         return (T) m.getProperty();
     }
 
-    private <T> T mapLocal(Property<?> o, String name, Class<?> clazz, boolean requiresRestart) {
-        return map(new Mapping(name, o, clazz, false, requiresRestart, true, null));
-    }
-
-    private <T> T mapVaultSynced(Property<?> o, String name, Class<?> clazz, boolean requiresRestart) {
-        return map(new Mapping(name, o, clazz, true, requiresRestart, true, null));
-    }
-
     public <T> void setFromExternal(ObservableValue<T> prop, T newValue) {
         var writable = (Property<T>) prop;
 
@@ -861,27 +1017,19 @@ public final class AppPrefs {
     }
 
     private void fixLocalValues() {
-        uiScale.setValue(AppDisplayScale.clampValue(uiScale.getValue()));
+        uiScale.setValue(AppDisplayScale.snapUiScale(uiScale.getValue()));
 
         passwordManager.setValue(passwordManager.getValue() != null ? passwordManager.getValue().validated() : null);
 
         if (AppDistributionType.get() == AppDistributionType.WEBTOP) {
             performanceMode.setValue(true);
-        } else if (System.getProperty("os.name").toLowerCase().contains("server")) {
+        } else if (System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("server")) {
             performanceMode.setValue(true);
         }
 
         if (!AppProperties.get().isDevelopmentEnvironment()) {
             developerForceSshTty.setValue(false);
             developerDisableSshTunnelGateways.setValue(false);
-        }
-
-        if (OsType.ofLocal() == OsType.MACOS
-                && AppProperties.get()
-                        .getCanonicalVersion()
-                        .map(appVersion -> appVersion.getMajor() == 18)
-                        .orElse(false)) {
-            useSystemFont.set(false);
         }
 
         if (useLocalFallbackShell.get()) {
@@ -910,8 +1058,7 @@ public final class AppPrefs {
         }
 
         if (AppDistributionType.get() == AppDistributionType.WEBTOP) {
-            var env = System.getenv("XPIPE_API_SERVER");
-            if (env != null && !env.isEmpty() && "true".equalsIgnoreCase(env)) {
+            if ("true".equalsIgnoreCase(System.getenv("XPIPE_API_SERVER"))) {
                 enableHttpApi.set(true);
                 allowExternalApiRequests.set(true);
             }
@@ -919,6 +1066,10 @@ public final class AppPrefs {
 
         if (AppDistributionType.get() == AppDistributionType.WEBTOP) {
             startupBehaviour.set(StartupBehaviour.GUI);
+        }
+
+        if (updateChannel.getValue() == null) {
+            updateChannel.setValue(UpdateChannel.ALL);
         }
 
         PrefsProvider.getAll().forEach(prov -> prov.fixLocalValues());
@@ -929,12 +1080,43 @@ public final class AppPrefs {
         terminalType.set(ExternalTerminalType.determineDefault(terminalType.get()));
         rdpClientType.setValue(ExternalRdpClient.determineDefault(rdpClientType.get()));
         spiceClient.setValue(ExternalSpiceClient.determineDefault(spiceClient.getValue()));
+        agent.setValue(ExternalAgent.determineDefault(agent.getValue()));
         passwordManager.setValue(PasswordManager.determineDefault(passwordManager.getValue()));
+        initDefaultSshAgentSocket();
 
         // We don't want to set a multiplexer by default really
         // terminalMultiplexer.setValue(TerminalMultiplexer.determineDefault(terminalMultiplexer.getValue()));
 
         PrefsProvider.getAll().forEach(prov -> prov.initDefaultValues());
+    }
+
+    private void initDefaultSshAgentSocket() {
+        if (OsType.ofLocal() == OsType.WINDOWS) {
+            return;
+        }
+
+        try {
+
+            // On Linux and macOS, we prefer the shell variable compared to any global env variable
+            // as the one is set by default and might not be the right one
+            // This happens for example with homebrew ssh
+            var shellVariable = LocalShell.getShell().view().getEnvironmentVariable("SSH_AUTH_SOCK");
+            if (shellVariable.isPresent()
+                    && PasswordManager.isPasswordManagerSshAgent(shellVariable.get())) {
+                shellVariable = Optional.empty();
+            }
+
+            var envVariable = System.getenv("SSH_AUTH_SOCK");
+            if (envVariable != null
+                    && PasswordManager.isPasswordManagerSshAgent(envVariable)) {
+                envVariable = null;
+            }
+
+            var socketEnvVariable = shellVariable.isEmpty() ? envVariable : shellVariable.get();
+            defaultSshAgentSocket.setValue(FilePath.parse(socketEnvVariable));
+        } catch (Exception e) {
+            ErrorEventFactory.fromThrowable(e).handle();
+        }
     }
 
     public OptionsBuilder getCustomOptions(String id) {
@@ -957,6 +1139,27 @@ public final class AppPrefs {
 
             loadValue(handler, value);
         }
+
+        migrateUpdateChannel(handler);
+    }
+
+    // Prior to 25, there were two toggles instead of a channel. Both were enabled by default
+    private void migrateUpdateChannel(AppPrefsStorageHandler handler) {
+        if (handler.hasKey("updateChannel")) {
+            return;
+        }
+
+        var type = TypeFactory.createDefaultInstance().constructType(Boolean.class);
+        Boolean automatic = handler.loadObject("automaticallyCheckForUpdates", type, null, false);
+        Boolean security = handler.loadObject("checkForSecurityUpdates", type, null, false);
+        if (automatic == null && security == null) {
+            return;
+        }
+
+        var channel = !Boolean.FALSE.equals(automatic)
+                ? UpdateChannel.ALL
+                : !Boolean.FALSE.equals(security) ? UpdateChannel.SECURITY : UpdateChannel.NONE;
+        updateChannel.setValue(channel);
     }
 
     private Path getNotesFile() {
@@ -988,13 +1191,22 @@ public final class AppPrefs {
                 new AppPrefsStorageHandler(DataStorage.getStorageDirectory().resolve("preferences.json"));
         handler.load();
 
+        var initialLoad = !syncedValuesLoaded;
+        syncedValuesLoaded = true;
         applyLoadedValue(() -> {
+            var restart = false;
             for (Mapping m : mapping) {
                 if (!m.isSync()) {
                     continue;
                 }
 
-                loadValue(handler, m);
+                var changed = loadValue(handler, m);
+                restart |= changed && m.isRequiresRestart();
+            }
+
+            // The property listener only covers changes while the GUI is running, not e.g. the pull on startup
+            if (restart && !initialLoad) {
+                requiresRestart.set(true);
             }
         });
     }
@@ -1033,11 +1245,13 @@ public final class AppPrefs {
     }
 
     @SuppressWarnings("unchecked")
-    private <T> void loadValue(AppPrefsStorageHandler handler, Mapping value) {
-        T def = (T) value.getProperty().getValue();
+    private <T> boolean loadValue(AppPrefsStorageHandler handler, Mapping value) {
+        // A missing key keeps the current value
+        T current = (T) value.getProperty().getValue();
         Property<T> property = (Property<T>) value.getProperty();
-        var val = handler.loadObject(value.getKey(), value.getValueType(), def, value.isLog());
+        var val = handler.loadObject(value.getKey(), value.getValueType(), current, value.isLog());
         property.setValue(val);
+        return !Objects.equals(current, val);
     }
 
     public synchronized void save() {
@@ -1124,44 +1338,11 @@ public final class AppPrefs {
         boolean sync;
         boolean requiresRestart;
         String licenseFeatureId;
-        boolean log;
+
+        @Builder.Default
+        boolean log = true;
+
         DocumentationLink documentationLink;
-
-        public Mapping(
-                String key,
-                Property<?> property,
-                Class<?> valueType,
-                boolean sync,
-                boolean requiresRestart,
-                boolean log,
-                DocumentationLink documentationLink) {
-            this.key = key;
-            this.property = property;
-            this.valueType = SimpleType.constructUnsafe(valueType);
-            this.sync = sync;
-            this.requiresRestart = requiresRestart;
-            this.log = log;
-            this.documentationLink = documentationLink;
-            this.licenseFeatureId = null;
-        }
-
-        public Mapping(
-                String key,
-                Property<?> property,
-                JavaType valueType,
-                boolean sync,
-                boolean requiresRestart,
-                boolean log,
-                DocumentationLink documentationLink) {
-            this.key = key;
-            this.property = property;
-            this.valueType = valueType;
-            this.sync = sync;
-            this.requiresRestart = requiresRestart;
-            this.log = log;
-            this.documentationLink = documentationLink;
-            this.licenseFeatureId = null;
-        }
 
         public static class MappingBuilder {
 
@@ -1183,7 +1364,13 @@ public final class AppPrefs {
                 OptionsBuilder builder,
                 boolean requiresRestart,
                 boolean log) {
-            var m = new Mapping(id, property, t, false, requiresRestart, log, null);
+            var m = Mapping.builder()
+                    .key(id)
+                    .property(property)
+                    .valueType(t)
+                    .requiresRestart(requiresRestart)
+                    .log(log)
+                    .build();
             customEntries.put(m, builder);
             map(m);
         }

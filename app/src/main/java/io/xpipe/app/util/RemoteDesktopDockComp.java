@@ -11,9 +11,6 @@ import io.xpipe.app.platform.LabelGraphic;
 import io.xpipe.app.platform.PlatformThread;
 
 import javafx.application.Platform;
-import javafx.beans.binding.Bindings;
-import javafx.beans.property.SimpleBooleanProperty;
-import javafx.beans.value.ObservableBooleanValue;
 import javafx.collections.ListChangeListener;
 import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
@@ -25,7 +22,7 @@ import javafx.scene.layout.*;
 import atlantafx.base.controls.Spacer;
 
 import java.lang.ref.WeakReference;
-import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,30 +34,21 @@ public class RemoteDesktopDockComp extends SimpleRegionBuilder {
         var w = RemoteDesktopWindow.get();
         var regionMap = new HashMap<RemoteDesktopDockEntry, Region>();
         w.getProcesses().addListener((ListChangeListener<RemoteDesktopDockEntry>) c -> {
+            var current = new ArrayList<>(c.getList());
             PlatformThread.runLaterIfNeeded(() -> {
-                while (c.next()) {
-                    if (c.wasAdded()) {
-                        c.getAddedSubList().forEach(e -> {
-                            if (e.isInternal()) {
-                                regionMap.put(
-                                        e,
-                                        e.getInternal()
-                                                .comp()
-                                                .style("internal-content")
-                                                .build());
-                            }
-                        });
-                    } else if (c.wasRemoved()) {
-                        c.getRemoved().forEach(e -> {
-                            regionMap.remove(e);
-                        });
+                regionMap.keySet().retainAll(current);
+                current.forEach(e -> {
+                    if (e.isInternal() && !regionMap.containsKey(e)) {
+                        regionMap.put(
+                                e,
+                                e.getInternal().comp().style("internal-content").build());
                     }
-                }
+                });
             });
         });
 
         var content = createContent(regionMap);
-        var bar = createBar(content);
+        var bar = createBar();
         var vbox = new VBox(bar, content);
         VBox.setVgrow(content, Priority.ALWAYS);
         vbox.getStyleClass().add("remote-desktop-dock");
@@ -93,19 +81,20 @@ public class RemoteDesktopDockComp extends SimpleRegionBuilder {
     }
 
     private void fillToolbar(
-            ToolBar bar, List<? extends RemoteDesktopDockEntry> list, ObservableBooleanValue requiresRestart) {
-        var w = RemoteDesktopWindow.get();
+            RemoteDesktopWindow w,
+            ToolBar bar,
+            List<? extends RemoteDesktopDockEntry> list) {
         bar.getItems().forEach(node -> node.getProperties().clear());
         bar.getItems().clear();
         for (var entry : list) {
             var entryRef = new WeakReference<>(entry);
-            var graphic = PrettyImageHelper.ofFixedSizeSquare(entry.getIcon(), 16)
-                    .style("graphic")
+            var icon = entry.getIcon();
+            var label = new LabelComp(
+                            entry.getName(),
+                            new LabelGraphic.NodeGraphic(() -> PrettyImageHelper.ofFixedSizeSquare(icon, 16)
+                                    .build()))
                     .build();
-
-            var label = new LabelComp(entry.getName()).build();
             label.setAlignment(Pos.CENTER_LEFT);
-            label.setGraphic(graphic);
             label.setGraphicTextGap(6);
 
             var close = new IconButtonComp("mdi2c-close", () -> {
@@ -150,16 +139,10 @@ public class RemoteDesktopDockComp extends SimpleRegionBuilder {
         buttons.setSpacing(6);
         bar.getItems().add(buttons);
 
-        var restartName = Bindings.createStringBinding(() -> {
-            return requiresRestart.get() ? AppI18n.get("reloadSizes") : AppI18n.get("reconnect");
-        }, requiresRestart, AppI18n.activeLanguage());
-        var restartButton = new ButtonComp(restartName, new LabelGraphic.IconGraphic("mdi2r-restart"), () -> {
-            if (requiresRestart.get()) {
-                w.reconnectResize();
-            } else {
-                w.reconnect();
-            }
-        });
+        var restartButton = new ButtonComp(
+                AppI18n.observable("reconnect"), new LabelGraphic.IconGraphic("mdi2r-restart"), () -> {
+                    w.reconnect();
+                });
         restartButton.visible(w.getSelected().isNotNull());
         buttons.getChildren().add(restartButton.build());
     }
@@ -176,30 +159,15 @@ public class RemoteDesktopDockComp extends SimpleRegionBuilder {
         }
     }
 
-    private Region createBar(Region content) {
+    private Region createBar() {
         var w = RemoteDesktopWindow.get();
         var bar = new ToolBar();
 
-        var requiresRestart = new SimpleBooleanProperty();
-        if (RemoteDesktopWindow.get().supportsDocking()) {
-            var ref = new WeakReference<>(content);
-            GlobalTimer.scheduleUntil(Duration.ofMillis(200), false, () -> {
-                if (ref.get() == null) {
-                    return true;
-                }
-
-                var rect = w.getDockBounds();
-                requiresRestart.set(rect != null
-                        && w.getSelected().get() != null
-                        && w.getSelected().get().requiresRestart(rect.getW(), rect.getH()));
-                return false;
-            });
-        }
-
-        fillToolbar(bar, w.getProcesses(), requiresRestart);
+        fillToolbar(w, bar, w.getProcesses());
         w.getProcesses().addListener((ListChangeListener<? super RemoteDesktopDockEntry>) c -> {
+            var current = new ArrayList<>(c.getList());
             PlatformThread.runLaterIfNeeded(() -> {
-                fillToolbar(bar, c.getList(), requiresRestart);
+                fillToolbar(w, bar, current);
                 updateSelection(bar, w.getSelected().get());
             });
         });

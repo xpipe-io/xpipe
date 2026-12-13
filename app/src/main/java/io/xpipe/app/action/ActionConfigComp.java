@@ -9,6 +9,7 @@ import io.xpipe.app.hub.action.StoreAction;
 import io.xpipe.app.hub.creation.StoreChoiceComp;
 import io.xpipe.app.hub.list.StoreListChoiceComp;
 import io.xpipe.app.hub.list.StoreViewState;
+import io.xpipe.app.platform.BindingsHelper;
 import io.xpipe.app.platform.OptionsBuilder;
 import io.xpipe.app.storage.DataStoreEntryRef;
 import io.xpipe.app.store.DataStore;
@@ -48,6 +49,11 @@ public class ActionConfigComp extends SimpleRegionBuilder {
         }
 
         listProp.addListener((obs, o, n) -> {
+            // An action without any refs can't be serialized, which is why the last one can't be removed
+            if (n.isEmpty()) {
+                return;
+            }
+
             if (action.getValue() instanceof BatchStoreAction<?> ba) {
                 action.setValue(((BatchStoreAction<DataStore>) ba).withRefs(n));
             } else if (action.getValue() instanceof MultiStoreAction<?> ma) {
@@ -56,8 +62,14 @@ public class ActionConfigComp extends SimpleRegionBuilder {
         });
 
         var choice = new StoreListChoiceComp<>(
-                listProp, DataStore.class, null, StoreViewState.get().getAllConnectionsCategory(), null);
-        choice.hide(listProp.emptyProperty());
+                listProp,
+                DataStore.class,
+                ref -> ActionJacksonMapper.isApplicable(action.getValue().getProvider(), ref.get()),
+                StoreViewState.get().getAllConnectionsCategory(),
+                null);
+        choice.setAllowEmpty(false);
+        choice.hide(BindingsHelper.map(
+                action, v -> !(v instanceof BatchStoreAction<?> || v instanceof MultiStoreAction<?>)));
         choice.maxHeight(450);
         return choice;
     }
@@ -78,9 +90,10 @@ public class ActionConfigComp extends SimpleRegionBuilder {
                 null,
                 singleProp,
                 DataStore.class,
-                ref -> true,
+                ref -> ActionJacksonMapper.isApplicable(action.getValue().getProvider(), ref.get()),
                 StoreViewState.get().getAllConnectionsCategory(),
-                null);
+                null)
+                .clearable(false);
         choice.hide(singleProp.isNull());
         return choice;
     }
@@ -99,7 +112,7 @@ public class ActionConfigComp extends SimpleRegionBuilder {
             }
         });
 
-        var area = new IntegratedTextAreaComp(config, false, "action", new SimpleStringProperty("json"), true);
+        var area = new IntegratedTextAreaComp(config, "action", new ReadOnlyStringWrapper("json"), true);
         area.hide(config.isNull());
         return area;
     }

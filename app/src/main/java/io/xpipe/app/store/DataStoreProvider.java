@@ -22,7 +22,7 @@ import io.xpipe.app.webtop.WebtopApp;
 
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.Property;
-import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.beans.value.ObservableBooleanValue;
 import javafx.beans.value.ObservableValue;
 
@@ -60,8 +60,8 @@ public interface DataStoreProvider {
         return ALL;
     }
 
-    default WebtopApp getRequiredWebtopApp(DataStoreEntry entry) {
-        return null;
+    default List<WebtopApp> getRequiredWebtopApps(DataStoreEntry entry) {
+        return List.of();
     }
 
     default boolean allowCreation() {
@@ -77,8 +77,12 @@ public interface DataStoreProvider {
     }
 
     default boolean canConfigure() {
-        var m = getClass().getDeclaredMethods();
-        return Arrays.stream(m).anyMatch(method -> method.getName().equals("guiDialog"));
+        try {
+            var m = getClass().getMethod("guiDialog", StoreCreationModel.class, Property.class);
+            return m.getDeclaringClass() != DataStoreProvider.class;
+        } catch (NoSuchMethodException e) {
+            return false;
+        }
     }
 
     default DocumentationLink getHelpLink() {
@@ -110,7 +114,7 @@ public interface DataStoreProvider {
     default void onChildrenRefresh(DataStoreEntry entry) {}
 
     default ObservableBooleanValue busy(StoreEntryWrapper wrapper) {
-        return new SimpleBooleanProperty(false);
+        return new ReadOnlyBooleanWrapper(false);
     }
 
     default void validate() {
@@ -261,11 +265,6 @@ public interface DataStoreProvider {
                     return true;
                 }
             });
-        }
-
-        @Override
-        public boolean initForCli() {
-            return false;
         }
     }
 }

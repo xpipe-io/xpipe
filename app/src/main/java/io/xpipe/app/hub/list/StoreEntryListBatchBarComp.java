@@ -11,27 +11,28 @@ import io.xpipe.app.hub.action.BatchHubProvider;
 import io.xpipe.app.hub.entry.StoreEntryWrapper;
 import io.xpipe.app.platform.DerivedObservableList;
 import io.xpipe.app.platform.LabelGraphic;
-import io.xpipe.app.platform.MenuHelper;
 import io.xpipe.app.storage.DataStoreEntryRef;
 import io.xpipe.app.store.DataStore;
 
 import io.xpipe.app.util.ContextMenuWrapper;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.SimpleBooleanProperty;
-import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.ListChangeListener;
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
-import javafx.scene.input.MouseButton;
 import javafx.scene.layout.Region;
 
 import atlantafx.base.theme.Styles;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class StoreEntryListBatchBarComp extends SimpleRegionBuilder {
 
@@ -63,38 +64,47 @@ public class StoreEntryListBatchBarComp extends SimpleRegionBuilder {
         var actionsEmpty = new SimpleBooleanProperty();
         var actionsIncompatible = new SimpleBooleanProperty();
         var actionsList = DerivedObservableList.<BaseRegionBuilder<?, ?>>arrayList(true);
-        StoreViewState.get().getBatchModeSelection().getList().addListener((ListChangeListener<
-                        ? super StoreEntryWrapper>)
-                c -> {
-                    actionsList.getList().clear();
-                    var providers = getCompatibleActionProviders();
-                    for (var p : providers) {
-                        actionsList.getList().add(buildButton(p));
-                    }
+        var selection = StoreViewState.get().getBatchModeSelection().getList();
+        var buttonCache = new HashMap<Map.Entry<ActionProvider, Boolean>, BaseRegionBuilder<?, ?>>();
+        Runnable updateActions = () -> {
+            var providers = getCompatibleActionProviders();
+            var buttons = new ArrayList<BaseRegionBuilder<?, ?>>();
+            for (var p : providers) {
+                // Whether a button opens a menu is decided on build and depends on the selection
+                var key = Map.entry(p, hasBatchChildren(p));
+                buttons.add(buttonCache.computeIfAbsent(key, k -> buildButton(p)));
+            }
+            actionsList.setContent(buttons);
 
-                    if (c.getList().size() > 0) {
-                        var clazz = c.getList().getFirst().getStore().getValue().getClass();
-                        var same = c.getList().stream()
-                                .allMatch(wrapper ->
-                                        wrapper.getEntry().getStore().getClass().equals(clazz));
-                        actionsIncompatible.set(providers.isEmpty() && !same);
-                        actionsEmpty.set(providers.isEmpty() && same);
-                    } else {
-                        actionsIncompatible.set(false);
-                        actionsEmpty.set(true);
-                    }
+            if (selection.size() > 0) {
+                var clazz = selection.getFirst().getStore().getValue().getClass();
+                var same = selection.stream()
+                        .allMatch(wrapper -> wrapper.getEntry().getStore().getClass().equals(clazz));
+                actionsIncompatible.set(providers.isEmpty() && !same);
+                actionsEmpty.set(providers.isEmpty() && same);
+            } else {
+                actionsIncompatible.set(false);
+                actionsEmpty.set(true);
+            }
+        };
+        selection.addListener((ListChangeListener<? super StoreEntryWrapper>) c -> updateActions.run());
+        // Some actions are only available in agent mode
+        StoreViewState.get().getAgentMode().addListener((observable, oldValue, newValue) -> updateActions.run());
+        updateActions.run();
+        var actions = new FlowComp(actionsList.getList());
+        actions.gap(2, 2);
+        actions.apply(struc -> {
+            struc.setPadding(new Insets(4, 0, 4, 0));
+            struc.setAlignment(Pos.CENTER);
+            // Together with the bar border, this results in a bar height of at least 40
+            struc.setMinHeight(38);
+        });
 
-                    if (c.getList().size() > 0) {
-                        actionsList.getList().add(RegionBuilder.vseparator());
-                    }
-                    actionsList.getList().add(RegionBuilder.hspacer());
-                    if (c.getList().size() > 0) {
-                        actionsList.getList().add(RegionBuilder.vseparator());
-                        actionsList.getList().add(buildDeleteButton());
-                    }
-                });
-        var actions = new HorizontalComp(actionsList.getList());
-        actions.spacing(2);
+        var selectionEmpty = Bindings.isEmpty(StoreViewState.get().getBatchModeSelection().getList());
+        var deleteSeparator = RegionBuilder.vseparator();
+        deleteSeparator.hide(selectionEmpty);
+        var delete = buildDeleteButton();
+        delete.hide(selectionEmpty);
 
         var emptyIndicator = new LabelComp(Bindings.createStringBinding(
                 () -> {
@@ -106,6 +116,7 @@ public class StoreEntryListBatchBarComp extends SimpleRegionBuilder {
                 actionsIncompatible,
                 AppI18n.activeLanguage()));
         emptyIndicator.show(actionsIncompatible.or(actionsEmpty));
+        emptyIndicator.minWidth(Region.USE_PREF_SIZE);
 
         var close = new IconButtonComp("mdi2c-close", () -> {
             StoreViewState.get().getBatchMode().setValue(false);
@@ -138,15 +149,17 @@ public class StoreEntryListBatchBarComp extends SimpleRegionBuilder {
                 RegionBuilder.hspacer(20),
                 emptyIndicator,
                 actions.hgrow(),
+                deleteSeparator,
+                delete,
                 RegionBuilder.hspacer(20),
                 toggleExpand,
                 close));
         bar.apply(struc -> {
             struc.setFillHeight(true);
             struc.setAlignment(Pos.CENTER_LEFT);
+            // The parent shrinks all children to their min height when space is limited
+            struc.setMinHeight(Region.USE_PREF_SIZE);
         });
-        bar.minHeight(40);
-        bar.prefHeight(40);
         bar.style("bar");
         bar.style("store-entry-list-status-bar");
         return bar.build();
@@ -163,7 +176,7 @@ public class StoreEntryListBatchBarComp extends SimpleRegionBuilder {
             var actions = ActionProvider.ALL.stream()
                     .filter(actionProvider -> {
                         var s = actionProvider instanceof BatchHubProvider<?> b ? b : null;
-                        if (s == null) {
+                        if (s == null || !s.isAvailable()) {
                             return false;
                         }
 
@@ -186,6 +199,14 @@ public class StoreEntryListBatchBarComp extends SimpleRegionBuilder {
             all.removeIf(actionProvider -> !actions.contains(actionProvider));
         }
         return all;
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T extends DataStore> boolean hasBatchChildren(ActionProvider p) {
+        var refs = StoreViewState.get().getEffectiveBatchModeSelection().getList().stream()
+                .map(w -> w.getEntry().<T>ref())
+                .toList();
+        return !((BatchHubProvider<T>) p).getChildren(refs).isEmpty();
     }
 
     @SuppressWarnings("unchecked")
@@ -220,7 +241,8 @@ public class StoreEntryListBatchBarComp extends SimpleRegionBuilder {
                 () -> {
                     return childrenRefs.getList().stream().anyMatch(ref -> !s.isActive(ref));
                 },
-                childrenRefs.getList()));
+                childrenRefs.getList(),
+                StoreViewState.get().getAgentMode()));
 
         if (batchActions.size() > 0) {
             var cm = new ContextMenuWrapper(() -> {
@@ -247,7 +269,7 @@ public class StoreEntryListBatchBarComp extends SimpleRegionBuilder {
                 expanded,
                 i18n);
         var button = new ButtonComp(
-                name, new SimpleObjectProperty<>(new LabelGraphic.IconGraphic("mdal-delete_outline")), () -> {
+                name, new ReadOnlyObjectWrapper<>(new LabelGraphic.IconGraphic("mdal-delete_outline")), () -> {
                     var confirm = AppDialog.confirm("confirmDeletion");
                     if (!confirm) {
                         return;

@@ -3,6 +3,7 @@ package io.xpipe.app.comp.base;
 import io.xpipe.app.comp.BaseRegionBuilder;
 import io.xpipe.app.comp.RegionBuilder;
 import io.xpipe.app.core.AppI18n;
+import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.MenuHelper;
 import io.xpipe.app.platform.PlatformThread;
 
@@ -17,12 +18,11 @@ import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
 import lombok.Setter;
+import lombok.Value;
 
-import java.lang.ref.WeakReference;
 import java.util.HashMap;
 import java.util.List;
 import java.util.function.Function;
-import java.util.function.Supplier;
 
 public class ChoicePaneComp extends RegionBuilder<VBox> {
 
@@ -35,6 +35,24 @@ public class ChoicePaneComp extends RegionBuilder<VBox> {
     public ChoicePaneComp(List<Entry> entries, Property<Entry> selected) {
         this.entries = entries;
         this.selected = selected;
+    }
+
+    private static StringConverter<Entry> createConverter() {
+        return new StringConverter<>() {
+            @Override
+            public String toString(Entry object) {
+                if (object == null || object.getName() == null) {
+                    return "";
+                }
+
+                return object.getName().getValue();
+            }
+
+            @Override
+            public Entry fromString(String string) {
+                throw new UnsupportedOperationException();
+            }
+        };
     }
 
     @Override
@@ -50,33 +68,14 @@ public class ChoicePaneComp extends RegionBuilder<VBox> {
         });
         cb.getSelectionModel().select(selected.getValue());
 
-        Supplier<StringConverter<Entry>> converter = () -> new StringConverter<>() {
-            @Override
-            public String toString(Entry object) {
-                if (object == null || object.name() == null) {
-                    return "";
-                }
-
-                return object.name().getValue();
-            }
-
-            @Override
-            public Entry fromString(String string) {
-                throw new UnsupportedOperationException();
-            }
-        };
-        cb.setConverter(converter.get());
+        cb.setConverter(createConverter());
 
         // Reset converter on language change to force an update
         // This does not work properly in older JFX versions, see JDK-8384006
-        var ref = new WeakReference<>(cb);
-        AppI18n.activeLanguage().subscribe((v) -> {
-            var refValue = ref.get();
-            if (refValue != null) {
-                Platform.runLater(() -> {
-                    refValue.setConverter(converter.get());
-                });
-            }
+        Listeners.subscribeWeak(cb, AppI18n.activeLanguage(), (box, v) -> {
+            Platform.runLater(() -> {
+                box.setConverter(createConverter());
+            });
         });
 
         var vbox = new VBox(transformer.apply(cb));
@@ -97,7 +96,7 @@ public class ChoicePaneComp extends RegionBuilder<VBox> {
                 }
             } else {
                 var region = regionMap.computeIfAbsent(
-                        n, entry -> entry.comp() != null ? entry.comp().build() : null);
+                        n, entry -> entry.getComp() != null ? entry.getComp().build() : null);
                 if (vbox.getChildren().size() == 1 && region != null) {
                     vbox.getChildren().add(region);
                 } else if (region != null) {
@@ -117,8 +116,8 @@ public class ChoicePaneComp extends RegionBuilder<VBox> {
         cb.valueProperty().addListener((observable, oldValue, newValue) -> {
             selected.setValue(newValue);
         });
-        selected.subscribe(val -> {
-            PlatformThread.runLaterIfNeeded(() -> cb.valueProperty().set(val));
+        Listeners.subscribeWeak(cb, selected, (box, val) -> {
+            PlatformThread.runLaterIfNeeded(() -> box.valueProperty().set(val));
         });
 
         vbox.getStyleClass().add("choice-pane-comp");
@@ -126,11 +125,9 @@ public class ChoicePaneComp extends RegionBuilder<VBox> {
         return vbox;
     }
 
-    public record Entry(ObservableValue<String> name, BaseRegionBuilder<?, ?> comp) {
-
-        @Override
-        public int hashCode() {
-            return name.hashCode();
-        }
+    @Value
+    public static class Entry {
+        ObservableValue<String> name;
+        BaseRegionBuilder<?, ?> comp;
     }
 }

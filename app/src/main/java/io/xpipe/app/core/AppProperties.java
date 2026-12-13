@@ -11,6 +11,7 @@ import io.xpipe.app.util.XPipeDaemonMode;
 
 import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.SneakyThrows;
 import lombok.Value;
 import lombok.experimental.NonFinal;
 
@@ -31,7 +32,6 @@ public class AppProperties {
     String version;
     String build;
     UUID buildUuid;
-    String sentryUrl;
     String arch;
     boolean image;
     boolean staging;
@@ -53,7 +53,6 @@ public class AppProperties {
     UUID sessionId;
     boolean developerMode;
     boolean newBuildSession;
-    boolean aotTrainMode;
     boolean debugPlatformThreadAccess;
     boolean persistData;
     AppArguments arguments;
@@ -67,27 +66,25 @@ public class AppProperties {
     Path beaconAuthFile;
     Path beaconLockFile;
     boolean debugCli;
-    boolean isDaemon;
-    boolean isCli;
+    AppRunMode runMode;
     boolean printBeaconMessages;
+    String elevatedExecSecret;
+    Long elevatedExecParentPid;
+    FilePath localWebtopDockerfile;
 
     @NonFinal
     @Getter(AccessLevel.PRIVATE)
     Integer effectiveBeaconPort;
 
-    FilePath localWebtopDockerfile;
-
     public AppProperties(String[] args) {
-        isCli = Optional.ofNullable(System.getProperty(AppNames.propertyName("isCli")))
-                .map(Boolean::parseBoolean)
-                .orElse(false);
-        isDaemon = Optional.ofNullable(System.getProperty(AppNames.propertyName("isDaemon")))
-                .map(Boolean::parseBoolean)
-                .orElse(!isCli);
+        // Run mode properties are also passed as arguments, e.g. by the AOT training and elevated exec
+        arguments = AppArguments.init(args);
+        runMode = AppRunMode.determine();
 
         var appDir = Path.of(System.getProperty("user.dir")).resolve("app");
-        Path propsFile = appDir.resolve(isCli ? "dev-cli.properties" : "dev.properties");
-        if (Files.exists(propsFile)) {
+        Path propsFile = appDir.resolve(runMode.isCli() ? "dev-cli.properties" : "dev.properties");
+        // The working directory of the elevated process can be user-writable
+        if (runMode != AppRunMode.ELEVATED_EXEC && Files.exists(propsFile)) {
             try (var in = Files.newInputStream(propsFile)) {
                 Properties props = new Properties();
                 props.load(in);
@@ -109,18 +106,16 @@ public class AppProperties {
                 .getLocation()
                 .getProtocol()
                 .equals("jrt");
-        arguments = AppArguments.init(args);
         fullVersion = Optional.ofNullable(System.getProperty(AppNames.propertyName("fullVersion")))
                 .map(Boolean::parseBoolean)
                 .orElse(false);
-        version = Optional.ofNullable(System.getProperty(AppNames.propertyName("version")))
-                .orElse("dev");
+        var versionProperty = System.getProperty(AppNames.propertyName("version"));
+        version = versionProperty != null ? versionProperty : findProjectVersion();
         build = Optional.ofNullable(System.getProperty(AppNames.propertyName("build")))
                 .orElse("unknown");
         buildUuid = Optional.ofNullable(System.getProperty(AppNames.propertyName("buildId")))
                 .map(UUID::fromString)
                 .orElse(UUID.randomUUID());
-        sentryUrl = System.getProperty(AppNames.propertyName("sentryUrl"));
         var osArch = System.getProperty("os.arch");
         arch = switch (osArch) {
             case "amd64", "x86_64" -> "x86_64";
@@ -137,6 +132,10 @@ public class AppProperties {
         printBeaconMessages = Optional.ofNullable(System.getProperty(AppNames.propertyName("printBeaconMessages")))
                 .map(Boolean::parseBoolean)
                 .orElse(false);
+        elevatedExecSecret = System.getProperty(AppNames.propertyName("elevatedExecSecret"));
+        elevatedExecParentPid = Optional.ofNullable(System.getProperty(AppNames.propertyName("elevatedExecParentPid")))
+                .map(Long::parseLong)
+                .orElse(null);
         debugThreads = Optional.ofNullable(System.getProperty(AppNames.propertyName("debugThreads")))
                 .map(Boolean::parseBoolean)
                 .orElse(false);
@@ -147,6 +146,8 @@ public class AppProperties {
         defaultReleaseDataDir = AppSystemInfo.ofCurrent().getUserHome().resolve(".xpipe");
         defaultDataDir = AppSystemInfo.ofCurrent().getUserHome().resolve(isStaging() ? ".xpipe-ptb" : ".xpipe");
         dataDir = Optional.ofNullable(System.getProperty(AppNames.propertyName("dataDir")))
+                // An empty value would otherwise resolve to the reference directory itself
+                .filter(s -> !s.isBlank())
                 .map(s -> {
                     var p = Path.of(s);
                     if (!p.isAbsolute()) {
@@ -160,7 +161,8 @@ public class AppProperties {
         showcase = Optional.ofNullable(System.getProperty(AppNames.propertyName("showcase")))
                 .map(Boolean::parseBoolean)
                 .orElse(false);
-        canonicalVersion = AppVersion.parse(version).orElse(null);
+        canonicalVersion = AppVersion.parse(version)
+                .orElseThrow(() -> new IllegalStateException("Invalid version " + version));
         locatePtb = Optional.ofNullable(System.getProperty(AppNames.propertyName("locatorUsePtbInstallation")))
                 .map(Boolean::parseBoolean)
                 .orElse(false);
@@ -196,9 +198,6 @@ public class AppProperties {
         localWebtopDockerfile = Optional.ofNullable(System.getProperty(AppNames.propertyName("localWebtopDockerfile")))
                 .map(s -> FilePath.parse(s))
                 .orElse(null);
-        aotTrainMode = Optional.ofNullable(System.getProperty(AppNames.propertyName("aotTrainMode")))
-                .map(Boolean::parseBoolean)
-                .orElse(false);
         explicitMode = XPipeDaemonMode.getIfPresent(System.getProperty(AppNames.propertyName("mode")))
                 .orElse(null);
         debugCli = Optional.ofNullable(System.getProperty(AppNames.propertyName("debugCli")))
@@ -212,7 +211,7 @@ public class AppProperties {
         beaconAuthFile = getLocalBeaconAuthFile(staging);
         beaconLockFile = beaconAuthFile.getParent().resolve("lock");
 
-        if (isCli) {
+        if (runMode.isMinimal()) {
             AppCache.setBasePath(dataDir.resolve("cache"));
             uuid = UUID.randomUUID();
             initialLaunch = false;
@@ -276,8 +275,9 @@ public class AppProperties {
             try (var channel = new RandomAccessFile(beaconLockFile.toFile(), "rw").getChannel()) {
                 var lock = channel.tryLock();
                 if (lock != null) {
-                    lock.release();
+                    // Delete while still holding the lock so that no starting instance can create its file in between
                     Files.delete(beaconAuthFile);
+                    lock.release();
                 }
             } catch (Exception ignored) {
             }
@@ -368,18 +368,32 @@ public class AppProperties {
                 .handle();
 
         for (var e : System.getProperties().entrySet()) {
+            if (e.getKey().toString().equals(AppNames.propertyName("elevatedExecSecret"))) {
+                continue;
+            }
+
             if (e.getKey().toString().contains(AppNames.ofCurrent().getGroupName())) {
                 TrackEvent.debug("Detected app property " + e.getKey() + "=" + e.getValue());
             }
         }
     }
 
-    public boolean isDevelopmentEnvironment() {
-        return !isImage() && isDeveloperMode();
+    @SneakyThrows
+    private static String findProjectVersion() {
+        var dir = Path.of(System.getProperty("user.dir")).toAbsolutePath();
+        while (dir != null) {
+            var file = dir.resolve("version");
+            if (Files.isRegularFile(file) && Files.exists(dir.resolve("settings.gradle"))) {
+                // Same as the version string of non-release gradle builds
+                return Files.readString(file).strip() + "-SNAPSHOT";
+            }
+            dir = dir.getParent();
+        }
+        throw new IllegalStateException("Unable to locate project version file from " + System.getProperty("user.dir"));
     }
 
-    public Optional<AppVersion> getCanonicalVersion() {
-        return Optional.ofNullable(canonicalVersion);
+    public boolean isDevelopmentEnvironment() {
+        return !isImage() && isDeveloperMode();
     }
 
     public Instant getFirstStartupDate() {
@@ -396,4 +410,6 @@ public class AppProperties {
             return Instant.now();
         }
     }
+
+    public static final String stringVal = null;
 }

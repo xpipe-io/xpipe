@@ -8,6 +8,7 @@ import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.platform.BindingsHelper;
 import io.xpipe.app.platform.DerivedObservableList;
+import io.xpipe.app.platform.JfxHelper;
 import io.xpipe.app.platform.LabelGraphic;
 import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.util.GlobalTimer;
@@ -33,6 +34,7 @@ import org.kordamp.ikonli.javafx.FontIcon;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class PasswordManagerTestComp extends SimpleRegionBuilder {
@@ -72,7 +74,7 @@ public class PasswordManagerTestComp extends SimpleRegionBuilder {
                                 () -> {
                                     var p = prefs.passwordManager().getValue();
                                     return p != null
-                                            ? (showName ? p.getDisplayName() + " - " : "") + p.getKeyPlaceholder()
+                                            ? (showName ? p.getId() + " - " : "") + p.getKeyPlaceholder()
                                             : "?";
                                 },
                                 prefs.passwordManager(),
@@ -89,14 +91,16 @@ public class PasswordManagerTestComp extends SimpleRegionBuilder {
 
         var listButton = new ButtonComp(null, new LabelGraphic.IconGraphic("mdi2m-magnify-scan"), null);
         listButton.enable(PasswordManagerKeyList.isSupported());
+        var refreshNext = new AtomicBoolean();
         listButton.apply(struc -> {
             struc.setOnAction(event -> {
                 struc.setDisable(true);
                 status.set("    " + AppI18n.get("querying"));
+                var refresh = refreshNext.getAndSet(false);
                 ThreadHelper.runFailableAsync(() -> {
                     List<PasswordManager.ListEntry> list;
                     try {
-                        list = PasswordManagerKeyList.queryList(false);
+                        list = PasswordManagerKeyList.queryList(refresh);
                     } catch (Exception e) {
                         Platform.runLater(() -> {
                             struc.setDisable(false);
@@ -127,28 +131,15 @@ public class PasswordManagerTestComp extends SimpleRegionBuilder {
                             header.getStyleClass().add(Styles.TEXT_BOLD);
                             header.setPadding(new Insets(0, 0, 8, 8));
 
-                            var refresh = new IconButtonComp("mdi2r-refresh", () -> {
-                                        struc.setDisable(true);
+                            var refreshButton = new IconButtonComp("mdi2r-refresh", () -> {
                                         popover.hide();
-                                        ThreadHelper.runAsync(() -> {
-                                            try {
-                                                PasswordManagerKeyList.queryList(true);
-                                            } catch (Exception e) {
-                                                ErrorEventFactory.fromThrowable(e).handle();
-                                                Platform.runLater(() -> struc.setDisable(false));
-                                                return;
-                                            }
-
-                                            Platform.runLater(() -> {
-                                                struc.setDisable(false);
-                                                struc.fire();
-                                            });
-                                        });
+                                        refreshNext.set(true);
+                                        struc.fire();
                                     })
                                     .maxHeight(100)
                                     .build();
 
-                            var headerBar = new HBox(header, new Spacer(), refresh);
+                            var headerBar = new HBox(header, new Spacer(), refreshButton);
                             headerBar.setAlignment(Pos.CENTER_LEFT);
                             headerBar.setFillHeight(true);
 
@@ -206,8 +197,12 @@ public class PasswordManagerTestComp extends SimpleRegionBuilder {
                             popover.setContentNode(content);
                         }
 
+                        if (struc.getParent() == null) {
+                            return;
+                        }
+
                         var target = struc.getParent().getChildrenUnmodifiable().getFirst();
-                        if (!popover.isShowing() && target.getScene() != null) {
+                        if (!popover.isShowing() && JfxHelper.isInFocusedWindow(target)) {
                             popover.show(target);
                         }
                     });
@@ -234,7 +229,7 @@ public class PasswordManagerTestComp extends SimpleRegionBuilder {
             testPasswordManager(value.getValue(), status);
         });
         testButton.padding(new Insets(6, 9, 6, 9));
-        testButton.disable(BindingsHelper.mapBoolean(value, v -> v == null));
+        testButton.disable(BindingsHelper.mapBoolean(value, v -> v == null || v.isBlank()));
 
         var testRow = new HorizontalComp(
                         List.of(testButton, new LabelComp(status).apply(struc -> struc.setOpacity(0.8))))
@@ -255,7 +250,12 @@ public class PasswordManagerTestComp extends SimpleRegionBuilder {
         var currentIndex = counter.incrementAndGet();
         var prefs = AppPrefs.get();
         ThreadHelper.runFailableAsync(() -> {
-            if (prefs.passwordManager().getValue() == null || key == null) {
+            if (prefs.passwordManager().getValue() == null || key == null || key.isBlank()) {
+                return;
+            }
+
+            if (!prefs.passwordManager().getValue().checkCompleteOrHandle()) {
+                showTemporaryStatus(status, AppI18n.get("queryFailed"), currentIndex);
                 return;
             }
 
@@ -263,20 +263,16 @@ public class PasswordManagerTestComp extends SimpleRegionBuilder {
                 status.set("    " + AppI18n.get("querying"));
             });
 
-            var r = prefs.passwordManager().getValue().query(key);
+            PasswordManager.Result r;
+            try {
+                r = prefs.passwordManager().getValue().query(key);
+            } catch (Exception e) {
+                showTemporaryStatus(status, AppI18n.get("queryFailed"), currentIndex);
+                throw e;
+            }
+
             if (r == null) {
-                Platform.runLater(() -> {
-                    status.set("    " + AppI18n.get("queryFailed"));
-                });
-                GlobalTimer.delay(
-                        () -> {
-                            Platform.runLater(() -> {
-                                if (counter.get() == currentIndex) {
-                                    status.set(null);
-                                }
-                            });
-                        },
-                        Duration.ofSeconds(5));
+                showTemporaryStatus(status, AppI18n.get("queryFailed"), currentIndex);
                 return;
             }
 
@@ -314,18 +310,22 @@ public class PasswordManagerTestComp extends SimpleRegionBuilder {
             }
 
             var formatted = String.join(" + ", elements);
-            Platform.runLater(() -> {
-                status.set("    " + AppI18n.get("retrievedPassword", formatted));
-            });
-            GlobalTimer.delay(
-                    () -> {
-                        Platform.runLater(() -> {
-                            if (counter.get() == currentIndex) {
-                                status.set(null);
-                            }
-                        });
-                    },
-                    Duration.ofSeconds(5));
+            showTemporaryStatus(status, AppI18n.get("retrievedPassword", formatted), currentIndex);
         });
+    }
+
+    private void showTemporaryStatus(StringProperty status, String text, int index) {
+        Platform.runLater(() -> {
+            status.set("    " + text);
+        });
+        GlobalTimer.delay(
+                () -> {
+                    Platform.runLater(() -> {
+                        if (counter.get() == index) {
+                            status.set(null);
+                        }
+                    });
+                },
+                Duration.ofSeconds(5));
     }
 }

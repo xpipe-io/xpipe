@@ -1,6 +1,7 @@
 package io.xpipe.app.storage;
 
 import io.xpipe.app.store.DataStore;
+import io.xpipe.app.util.ValidationException;
 
 import lombok.NonNull;
 
@@ -35,9 +36,26 @@ public class DataStoreEntryRef<T extends DataStore> {
 
     public void checkComplete() throws Throwable {
         var store = getStore();
-        if (store != null) {
-            getStore().checkComplete();
+        if (store == null) {
+            return;
         }
+
+        try {
+            store.checkComplete();
+        } catch (ValidationException e) {
+            throw withSourceName(e);
+        }
+    }
+
+    public ValidationException withSourceName(ValidationException e) {
+        if (e.getMessage() == null) {
+            return e;
+        }
+
+        // Not passed as the cause, as the error display would otherwise also show the original message
+        var wrapped = new ValidationException(entry.getName() + ": " + e.getMessage());
+        wrapped.setStackTrace(e.getStackTrace());
+        return wrapped;
     }
 
     public DataStoreEntry get() {

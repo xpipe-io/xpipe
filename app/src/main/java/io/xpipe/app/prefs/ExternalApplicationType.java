@@ -5,12 +5,12 @@ import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.process.CommandControl;
 import io.xpipe.app.process.LocalShell;
+import io.xpipe.app.process.NotInPathExceptionBuilder;
 import io.xpipe.app.process.ShellControl;
 import io.xpipe.app.util.FlatpakCache;
 import io.xpipe.app.util.OsType;
 import io.xpipe.app.util.Translatable;
 
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -105,9 +105,7 @@ public interface ExternalApplicationType extends PrefsValue {
             try (ShellControl pc = LocalShell.getShell()) {
                 String executable = getExecutable();
                 if (!pc.view().findProgram(executable).isPresent()) {
-                    throw ErrorEventFactory.expected(new IOException("Executable " + getExecutable()
-                            + " not found in PATH. Either add it to the PATH and refresh the environment by restarting XPipe, or specify an absolute "
-                            + "executable path using the custom terminal setting."));
+                    throw NotInPathExceptionBuilder.of(pc, executable).build();
                 }
 
                 args.add(0, getExecutable());
@@ -132,8 +130,9 @@ public interface ExternalApplicationType extends PrefsValue {
 
             var app = FlatpakCache.getApp(getFlatpakId());
             if (app.isEmpty()) {
-                throw ErrorEventFactory.expected(new IOException("Executable " + getExecutable()
-                        + " not found in PATH and flatpak package " + getFlatpakId() + " not installed."));
+                throw NotInPathExceptionBuilder.of(LocalShell.getShell(), getExecutable())
+                        .flatpakId(getFlatpakId())
+                        .build();
             }
 
             return FlatpakCache.getRunCommand(getFlatpakId());
@@ -167,9 +166,9 @@ public interface ExternalApplicationType extends PrefsValue {
 
             var app = FlatpakCache.getApp(getFlatpakId());
             if (app.isEmpty()) {
-                throw ErrorEventFactory.expected(new IOException(
-                        "Executable " + getExecutable() + " not found in PATH nor as a flatkpak " + getFlatpakId()
-                                + " not installed. Install it and refresh the environment by restarting XPipe"));
+                throw NotInPathExceptionBuilder.of(LocalShell.getShell(), getExecutable())
+                        .flatpakId(getFlatpakId())
+                        .build();
             }
 
             args.add(0, FlatpakCache.getRunCommand(getFlatpakId()));

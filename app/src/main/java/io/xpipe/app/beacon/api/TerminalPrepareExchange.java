@@ -5,7 +5,6 @@ import io.xpipe.app.beacon.BeaconInterface;
 import io.xpipe.app.prefs.AppPrefs;
 
 import com.sun.net.httpserver.HttpExchange;
-import io.xpipe.app.terminal.TerminalLauncherManager;
 import lombok.Builder;
 import lombok.NonNull;
 import lombok.Value;
@@ -21,10 +20,10 @@ public class TerminalPrepareExchange extends BeaconInterface<TerminalPrepareExch
     }
 
     @Override
-    public Object handle(HttpExchange exchange, Request msg) throws BeaconClientException {
+    public Object handle(HttpExchange exchange, Request msg) {
         var term = AppPrefs.get().terminalType().getValue();
-        var unicode = term.supportsUnicode();
-        var escapes = term.supportsEscapes();
+        var unicode = term != null && term.supportsUnicode();
+        var escapes = term != null && term.supportsEscapes();
         return Response.builder()
                 .supportsUnicode(unicode)
                 .supportsEscapeSequences(escapes)

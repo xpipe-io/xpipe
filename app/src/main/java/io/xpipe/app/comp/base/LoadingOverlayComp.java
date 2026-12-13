@@ -3,13 +3,11 @@ package io.xpipe.app.comp.base;
 import io.xpipe.app.comp.BaseRegionBuilder;
 import io.xpipe.app.comp.RegionBuilder;
 import io.xpipe.app.core.AppFontSizes;
-import io.xpipe.app.platform.PlatformThread;
+import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.util.GlobalTimer;
-import io.xpipe.app.util.ThreadHelper;
 
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
-import javafx.beans.value.ChangeListener;
 import javafx.beans.value.ObservableValue;
 import javafx.scene.layout.StackPane;
 
@@ -48,7 +46,8 @@ public class LoadingOverlayComp extends RegionBuilder<StackPane> {
         loadingOverlay.setVisible(this.loading.getValue());
         loadingOverlay.setManaged(this.loading.getValue());
 
-        this.loading.addListener((observable, oldValue, newValue) -> {
+        var stack = new StackPane(r, loadingOverlay);
+        Listeners.attachWithScene(stack, this.loading, newValue -> {
             // Reduce flickering for consecutive loads
             if (!newValue) {
                 GlobalTimer.delay(() -> {
@@ -70,8 +69,6 @@ public class LoadingOverlayComp extends RegionBuilder<StackPane> {
                 }, Duration.ofMillis(50));
             }
         });
-
-        var stack = new StackPane(r, loadingOverlay);
 
         stack.prefWidthProperty().bind(r.prefWidthProperty());
         stack.prefHeightProperty().bind(r.prefHeightProperty());

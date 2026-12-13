@@ -1,6 +1,5 @@
 package io.xpipe.app.update;
 
-import io.xpipe.app.comp.RegionBuilder;
 import io.xpipe.app.comp.base.MarkdownComp;
 import io.xpipe.app.comp.base.ModalOverlay;
 import io.xpipe.app.core.AppProperties;
@@ -8,12 +7,14 @@ import io.xpipe.app.issue.TrackEvent;
 
 public class UpdateAvailableDialog {
 
+    private static ModalOverlay current;
+
     public static boolean showIfNeeded(boolean wait) {
         return showIfNeeded(wait, true);
     }
 
     public static boolean showIfNeeded(boolean wait, boolean refresh) {
-        if (AppProperties.get().isAotTrainMode()) {
+        if (AppProperties.get().getRunMode().isUnattended()) {
             return false;
         }
 
@@ -24,7 +25,7 @@ public class UpdateAvailableDialog {
 
         // Check whether we still have the latest version prepared
         if (refresh) {
-            uh.refreshUpdateCheckSilent(false, uh.getPreparedUpdate().getValue().isSecurityOnly());
+            uh.refreshUpdateCheckSilent(false, uh.getPreparedUpdate().getValue().getChannel());
             if (uh.getPreparedUpdate().getValue() == null) {
                 return false;
             }
@@ -35,13 +36,18 @@ public class UpdateAvailableDialog {
                 .handle();
         var u = uh.getPreparedUpdate().getValue();
 
-        var comp = RegionBuilder.of(() -> {
-            var markdown = new MarkdownComp(u.getBody() != null ? u.getBody() : "", s -> s, false).build();
-            return markdown;
-        });
+        var comp = new MarkdownComp(u.getBody() != null ? u.getBody() : "", s -> s, false);
         var modal = ModalOverlay.of("updateReadyAlertTitle", comp.prefWidth(600), null);
         for (var action : uh.createActions()) {
             modal.addButton(action);
+        }
+
+        // A newer update can be prepared while the dialog for a previous one is still open
+        synchronized (UpdateAvailableDialog.class) {
+            if (current != null) {
+                current.close();
+            }
+            current = modal;
         }
 
         if (wait) {

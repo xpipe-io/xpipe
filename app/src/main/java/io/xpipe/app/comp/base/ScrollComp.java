@@ -23,7 +23,7 @@ public class ScrollComp extends RegionBuilder<ScrollPane> {
         var stack = new StackPane(r);
         stack.getStyleClass().add("scroll-comp-content");
 
-        var sp = new ScrollPane(stack);
+        var sp = createScrollPane(stack);
         sp.setFitToWidth(true);
         sp.getStyleClass().add("scroll-comp");
         sp.setVbarPolicy(ScrollPane.ScrollBarPolicy.ALWAYS);
@@ -42,5 +42,9 @@ public class ScrollComp extends RegionBuilder<ScrollPane> {
         var child = viewport.getChildren().getFirst();
         child.getStyleClass().add("view");
         return sp;
+    }
+
+    protected ScrollPane createScrollPane(StackPane content) {
+        return new ScrollPane(content);
     }
 }

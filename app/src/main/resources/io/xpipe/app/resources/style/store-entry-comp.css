@@ -21,11 +21,11 @@
     -fx-border-width: 1;
 }
 
-.store-list-comp.scroll-pane .ikonli-font-icon {
+.store-list-comp .ikonli-font-icon {
     -fx-icon-color: -color-fg-default;
 }
 
-.store-list-comp.scroll-pane > .viewport .list-box-content {
+.store-list-content {
     -fx-padding: 2 0 2 0;
 }
 
@@ -90,7 +90,7 @@
 }
 
 .store-entry-grid {
-    -fx-padding: 0.15em 6px 0.15em 6px;
+    -fx-padding: 2 6 2 6;
 }
 
 .store-entry-grid.dense {
@@ -123,11 +123,33 @@
 }
 
 .store-entry-comp:hover:armed {
-    -fx-background-color: derive(-color-neutral-muted, 25%);
+    -fx-background-color: -color-neutral-muted;
 }
 
-.store-entry-comp:hover, .root:key-navigation .store-entry-comp:focused {
-    -fx-background-color: -color-neutral-muted;
+.store-entry-comp:hover {
+    -fx-background-color: -color-neutral-subtle;
+}
+
+.root .store-entry-comp:focused:key-focused {
+    -fx-background-color: -color-accent-emphasis, -color-neutral-subtle;
+    -fx-background-insets: 0, 0 0 0 3;
+    -fx-background-radius: 4px, 0 4px 4px 0;
+}
+
+.root:light .store-entry-comp:hover {
+    -fx-background-color: #0000000a;
+}
+
+.root:light .store-entry-comp:hover:armed {
+    -fx-background-color: #00000014;
+}
+
+.root:light .store-entry-comp:focused:key-focused {
+    -fx-background-color: -color-accent-emphasis, #0000000a;
+}
+
+.root:nord .store-entry-comp:focused:key-focused {
+    -fx-background-radius: 0, 0;
 }
 
 .store-entry-comp .button-bar, .store-entry-comp .dropdown-comp, .store-entry-comp .toggle-switch-comp {
@@ -138,7 +160,7 @@
     -fx-opacity: 1.0;
 }
 
-.notes-button:hover, .root:key-navigation .notes-button:focused, .expand-button:hover, .root:key-navigation .expand-button:focused, .quick-access-button:hover, .root:key-navigation .quick-access-button:focused {
+.notes-button:hover, .root .notes-button:focused:key-focused, .expand-button:hover, .root .expand-button:focused:key-focused, .quick-access-button:hover, .root .quick-access-button:focused:key-focused {
     -fx-background-color: -color-neutral-muted;
 }
 
@@ -181,10 +203,6 @@
     -fx-pref-height: 1;
 }
 
-.root:pretty .top > .store-entry-section-comp {
-    -fx-effect: dropshadow(three-pass-box, -color-shadow-default, 2, 0.5, 0, 1);
-}
-
 .store-entry-section-comp:top {
     -fx-border-radius: 4px;
     -fx-background-radius: 4px;
@@ -215,7 +233,7 @@
     -fx-background-radius: 0;
 }
 
-.store-entry-section-comp .list-box-view-comp .list-box-content {
+.store-entry-section-comp .list-box-content {
     -fx-spacing: 0;
 }
 
@@ -242,11 +260,11 @@
 }
 
 .root:light .store-entry-section-comp:sub:expanded:even-depth {
-    -fx-background-color: #ddd5;
+    -fx-background-color: #0000000b;
 }
 
 .root:light .store-entry-section-comp:sub:expanded:odd-depth {
-    -fx-background-color: #aaa3;
+    -fx-background-color: #00000011;
 }
 
 /* Dark sub backgrounds */
@@ -276,7 +294,6 @@
     -fx-border-color: -color-border-default;
     -fx-border-radius: 4;
     -fx-background-radius: 4;
-    -fx-font-size: 0.8em;
     -fx-padding: 0 4 0 4;
 }
 
@@ -296,7 +313,7 @@
     -fx-border-color: -color-border-subtle;
     -fx-border-radius: 4;
     -fx-background-radius: 4;
-    -fx-padding: 2 5 2 5;
+    -fx-padding: 0 5 0 5;
 }
 
 .root:light .store-entry-badge {
@@ -318,12 +335,12 @@
 }
 
 .store-entry-badge .stacked-ikonli-font-icon > .outer-icon {
-    -fx-icon-size: 26px;
+    -fx-icon-size: 24px;
     -fx-opacity: 0.4;
 }
 
 .store-entry-badge .stacked-ikonli-font-icon > .inner-icon {
-    -fx-icon-size: 12px;
+    -fx-icon-size: 10px;
 }
 
 .store-entry-badge.failure-badge .ikonli-font-icon.outer-icon {

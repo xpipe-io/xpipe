@@ -156,13 +156,13 @@ public class OhMyPoshTerminalPrompt extends ConfigFileTerminalPrompt {
     @Override
     public void checkCanInstall(ShellControl sc) throws Exception {
         if (sc.getOsType() != OsType.WINDOWS) {
-            CommandSupport.isInPathOrThrow(sc, "curl");
+            ExecutableLookup.isInPathOrThrow(sc, "curl");
         }
     }
 
     @Override
     public boolean checkIfInstalled(ShellControl sc) throws Exception {
-        if (sc.getShellDialect() == ShellDialects.CMD && !ClinkHelper.checkIfInstalled(sc)) {
+        if (sc.getOriginalShellDialect() == ShellDialects.CMD && !ClinkHelper.checkIfInstalled(sc)) {
             return false;
         }
 
@@ -176,7 +176,7 @@ public class OhMyPoshTerminalPrompt extends ConfigFileTerminalPrompt {
 
     @Override
     public void install(ShellControl sc) throws Exception {
-        if (sc.getShellDialect() == ShellDialects.CMD) {
+        if (sc.getOriginalShellDialect() == ShellDialects.CMD) {
             ClinkHelper.install(sc);
         }
 
@@ -222,17 +222,20 @@ public class OhMyPoshTerminalPrompt extends ConfigFileTerminalPrompt {
             var configDir = getConfigurationDirectory(shellControl);
             shellControl.view().mkdir(configDir);
             var configFile = configDir.join("oh-my-posh.lua");
-            if (!shellControl.view().fileExists(configFile)) {
-                shellControl.view().writeTextFile(configFile, "load(io.popen('oh-my-posh init cmd'):read(\"*a\"))()");
-            }
+            var configArg = config != null ? " --config \"" + config + "\"" : "";
+            // Long brackets, as backslashes in Windows paths would be treated as escapes in a quoted Lua string
+            shellControl
+                    .view()
+                    .writeTextFile(
+                            configFile, "load(io.popen([[oh-my-posh init cmd" + configArg + "]]):read(\"*a\"))()");
 
             lines.add(dialect.addToPathVariableCommand(
                     List.of(ClinkHelper.getTargetDir(shellControl).toString()), false));
-            lines.add("clink inject --quiet --profile \"" + configDir + "\"");
+            lines.add("call clink inject --quiet --profile \"" + configDir + "\"");
         } else {
             String runLine;
             var configArg = config != null ? " --config \"" + config + "\"" : "";
-            if (ShellDialects.isPowershell(shellControl)) {
+            if (ShellDialects.isPowershell(dialect)) {
                 runLine = "& ([ScriptBlock]::Create((oh-my-posh init $(oh-my-posh get shell) --print" + configArg
                         + ") -join \"`n\"))";
             } else if (dialect == ShellDialects.FISH) {

@@ -28,6 +28,10 @@ public class AppImages {
         images.keySet().removeIf(filter);
     }
 
+    public static void reset() {
+        images.clear();
+    }
+
     public static void init() {
         loadBundledProviderIcons();
         loadOsIcons();
@@ -44,7 +48,7 @@ public class AppImages {
                     return;
                 }
 
-                var skipLarge = AppDisplayScale.hasOnlyDefaultDisplayScale();
+                var skipLarge = AppDisplayScale.isDefaultUiScale();
                 Files.walkFileTree(basePath, new SimpleFileVisitor<>() {
                     @Override
                     public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
@@ -63,7 +67,7 @@ public class AppImages {
 
     private static void loadOsIcons() {
         AppResources.with(AppResources.MAIN_MODULE, "os", basePath -> {
-            var skipLarge = AppDisplayScale.hasOnlyDefaultDisplayScale();
+            var skipLarge = AppDisplayScale.isDefaultUiScale();
             Files.walkFileTree(basePath, new SimpleFileVisitor<>() {
                 @Override
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
@@ -81,7 +85,7 @@ public class AppImages {
 
     private static void loadWelcomeImages() {
         AppResources.with(AppResources.MAIN_MODULE, "welcome", basePath -> {
-            var skipLarge = AppDisplayScale.hasOnlyDefaultDisplayScale();
+            var skipLarge = AppDisplayScale.isDefaultUiScale();
             Files.walkFileTree(basePath, new SimpleFileVisitor<>() {
                 @Override
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
@@ -115,6 +119,7 @@ public class AppImages {
         AppResources.with(AppResources.MAIN_MODULE, "", basePath -> {
             loadImage(basePath.resolve("action.png"), "action.png");
             loadImage(basePath.resolve("error.png"), "error.png");
+            loadImage(basePath.resolve("decoration-error.png"), "decoration-error.png");
         });
     }
 

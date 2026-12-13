@@ -6,6 +6,7 @@ import io.xpipe.app.core.AppProperties;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.issue.TrackEvent;
 import io.xpipe.app.prefs.AppPrefs;
+import io.xpipe.app.prefs.UpdateChannel;
 import io.xpipe.app.util.*;
 
 import org.apache.commons.io.FileUtils;
@@ -17,31 +18,44 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 
 public class AppDownloads {
 
     public static Path downloadArtifact(AppRelease release) throws Exception {
+        var downloadFile = AppCache.getBasePath().resolve(release.getFile());
         try {
             var builder = HttpRequest.newBuilder();
             var httpRequest = builder.uri(URI.create(release.getUrl())).GET().build();
             var client = HttpHelper.client();
-            var response = client.send(httpRequest, HttpResponse.BodyHandlers.ofByteArray());
+            // The file name is the same for every version, so an older and larger installer might still exist
+            var response = client.send(
+                    httpRequest,
+                    HttpResponse.BodyHandlers.ofFile(
+                            downloadFile,
+                            StandardOpenOption.CREATE,
+                            StandardOpenOption.WRITE,
+                            StandardOpenOption.TRUNCATE_EXISTING));
             HttpHelper.checkOrThrow(response);
+            GithubReleaseDownloader.checkReleaseAssetDigest(
+                    release.getRepository(), release.getTag(), release.getFile(), downloadFile);
 
-            var downloadFile = AppCache.getBasePath().resolve(release.getFile());
-            Files.write(downloadFile, response.body());
             TrackEvent.withInfo("Downloaded asset")
                     .tag("version", release.getTag())
                     .tag("url", release.getUrl())
-                    .tag("size", FileUtils.byteCountToDisplaySize(response.body().length))
+                    .tag("size", FileUtils.byteCountToDisplaySize(Files.size(downloadFile)))
                     .tag("target", downloadFile)
                     .handle();
 
             return downloadFile;
-        } catch (IOException ex) {
-            // All sorts of things can go wrong when downloading, this is expected
-            ErrorEventFactory.expected(ex);
+        } catch (Exception ex) {
+            // An error response body or partial download would otherwise be left behind as the installer
+            Files.deleteIfExists(downloadFile);
+            if (ex instanceof IOException) {
+                // All sorts of things can go wrong when downloading, this is expected
+                ErrorEventFactory.expected(ex);
+            }
             throw ex;
         }
     }
@@ -69,10 +83,10 @@ public class AppDownloads {
         }
     }
 
-    public static AppRelease queryLatestVersion(boolean first, boolean securityOnly) throws Exception {
+    public static AppRelease queryLatestVersion(boolean first, UpdateChannel channel) throws Exception {
         try {
             var req = JsonNodeFactory.instance.objectNode();
-            req.put("securityOnly", securityOnly);
+            req.put("channel", channel.getApiValue());
             req.put("initial", AppProperties.get().isInitialLaunch() && first);
             req.put("ptb", AppProperties.get().isStaging());
             req.put("os", OsType.ofLocal().getId());

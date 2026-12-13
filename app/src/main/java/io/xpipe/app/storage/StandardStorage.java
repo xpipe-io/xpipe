@@ -1,12 +1,12 @@
 package io.xpipe.app.storage;
 
-import io.xpipe.app.core.AppLayoutModel;
 import io.xpipe.app.core.AppProperties;
 import io.xpipe.app.core.mode.AppOperationMode;
 import io.xpipe.app.core.window.AppMainWindow;
 import io.xpipe.app.ext.DataStorageExtensionProvider;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.secret.DataStorageAccessHandler;
+import io.xpipe.app.store.AccessScopeStore;
 import io.xpipe.app.store.LocalStore;
 import io.xpipe.app.util.DocumentationLink;
 import io.xpipe.app.util.GlobalTimer;
@@ -15,13 +15,14 @@ import io.xpipe.app.util.ThreadHelper;
 
 import lombok.Getter;
 import org.apache.commons.io.FileUtils;
+import tools.jackson.core.exc.JacksonIOException;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -40,8 +41,8 @@ public class StandardStorage extends DataStorage {
 
     private boolean saveQueued;
 
-    private final AppLayoutModel.QueueEntry queueEntry =
-            AppLayoutModel.QueueEntry.ofNotification("syncInProgressTitle", "syncInProgress", "mdi2g-git", false);
+    @Getter
+    private int initialInaccessibleEntryCount;
 
     StandardStorage() {
         this.dataStorageSyncHandler = DataStorageSyncHandler.getInstance();
@@ -109,10 +110,11 @@ public class StandardStorage extends DataStorage {
             }
 
             var laterAddedEntries = new HashSet<DataStoreEntry>();
+            var entryDirCount = new AtomicInteger();
             // Apply updates only after all new entries are added so that references can be resolved
             var pendingUpdates = new LinkedHashMap<DataStoreEntry, DataStoreEntry>();
+            var exception = new AtomicReference<Exception>();
             try {
-                var exception = new AtomicReference<Exception>();
                 try (var cats = Files.list(categoriesDir)) {
                     cats.filter(Files::isDirectory).forEach(path -> {
                         try {
@@ -135,8 +137,10 @@ public class StandardStorage extends DataStorage {
                             }
 
                             addStoreCategory(c.get());
-                        } // IO exceptions are not expected
-                        catch (Exception ex) {
+                        } catch (JacksonIOException ex) {
+                            // IO exceptions are not expected
+                            exception.set(new IOException("Unable to read vault data from " + path, ex));
+                        } catch (Exception ex) {
                             // Data corruption and schema changes are expected
                             ErrorEventFactory.fromThrowable(ex)
                                     .expected()
@@ -145,11 +149,6 @@ public class StandardStorage extends DataStorage {
                                     .handle();
                         }
                     });
-                }
-
-                // Show one exception
-                if (exception.get() != null) {
-                    ErrorEventFactory.fromThrowable(exception.get()).handle();
                 }
 
                 setupBuiltinCategories();
@@ -163,6 +162,11 @@ public class StandardStorage extends DataStorage {
 
                 try (var dirs = Files.list(storesDir)) {
                     dirs.filter(Files::isDirectory).forEach(path -> {
+                        if (!path.getFileName().toString().equals(LOCAL_ID.toString())
+                                && Files.exists(path.resolve("entry.json"))) {
+                            entryDirCount.incrementAndGet();
+                        }
+
                         try {
                             var entry = DataStoreEntry.fromDirectory(path);
                             if (entry.isEmpty()) {
@@ -189,10 +193,11 @@ public class StandardStorage extends DataStorage {
 
                             laterAddedEntries.add(entry.get());
                             storeEntries.put(entry.get(), entry.get());
-                        } // IO exceptions are not expected
-                        catch (Exception ex) {
+                        } catch (IOException | JacksonIOException ex) {
+                            // IO exceptions are not expected
+                            exception.set(new IOException("Unable to read vault data from " + path, ex));
+                        } catch (Exception ex) {
                             // Data corruption and schema changes are expected
-
                             ErrorEventFactory.fromThrowable(ex)
                                     .expected()
                                     .omit()
@@ -214,11 +219,6 @@ public class StandardStorage extends DataStorage {
                         }
                     });
 
-                    // Show one exception
-                    if (exception.get() != null) {
-                        ErrorEventFactory.fromThrowable(exception.get()).expected().handle();
-                    }
-
                     storeEntriesSet.forEach(e -> {
                         if (e.getCategoryUuid() == null
                                 || getStoreCategoryIfPresent(e.getCategoryUuid()).isEmpty()) {
@@ -232,6 +232,14 @@ public class StandardStorage extends DataStorage {
                 }
             } catch (IOException ex) {
                 ErrorEventFactory.fromThrowable(ex).terminal(true).build().handle();
+            }
+
+            // Show one exception, but only on initial load so that every sync reload doesn't show it again
+            if (exception.get() != null) {
+                ErrorEventFactory.fromThrowable(exception.get())
+                        .expected()
+                        .omitted(!initialLoad)
+                        .handle();
             }
 
             var hasFixedLocal = storeEntriesSet.stream()
@@ -336,6 +344,13 @@ public class StandardStorage extends DataStorage {
                         storeEntries.remove(e);
                         addStoreEntryIfNotPresent(e);
                     });
+
+            if (initialLoad) {
+                var hasUsableEntries = storeEntriesSet.stream()
+                        .anyMatch(e -> !e.getUuid().equals(LOCAL_ID)
+                                && e.getValidity() != DataStoreEntry.Validity.LOAD_FAILED);
+                initialInaccessibleEntryCount = hasUsableEntries ? 0 : entryDirCount.get();
+            }
 
             // Remove inaccessible entries later on
             if (!initialLoad) {
@@ -476,21 +491,8 @@ public class StandardStorage extends DataStorage {
 
         this.saveQueued = false;
 
-        var saveActive = new AtomicBoolean(true);
         try {
-            var syncEnabled = dataStorageSyncHandler.supportsSync();
-            if (syncEnabled) {
-                GlobalTimer.delay(
-                        () -> {
-                            synchronized (queueEntry) {
-                                if (saveActive.get()) {
-                                    AppLayoutModel.get().showQueueEntry(queueEntry, null, false);
-                                }
-                            }
-                        },
-                        Duration.ofSeconds(5));
-            }
-
+            this.dataStorageSyncHandler.setSaving(true);
             this.dataStorageSyncHandler.beforeStorageSave();
 
             try {
@@ -551,11 +553,7 @@ public class StandardStorage extends DataStorage {
                 disposed = true;
             }
         } finally {
-            synchronized (queueEntry) {
-                saveActive.set(false);
-                queueEntry.hide();
-            }
-
+            this.dataStorageSyncHandler.setSaving(false);
             busyIo.unlock();
         }
         if (!dispose && saveQueued) {
@@ -584,8 +582,10 @@ public class StandardStorage extends DataStorage {
         var dir = cat.getDirectory();
         if (dir != null) {
             try {
-                FileUtils.deleteDirectory(dir.toFile());
-                dataStorageSyncHandler.handleDeletion(dir, cat.getName());
+                synchronized (this.dir) {
+                    FileUtils.deleteDirectory(dir.toFile());
+                    dataStorageSyncHandler.handleDeletion(dir, cat.getName());
+                }
             } catch (IOException e) {
                 ErrorEventFactory.fromThrowable(e).expected().handle();
             }
@@ -601,20 +601,29 @@ public class StandardStorage extends DataStorage {
 
     @Override
     public boolean syncEnabled() {
-        return dataStorageSyncHandler.supportsSync();
+        // Sync can get disabled for a session after a failure, the vault is still configured to sync
+        return dataStorageSyncHandler.getSettings().isEnabled();
     }
 
     private void filterInaccessibleEntries() {
-        var toRemove = getStoreEntries().stream()
-                .filter(dataStoreEntry -> shouldRemoveInaccessibleEntry(dataStoreEntry))
-                .toList();
-        toRemove.forEach(storeEntriesSet::remove);
-        toRemove.forEach(entry -> storeEntriesInaccessible.put(entry, entry));
+        // We can have multiple iterations in case some stores depend on others
+        while (true) {
+            var toRemove = getStoreEntries().stream().filter(dataStoreEntry -> shouldRemoveInaccessibleEntry(dataStoreEntry)).toList();
+            if (toRemove.isEmpty()) {
+                break;
+            }
+
+            toRemove.forEach(entry -> getDefaultDisplayParent(entry).ifPresent(p -> p.setChildrenCache(null)));
+            toRemove.forEach(storeEntriesSet::remove);
+            toRemove.forEach(this::removeFromStoreLookupCaches);
+            toRemove.forEach(entry -> storeEntriesInaccessible.put(entry, entry));
+        }
     }
 
     private boolean shouldRemoveInaccessibleEntry(DataStoreEntry entry) {
         var current = entry;
-        while (true) {
+        var visited = new HashSet<DataStoreEntry>();
+        while (visited.add(current)) {
             // Encrypted for someone else
             if (!current.isAccessible()) {
                 return true;
@@ -626,6 +635,11 @@ public class StandardStorage extends DataStorage {
                 return true;
             }
 
+            // Custom logic for filtering
+            if (current.getStore() instanceof AccessScopeStore ass && ass.filterAsInaccessible()) {
+                return true;
+            }
+
             var parent = getDefaultDisplayParent(current);
             if (parent.isEmpty()) {
                 return false;
@@ -633,6 +647,9 @@ public class StandardStorage extends DataStorage {
                 current = parent.get();
             }
         }
+
+        // Parent cycle, all entries in it were checked
+        return false;
     }
 
     private void callProviders() {

@@ -8,11 +8,9 @@ import lombok.Getter;
 
 import java.io.IOException;
 import java.nio.file.*;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
-import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 
 import static java.nio.file.StandardWatchEventKinds.*;
@@ -67,8 +65,15 @@ public class AppFileWatcher {
                 WatchKey key;
                 try {
                     key = AppFileWatcher.this.watchService.take();
-                    for (var wd : new HashSet<>(watchedDirectories)) {
-                        wd.update(key);
+                    // Always reset, even if no watched directory claims the key, as it is otherwise never queued again
+                    try {
+                        var dir = (Path) key.watchable();
+                        var events = key.pollEvents();
+                        for (var wd : watchedDirectories) {
+                            wd.update(dir, events);
+                        }
+                    } finally {
+                        key.reset();
                     }
                 } catch (ClosedWatchServiceException | InterruptedException ex) {
                     // Exit loop if watch service is closed
@@ -125,35 +130,23 @@ public class AppFileWatcher {
             try {
                 dir.register(AppFileWatcher.this.watchService, ENTRY_CREATE, ENTRY_MODIFY, ENTRY_DELETE);
                 try (var stream = Files.list(dir)) {
-                    stream.filter(Files::isDirectory).forEach(this::createRecursiveWatchers);
+                    // Don't follow links to not walk foreign trees or run into link cycles
+                    stream.filter(p -> Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS))
+                            .forEach(this::createRecursiveWatchers);
                 }
             } catch (IOException e) {
-                ErrorEventFactory.fromThrowable(e).omit().handle();
+                // Can fail when the inotify watch limit is reached
+                ErrorEventFactory.fromThrowable(e).omit().expected().handle();
             }
         }
 
-        public void update(WatchKey key) {
-            Path dir = (Path) key.watchable();
+        public void update(Path dir, List<WatchEvent<?>> events) {
             if (!dir.startsWith(getBaseDir())) {
                 return;
             }
 
-            while (true) {
-                var baseDir = key.watchable();
-
-                var events = key.pollEvents();
-                if (events.size() == 0) {
-                    break;
-                }
-
-                for (WatchEvent<?> event : events) {
-                    handleWatchEvent((Path) baseDir, event);
-                }
-
-                boolean valid = key.reset();
-                if (!valid) {
-                    break;
-                }
+            for (WatchEvent<?> event : events) {
+                handleWatchEvent(dir, event);
             }
         }
 
@@ -177,12 +170,8 @@ public class AppFileWatcher {
             }
 
             // Add new watcher for directory
-            if (ev.kind().equals(ENTRY_CREATE) && Files.isDirectory(file)) {
-                try {
-                    file.register(AppFileWatcher.this.watchService, ENTRY_CREATE, ENTRY_MODIFY, ENTRY_DELETE);
-                } catch (IOException e) {
-                    ErrorEventFactory.fromThrowable(e).omit().handle();
-                }
+            if (ev.kind().equals(ENTRY_CREATE) && Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS)) {
+                createRecursiveWatchers(file);
             }
 
             // Handle event

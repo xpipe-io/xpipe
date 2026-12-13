@@ -22,11 +22,6 @@ public abstract class AuthModuleProvider {
                     .findFirst()
                     .orElseThrow(() -> ExtensionException.corrupt("Missing auth provider"));
         }
-
-        @Override
-        public boolean initForCli() {
-            return false;
-        }
     }
 
     public static AuthModuleProvider get() {

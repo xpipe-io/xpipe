@@ -24,7 +24,6 @@ import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.control.ListCell;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -40,69 +39,46 @@ public class TerminalCategory extends AppPrefsCategory {
 
     public static OptionsBuilder terminalChoice(boolean docsLink) {
         var prefs = AppPrefs.get();
-        var c = ChoiceComp.ofTranslatable(
-                prefs.terminalType, PrefsChoiceValue.getSupported(ExternalTerminalType.class), false);
-        c.maxWidth(1000);
-        c.apply(struc -> {
-            struc.setCellFactory(param -> {
-                return new ListCell<>() {
+        var choiceBuilder = OptionsChoiceBuilder.builder()
+                .property(prefs.terminalType)
+                .available(ExternalTerminalType.getClasses())
+                .allowNull(false)
+                .transformer(entryComboBox -> {
+                    var visit = new ButtonComp(AppI18n.observable("website"), new FontIcon("mdi2w-web"), () -> {
+                                var t = prefs.terminalType().getValue();
+                                if (t == null || t.getWebsite() == null) {
+                                    return;
+                                }
 
-                    {
-                        // Update recommended state on changes
-                        prefs.terminalMultiplexer().addListener((observable, oldValue, newValue) -> {
-                            updateItem(getItem(), isEmpty());
-                        });
-                    }
+                                Hyperlinks.open(t.getWebsite());
+                            })
+                            .minWidth(Region.USE_PREF_SIZE);
 
-                    @Override
-                    protected void updateItem(ExternalTerminalType item, boolean empty) {
-                        super.updateItem(item, empty);
-                        if (empty) {
-                            return;
-                        }
+                    var visitVisible = Bindings.createBooleanBinding(
+                            () -> {
+                                var t = prefs.terminalType().getValue();
+                                if (t == null || t.getWebsite() == null) {
+                                    return false;
+                                }
 
-                        setText(item.toTranslatedString().getValue());
-                        if (item != ExternalTerminalType.CUSTOM) {
-                            var graphic = new FontIcon(
-                                    item.isRecommended() ? "mdi2c-check-decagram" : "mdi2a-alert-circle-check");
-                            graphic.getStyleClass().add("graphic");
-                            graphic.getStyleClass().add(item.isRecommended() ? "supported" : "unsupported");
-                            setGraphic(graphic);
-                        } else {
-                            setGraphic(new FontIcon("mdi2m-minus-circle"));
-                        }
-                    }
-                };
-            });
-        });
+                                return true;
+                            },
+                            prefs.terminalType());
+                    visit.visible(visitVisible);
 
-        var visit = new ButtonComp(AppI18n.observable("website"), new FontIcon("mdi2w-web"), () -> {
-                    var t = prefs.terminalType().getValue();
-                    if (t == null || t.getWebsite() == null) {
-                        return;
-                    }
-
-                    Hyperlinks.open(t.getWebsite());
+                    var hbox = new HBox(entryComboBox, visit.build());
+                    hbox.setAlignment(Pos.CENTER_LEFT);
+                    hbox.setSpacing(10);
+                    hbox.setMaxWidth(600);
+                    HBox.setHgrow(entryComboBox, Priority.ALWAYS);
+                    return PrefsCapabilitiesComp.withPaneBelow(
+                            hbox,
+                            new PrefsCapabilitiesComp(
+                                    prefs.terminalType, List.of(prefs.terminalMultiplexer, prefs.preferTerminalTabs)));
                 })
-                .minWidth(Region.USE_PREF_SIZE);
-
-        var visitVisible = Bindings.createBooleanBinding(
-                () -> {
-                    var t = prefs.terminalType().getValue();
-                    if (t == null || t.getWebsite() == null) {
-                        return false;
-                    }
-
-                    return true;
-                },
-                prefs.terminalType());
-        visit.visible(visitVisible);
-
-        var h = new HorizontalComp(List.of(c.hgrow(), visit)).apply(struc -> {
-            struc.setAlignment(Pos.CENTER_LEFT);
-            struc.setSpacing(10);
-        });
-        h.maxWidth(600);
+                .build();
+        var choice = choiceBuilder.build().buildComp();
+        choice.maxWidth(600);
 
         var terminalTest = new ButtonComp(AppI18n.observable("test"), new FontIcon("mdi2p-play"), () -> {
                     ThreadHelper.runFailableAsync(() -> {
@@ -129,12 +105,7 @@ public class TerminalCategory extends AppPrefsCategory {
         if (!docsLink) {
             builder.documentationLink((DocumentationLink) null);
         }
-        builder.addComp(h, prefs.terminalType);
-        builder.pref(prefs.customTerminalCommand)
-                .addComp(new TextFieldComp(prefs.customTerminalCommand, true)
-                        .apply(struc -> struc.setPromptText("myterminal -e $CMD"))
-                        .hide(prefs.terminalType.isNotEqualTo(ExternalTerminalType.CUSTOM)))
-                .addComp(terminalTest);
+        builder.addComp(choice, prefs.terminalType).addComp(terminalTest);
         return builder;
     }
 
@@ -261,7 +232,8 @@ public class TerminalCategory extends AppPrefsCategory {
                             ShellStore.class,
                             r -> r.get().equals(DataStorage.get().local()) || TerminalProxyManager.canUseAsProxy(r),
                             StoreViewState.get().getAllConnectionsCategory(),
-                            null);
+                            null)
+                            .resetTo(DataStorage.get().local().ref());
                     choice.hgrow();
 
                     var refresh = new ButtonComp(null, new LabelGraphic.IconGraphic("mdi2r-refresh"), null);
@@ -340,7 +312,8 @@ public class TerminalCategory extends AppPrefsCategory {
                     var hbox = new HBox(entryComboBox, websiteLinkButton.build());
                     HBox.setHgrow(entryComboBox, Priority.ALWAYS);
                     hbox.setSpacing(10);
-                    return hbox;
+                    return PrefsCapabilitiesComp.withPaneBelow(
+                            hbox, new PrefsCapabilitiesComp(prefs.terminalMultiplexer, List.of(prefs.terminalProxy)));
                 })
                 .build();
         var choice = choiceBuilder.build().buildComp();

@@ -2,6 +2,7 @@ package io.xpipe.app.core.window;
 
 import io.xpipe.app.core.mode.AppOperationMode;
 import io.xpipe.app.issue.ErrorEventFactory;
+import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.PlatformThread;
 import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.util.NativeMacOsWindowControl;
@@ -22,7 +23,6 @@ import javafx.util.Duration;
 import lombok.SneakyThrows;
 import org.apache.commons.lang3.SystemUtils;
 
-import java.lang.ref.WeakReference;
 
 public class AppModifiedStage extends Stage {
 
@@ -59,30 +59,12 @@ public class AppModifiedStage extends Stage {
             return;
         }
 
-        // Fix GC not working when the stage is no longer needed
-        var ref = new WeakReference<>(stage);
-
         if (AppPrefs.get() != null) {
-            AppPrefs.get().theme().addListener((observable, oldValue, newValue) -> {
-                var val = ref.get();
-                if (val != null) {
-                    updateStage(val);
-                }
-            });
-            AppPrefs.get().performanceMode().addListener((observable, oldValue, newValue) -> {
-                var val = ref.get();
-                if (val != null) {
-                    updateStage(val);
-                }
-            });
+            Listeners.listenWeak(stage, AppPrefs.get().theme(), (s, v) -> updateStage(s));
+            Listeners.listenWeak(stage, AppPrefs.get().performanceMode(), (s, v) -> updateStage(s));
         }
         if (stage.getScene() != null) {
-            stage.getScene().rootProperty().addListener((observable, oldValue, newValue) -> {
-                var val = ref.get();
-                if (val != null) {
-                    applyModes(val);
-                }
-            });
+            Listeners.listenWeak(stage, stage.getScene().rootProperty(), (s, v) -> applyModes(s));
         }
     }
 
@@ -141,9 +123,11 @@ public class AppModifiedStage extends Stage {
                             || (stage != AppMainWindow.get().getStage()
                                     && stage != RemoteDesktopWindow.get().getStage())) {
                         seamlessFrame = false;
+                        // The backdrop might have been applied before, e.g. prior to enabling the performance mode
+                        ctrl.setWindowBackdrop(NativeWinWindowControl.DwmSystemBackDropType.NONE);
                     } else {
                         // This is not available on Windows 10
-                        seamlessFrame = ctrl.setWindowBackdrop(NativeWinWindowControl.DwmSystemBackDropType.MICA_ALT)
+                        seamlessFrame = ctrl.setWindowBackdrop(NativeWinWindowControl.DwmSystemBackDropType.MICA)
                                 || SystemUtils.IS_OS_WINDOWS_10;
                     }
                     stage.getScene()

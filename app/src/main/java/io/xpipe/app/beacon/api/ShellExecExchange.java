@@ -11,7 +11,6 @@ import lombok.Value;
 import lombok.extern.jackson.Jacksonized;
 
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicReference;
 
 public class ShellExecExchange extends BeaconInterface<ShellExecExchange.Request> {
 
@@ -24,20 +23,12 @@ public class ShellExecExchange extends BeaconInterface<ShellExecExchange.Request
     @SneakyThrows
     public Object handle(HttpExchange exchange, Request msg) {
         var existing = AppBeaconServer.get().getCache().getRunningShellSession(msg.getStore());
-        AtomicReference<String> out = new AtomicReference<>();
-        AtomicReference<String> err = new AtomicReference<>();
-        long exitCode;
-        try (var command = existing.getControl().command(msg.getCommand()).start()) {
-            var r = command.readStdoutAndStderr();
-            out.set(r[0]);
-            err.set(r[1]);
-            command.close();
-            exitCode = command.getExitCode();
-        }
+        var command = existing.getControl().command(msg.getCommand());
+        var r = command.readStdoutAndStderr();
         return Response.builder()
-                .stdout(out.get())
-                .stderr(err.get())
-                .exitCode(exitCode)
+                .stdout(r[0])
+                .stderr(r[1])
+                .exitCode(command.getExitCode())
                 .build();
     }
 

@@ -2,10 +2,10 @@ package io.xpipe.app.comp.base;
 
 import io.xpipe.app.comp.RegionBuilder;
 import io.xpipe.app.platform.LabelGraphic;
+import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.PlatformThread;
 
 import javafx.beans.property.ReadOnlyObjectWrapper;
-import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.value.ObservableValue;
 import javafx.css.Size;
 import javafx.css.SizeUnits;
@@ -26,13 +26,13 @@ public class ButtonComp extends RegionBuilder<Button> {
 
     public ButtonComp(ObservableValue<String> name, Runnable listener) {
         this.name = name;
-        this.graphic = new SimpleObjectProperty<>(null);
+        this.graphic = new ReadOnlyObjectWrapper<>(null);
         this.listener = listener;
     }
 
     public ButtonComp(ObservableValue<String> name, Node graphic, Runnable listener) {
         this.name = name;
-        this.graphic = new SimpleObjectProperty<>(new LabelGraphic.NodeGraphic(() -> graphic));
+        this.graphic = new ReadOnlyObjectWrapper<>(new LabelGraphic.NodeGraphic(() -> graphic));
         this.listener = listener;
     }
 
@@ -41,18 +41,17 @@ public class ButtonComp extends RegionBuilder<Button> {
         this.graphic = new ReadOnlyObjectWrapper<>(graphic);
         this.listener = listener;
     }
-
     @Override
     public Button createSimple() {
         var button = new Button(null);
         button.setMnemonicParsing(false);
         if (name != null) {
-            name.subscribe(t -> {
+            Listeners.subscribeWithScene(button, name, t -> {
                 PlatformThread.runLaterIfNeeded(() -> button.setText(t));
             });
         }
         if (graphic != null) {
-            graphic.subscribe(t -> {
+            Listeners.subscribeWithScene(button, graphic, t -> {
                 PlatformThread.runLaterIfNeeded(() -> {
                     if (t == null) {
                         button.setGraphic(null);

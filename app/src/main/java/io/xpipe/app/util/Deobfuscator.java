@@ -1,5 +1,6 @@
 package io.xpipe.app.util;
 
+import io.xpipe.app.core.AppLocalTemp;
 import io.xpipe.app.core.AppNames;
 import io.xpipe.app.core.AppProperties;
 import io.xpipe.app.ext.ProcModuleProvider;
@@ -21,16 +22,22 @@ public class Deobfuscator {
                 return stackTrace;
             }
 
-            var file = Files.createTempFile(AppNames.ofCurrent().getKebapName() + "-stacktrace", null);
+            var file = AppLocalTemp.createTempFile(AppNames.ofCurrent().getKebapName() + "-stacktrace", ".txt");
             Files.writeString(file, stackTrace);
-            var proc = new ProcessBuilder(
-                            "retrace." + (OsType.ofLocal() == OsType.WINDOWS ? "bat" : "sh"),
-                            System.getenv(AppNames.ofMain().getUppercaseName() + "_MAPPING"),
-                            file.toString())
-                    .redirectErrorStream(true);
-            var active = proc.start();
-            var out = new String(active.getInputStream().readAllBytes()).replaceAll("\r\n", "\n");
-            var code = active.waitFor();
+            String out;
+            int code;
+            try {
+                var proc = new ProcessBuilder(
+                                "retrace." + (OsType.ofLocal() == OsType.WINDOWS ? "bat" : "sh"),
+                                System.getenv(AppNames.ofMain().getUppercaseName() + "_MAPPING"),
+                                file.toString())
+                        .redirectErrorStream(true);
+                var active = proc.start();
+                out = new String(active.getInputStream().readAllBytes()).replaceAll("\r\n", "\n");
+                code = active.waitFor();
+            } finally {
+                Files.deleteIfExists(file);
+            }
             if (code == 0) {
                 return out;
             } else {

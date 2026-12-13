@@ -2,6 +2,7 @@ package io.xpipe.app.util;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 public class DataStoreFormatter {
@@ -17,7 +18,7 @@ public class DataStoreFormatter {
         var firstMatcher = Pattern.compile("^[a-z]+").matcher(id);
         if (firstMatcher.find()) {
             var s = firstMatcher.group();
-            name.addFirst(s.substring(0, 1).toUpperCase() + s.substring(1).toLowerCase());
+            name.addFirst(s.substring(0, 1).toUpperCase(Locale.ROOT) + s.substring(1).toLowerCase(Locale.ROOT));
         }
 
         return String.join(" ", name);
@@ -36,7 +37,7 @@ public class DataStoreFormatter {
             return name;
         }
 
-        return name.substring(0, 1).toUpperCase() + name.substring(1).toLowerCase();
+        return name.substring(0, 1).toUpperCase(Locale.ROOT) + name.substring(1).toLowerCase(Locale.ROOT);
     }
 
     public static String cut(String input, int length) {

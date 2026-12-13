@@ -9,6 +9,7 @@ import lombok.Value;
 @Value
 public class AppRelease {
 
+    String repository;
     String tag;
     String url;
     String browserUrl;
@@ -24,11 +25,10 @@ public class AppRelease {
                 };
         var arch = AppProperties.get().getArch();
         var name = "xpipe-installer-%s-%s.%s".formatted(os, arch, type.getExtension());
-        var url = "https://github.com/xpipe-io/%s/releases/download/%s/%s"
-                .formatted(AppNames.ofCurrent().getKebapName(), tag, name);
-        var browser = "https://github.com/xpipe-io/%s/releases/%s"
-                .formatted(AppNames.ofCurrent().getKebapName(), tag);
-        return new AppRelease(tag, url, browser, name);
+        var repository = "xpipe-io/" + AppNames.ofCurrent().getKebapName();
+        var url = "https://github.com/%s/releases/download/%s/%s".formatted(repository, tag, name);
+        var browser = "https://github.com/%s/releases/%s".formatted(repository, tag);
+        return new AppRelease(repository, tag, url, browser, name);
     }
 
     public static AppRelease ofPortable(String tag) {
@@ -46,10 +46,9 @@ public class AppRelease {
                 };
         var arch = AppProperties.get().getArch();
         var name = "xpipe-portable-%s-%s.%s".formatted(os, arch, ext);
-        var url = "https://github.com/xpipe-io/%s/releases/download/%s/%s"
-                .formatted(AppNames.ofCurrent().getKebapName(), tag, name);
-        var browser = "https://github.com/xpipe-io/%s/releases/%s"
-                .formatted(AppNames.ofCurrent().getKebapName(), tag);
-        return new AppRelease(tag, url, browser, name);
+        var repository = "xpipe-io/" + AppNames.ofCurrent().getKebapName();
+        var url = "https://github.com/%s/releases/download/%s/%s".formatted(repository, tag, name);
+        var browser = "https://github.com/%s/releases/%s".formatted(repository, tag);
+        return new AppRelease(repository, tag, url, browser, name);
     }
 }

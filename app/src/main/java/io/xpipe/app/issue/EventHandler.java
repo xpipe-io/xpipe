@@ -23,7 +23,7 @@ public class EventHandler {
 
     public void handle(ErrorEvent ee) {
         // Check the property manually to handle cases where AppProperties init fails
-        if ((AppProperties.get() != null && AppProperties.get().isAotTrainMode())
+        if ((AppProperties.get() != null && AppProperties.get().getRunMode().isUnattended())
                 || Boolean.getBoolean("io.xpipe.app.isCli")) {
             new LogErrorHandler().handle(ee);
             if (ee.isTerminal()) {

@@ -16,8 +16,11 @@ public interface SecretValue {
 
     default void withSecretValue(Consumer<char[]> con) {
         var chars = getSecret();
-        con.accept(chars);
-        Arrays.fill(chars, (char) 0);
+        try {
+            con.accept(chars);
+        } finally {
+            Arrays.fill(chars, (char) 0);
+        }
     }
 
     byte[] getSecretRaw();

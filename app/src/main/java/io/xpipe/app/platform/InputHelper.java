@@ -3,6 +3,7 @@ package io.xpipe.app.platform;
 import javafx.event.EventHandler;
 import javafx.event.EventTarget;
 import javafx.scene.input.*;
+import javafx.util.Subscription;
 
 import java.util.function.Consumer;
 
@@ -21,7 +22,7 @@ public class InputHelper {
         }
     }
 
-    public static void onExactKeyCode(EventTarget target, KeyCode code, boolean filter, Consumer<KeyEvent> r) {
+    public static Subscription onExactKeyCode(EventTarget target, KeyCode code, boolean filter, Consumer<KeyEvent> r) {
         EventHandler<KeyEvent> keyEventEventHandler = event -> {
             if (new KeyCodeCombination(code).match(event)) {
                 r.accept(event);
@@ -29,8 +30,10 @@ public class InputHelper {
         };
         if (filter) {
             target.addEventFilter(KeyEvent.KEY_PRESSED, keyEventEventHandler);
+            return () -> target.removeEventFilter(KeyEvent.KEY_PRESSED, keyEventEventHandler);
         } else {
             target.addEventHandler(KeyEvent.KEY_PRESSED, keyEventEventHandler);
+            return () -> target.removeEventHandler(KeyEvent.KEY_PRESSED, keyEventEventHandler);
         }
     }
 

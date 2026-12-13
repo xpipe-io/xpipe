@@ -10,7 +10,6 @@ import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.fs.FileKind;
 import io.xpipe.app.platform.LabelGraphic;
 import io.xpipe.app.process.CommandBuilder;
-import io.xpipe.app.process.ShellControl;
 import io.xpipe.app.util.OsType;
 
 import javafx.beans.property.SimpleStringProperty;

@@ -1,12 +1,18 @@
 package io.xpipe.app.terminal;
 
-import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.prefs.ExternalApplicationType;
 import io.xpipe.app.process.CommandBuilder;
-import io.xpipe.app.process.CommandSupport;
+import io.xpipe.app.process.ExecutableLookup;
 import io.xpipe.app.process.LocalShell;
 import io.xpipe.app.process.ShellControl;
 
+import com.fasterxml.jackson.annotation.JsonTypeName;
+import lombok.Builder;
+import lombok.extern.jackson.Jacksonized;
+
+@JsonTypeName("gnomeTerminal")
+@Builder
+@Jacksonized
 public class GnomeTerminalType implements ExternalApplicationType.PathApplication, TrackableTerminalType {
 
     @Override
@@ -20,11 +26,6 @@ public class GnomeTerminalType implements ExternalApplicationType.PathApplicatio
     }
 
     @Override
-    public boolean isRecommended() {
-        return AppPrefs.get().terminalMultiplexer().getValue() != null;
-    }
-
-    @Override
     public boolean useColoredTitle() {
         return false;
     }
@@ -32,7 +33,7 @@ public class GnomeTerminalType implements ExternalApplicationType.PathApplicatio
     @Override
     public void launch(TerminalLaunchConfiguration configuration) throws Exception {
         try (ShellControl pc = LocalShell.getShell()) {
-            CommandSupport.isInPathOrThrow(
+            ExecutableLookup.isInPathOrThrow(
                     pc, getExecutable(), toTranslatedString().getValue(), null);
 
             var toExecute = CommandBuilder.of()
@@ -55,10 +56,5 @@ public class GnomeTerminalType implements ExternalApplicationType.PathApplicatio
     @Override
     public boolean detach() {
         return true;
-    }
-
-    @Override
-    public String getId() {
-        return "app.gnomeTerminal";
     }
 }

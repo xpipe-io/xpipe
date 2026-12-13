@@ -7,6 +7,7 @@ import io.xpipe.app.core.window.AppModifiedStage;
 import io.xpipe.app.issue.TrackEvent;
 import io.xpipe.app.util.OsType;
 import io.xpipe.app.util.ThreadHelper;
+import io.xpipe.app.webtop.WebtopDisplayScale;
 
 import javafx.application.Application;
 import javafx.application.Platform;
@@ -75,7 +76,7 @@ public class PlatformInit {
     }
 
     private static void initSync() {
-        if (AppProperties.get().isAotTrainMode() && OsType.ofLocal() == OsType.LINUX) {
+        if (AppProperties.get().getRunMode().isUnattended() && OsType.ofLocal() == OsType.LINUX) {
             latch.countDown();
             return;
         }
@@ -83,6 +84,8 @@ public class PlatformInit {
         try {
             TrackEvent.info("Platform init started");
             AppModifiedStage.init();
+            // Has to be done before the platform is initialized as the scale is applied on startup
+            WebtopDisplayScale.init();
             PlatformState.initPlatformOrThrow();
             AppAndroidLinuxTerminalCheck.check();
             AppGpuCheck.check();
@@ -90,7 +93,7 @@ public class PlatformInit {
             PlatformThread.runLaterIfNeededBlocking(() -> {
                 AppDisplayScale.init();
                 AppStyle.init();
-                AppTheme.init();
+                AppThemeHandler.init();
             });
             AppI18n.init();
             AppDesktopIntegration.init();

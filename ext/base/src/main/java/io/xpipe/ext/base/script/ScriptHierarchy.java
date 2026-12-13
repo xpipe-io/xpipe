@@ -83,7 +83,7 @@ public class ScriptHierarchy {
             }
 
             var childTarget = catHierarchy.get().getChildren().stream()
-                    .filter(child -> child.getCategory().equals(scriptCategory))
+                    .filter(child -> scriptCategory.equals(child.getCategory()))
                     .findFirst();
             if (childTarget.isEmpty()) {
                 continue;

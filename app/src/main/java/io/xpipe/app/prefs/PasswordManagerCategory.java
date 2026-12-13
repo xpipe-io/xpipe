@@ -7,6 +7,8 @@ import io.xpipe.app.ext.AuthModuleProvider;
 import io.xpipe.app.platform.LabelGraphic;
 import io.xpipe.app.platform.OptionsBuilder;
 import io.xpipe.app.platform.OptionsChoiceBuilder;
+import io.xpipe.app.pwman.PasswordManager;
+import io.xpipe.app.pwman.PasswordManagerChoiceConfig;
 import io.xpipe.app.util.*;
 
 import javafx.beans.binding.Bindings;
@@ -25,7 +27,11 @@ public class PasswordManagerCategory extends AppPrefsCategory {
                 .property(prefs.passwordManager)
                 .available(AuthModuleProvider.get().getPasswordManagerClasses())
                 .allowNull(true)
+                .customConfiguration(
+                        PasswordManagerChoiceConfig.builder().showTest(true).build())
+                .defaultTransformer(o -> ((PasswordManager<?>) o).validated())
                 .transformer(entryComboBox -> {
+                    entryComboBox.setVisibleRowCount(entryComboBox.getItems().size());
                     var websiteLinkButton =
                             new ButtonComp(AppI18n.observable("website"), new FontIcon("mdi2w-web"), () -> {
                                 var l = prefs.passwordManager.getValue().getWebsite();
@@ -45,7 +51,7 @@ public class PasswordManagerCategory extends AppPrefsCategory {
                     HBox.setHgrow(entryComboBox, Priority.ALWAYS);
                     hbox.setSpacing(10);
                     hbox.setMaxWidth(600);
-                    return hbox;
+                    return PrefsCapabilitiesComp.withPaneBelow(hbox, prefs.passwordManager);
                 })
                 .build();
         var choice = choiceBuilder.build().buildComp();

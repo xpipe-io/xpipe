@@ -1,7 +1,9 @@
 package io.xpipe.app.util;
 
+import io.xpipe.app.agent.ExternalAgent;
 import io.xpipe.app.beacon.BeaconAuthMethod;
 import io.xpipe.app.beacon.BeaconClientInformation;
+import io.xpipe.app.editor.ExternalEditorType;
 import io.xpipe.app.process.ShellDialect;
 import io.xpipe.app.process.ShellDialects;
 import io.xpipe.app.process.ShellScript;
@@ -64,12 +66,16 @@ public class AppJacksonModule extends SimpleModule {
             registerSubtypes(new NamedType(t.getClass()));
         }
 
+        registerSubtypes(ExternalTerminalType.getClasses());
+        registerSubtypes(ExternalEditorType.getClasses());
         registerSubtypes(TerminalMultiplexer.getClasses());
         registerSubtypes(TerminalPrompt.getClasses());
         registerSubtypes(ExternalVncClient.getClasses());
         registerSubtypes(ExternalRdpClient.getClasses());
         registerSubtypes(ExternalSpiceClient.getClasses());
+        registerSubtypes(ExternalAgent.getClasses());
         registerSubtypes(SecretRetrievalStrategy.getClasses());
+        registerSubtypes(ElevatedOperation.getClasses());
 
         addSerializer(InPlaceSecretValue.class, new InPlaceSecretValueSerializer());
         addDeserializer(InPlaceSecretValue.class, new InPlaceSecretValueDeserializer());
@@ -79,9 +85,6 @@ public class AppJacksonModule extends SimpleModule {
 
         addSerializer(ContextualFileReference.class, new LocalFileReferenceSerializer());
         addDeserializer(ContextualFileReference.class, new LocalFileReferenceDeserializer());
-
-        addSerializer(ExternalTerminalType.class, new ExternalTerminalTypeSerializer());
-        addDeserializer(ExternalTerminalType.class, new ExternalTerminalTypeDeserializer());
 
         addSerializer(OptionalEncryptedValue.class, new OptionalEncryptedValueSerializer());
         addDeserializer(OptionalEncryptedValue.class, new OptionalEncryptedValueDeserializer<>());
@@ -247,7 +250,9 @@ public class AppJacksonModule extends SimpleModule {
 
         @Override
         public FilePath deserialize(JsonParser p, DeserializationContext ctxt) {
-            return FilePath.of(p.getValueAsString());
+            // Fields that were previously stored as strings might contain empty values
+            var s = p.getValueAsString();
+            return s != null && !s.isEmpty() ? FilePath.of(s) : null;
         }
     }
 
@@ -385,27 +390,6 @@ public class AppJacksonModule extends SimpleModule {
         @Override
         public ContextualFileReference deserialize(JsonParser p, DeserializationContext ctxt) {
             return ContextualFileReference.of(p.getValueAsString());
-        }
-    }
-
-    public static class ExternalTerminalTypeSerializer extends ValueSerializer<ExternalTerminalType> {
-
-        @Override
-        public void serialize(ExternalTerminalType value, JsonGenerator gen, SerializationContext ctxt)
-                throws JacksonException {
-            gen.writeString(value.getId());
-        }
-    }
-
-    public static class ExternalTerminalTypeDeserializer extends ValueDeserializer<ExternalTerminalType> {
-
-        @Override
-        public ExternalTerminalType deserialize(JsonParser p, DeserializationContext ctxt) {
-            var id = p.getValueAsString();
-            return ExternalTerminalType.ALL_ON_ALL_PLATFORMS.stream()
-                    .filter(terminalType -> terminalType.getId().equals(id))
-                    .findFirst()
-                    .orElse(null);
         }
     }
 

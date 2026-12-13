@@ -33,6 +33,7 @@ public class SyncCategory extends AppPrefsCategory {
 
     public BaseRegionBuilder<?, ?> create() {
         var prefs = AppPrefs.get();
+        var sessionSettings = DataStorageSyncHandler.getInstance().getSettings();
 
         var testButton = new TestButtonComp(() -> {
             var r = DataStorageSyncHandler.getInstance().validateConnection();
@@ -63,8 +64,8 @@ public class SyncCategory extends AppPrefsCategory {
                                 prefs.syncMode)
                         .disable(prefs.storageGitRemote.isNull().or(prefs.enableGitStorage.not()))
                         .addComp(createManualControls())
-                        .disable(prefs.storageGitRemote.isNull().or(prefs.enableGitStorage.not()))
-                        .hide(prefs.syncMode.isNotEqualTo(SyncMode.MANUAL).or(prefs.enableGitStorage.not()))
+                        .disable(sessionSettings.getRemote() == null)
+                        .hide(!sessionSettings.isEnabled() || sessionSettings.getSyncMode() != SyncMode.MANUAL)
                         .nameAndDescription("browseVault")
                         .addComp(new ButtonComp(AppI18n.observable("browseVaultButton"), () -> {
                             DesktopHelper.browseFile(DataStorage.get().getStorageDir());
@@ -75,24 +76,6 @@ public class SyncCategory extends AppPrefsCategory {
     private RegionBuilder<?> createManualControls() {
         var busy = new SimpleBooleanProperty();
         var busyIcon = new LoadingIconComp(busy, AppFontSizes::base);
-
-        var pullButton = new ButtonComp(
-                AppI18n.observable("pullChanges"), new LabelGraphic.IconGraphic("mdi2d-download"), () -> {
-                    ThreadHelper.runFailableAsync(() -> {
-                        BooleanScope.executeExclusive(busy, () -> {
-                            DataStorage.get().pullManually();
-                        });
-                    });
-                });
-
-        var pushButton =
-                new ButtonComp(AppI18n.observable("pushChanges"), new LabelGraphic.IconGraphic("mdi2u-upload"), () -> {
-                    ThreadHelper.runFailableAsync(() -> {
-                        BooleanScope.executeExclusive(busy, () -> {
-                            DataStorage.get().pushManually();
-                        });
-                    });
-                });
 
         var terminalButton = new ButtonComp(
                 AppI18n.observable("openTerminal"), new LabelGraphic.IconGraphic("mdi2c-console"), () -> {
@@ -106,7 +89,7 @@ public class SyncCategory extends AppPrefsCategory {
                     });
                 });
 
-        var box = new HorizontalComp(List.of(pullButton, pushButton, terminalButton, busyIcon))
+        var box = new HorizontalComp(List.of(terminalButton, busyIcon))
                 .spacing(10)
                 .apply(struc -> struc.setAlignment(Pos.CENTER_LEFT));
         return box;

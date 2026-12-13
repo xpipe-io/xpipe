@@ -2,12 +2,11 @@ package io.xpipe.app.util;
 
 import io.xpipe.app.core.AppI18n;
 
-import java.text.CharacterIterator;
-import java.text.StringCharacterIterator;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
@@ -18,36 +17,37 @@ public final class HumanReadableFormat {
     public static final DateTimeFormatter HOUR_MINUTE = DateTimeFormatter.ofPattern("HH:mm");
 
     public static String byteCount(long bytes) {
-        var b = 1024;
-        if (-b < bytes && bytes < b) {
-            return bytes + " B";
-        }
-        CharacterIterator ci = new StringCharacterIterator("kMGTPE");
-        var mb = b * b;
-        while (bytes <= -mb || bytes >= mb) {
-            bytes /= b;
-            ci.next();
-        }
-        var f = "%.1f";
-        var r = String.format(f + " %cB", bytes / (double) b, ci.current());
-        return r;
+        return byteCount(bytes, false);
     }
 
     public static String progressByteCount(long bytes) {
-        var b = 1024;
-        if (-b < bytes && bytes < b) {
+        return byteCount(bytes, true);
+    }
+
+    // Matches the local file manager, Finder uses decimal units while Linux tools use binary units with IEC labels
+    private static String byteCount(long bytes, boolean precise) {
+        var os = OsType.ofLocal();
+        var base = os == OsType.MACOS ? 1000 : 1024;
+        if (-base < bytes && bytes < base) {
             return bytes + " B";
         }
-        CharacterIterator ci = new StringCharacterIterator("kMGTPE");
-        var mb = b * b;
-        while (bytes <= -mb || bytes >= mb) {
-            bytes /= b;
-            ci.next();
+
+        var units = "KMGTPE";
+        var index = 0;
+        var value = bytes / (double) base;
+        // Switch to the next unit if the value would otherwise be rounded up to the base, e.g. 1024.0 KB
+        while (index < units.length() - 1
+                && Math.abs(value) >= base - 0.5 / Math.pow(10, getByteCountDecimals(index, precise))) {
+            value /= base;
+            index++;
         }
 
-        var f = ci.getIndex() >= 2 ? "%.3f" : "%.1f";
-        var r = String.format(f + " %cB", bytes / (double) b, ci.current());
-        return r;
+        var suffix = os == OsType.LINUX ? "iB" : "B";
+        return String.format("%." + getByteCountDecimals(index, precise) + "f %c" + suffix, value, units.charAt(index));
+    }
+
+    private static int getByteCountDecimals(int unitIndex, boolean precise) {
+        return precise && unitIndex >= 2 ? 3 : 1;
     }
 
     public static String date(LocalDateTime x) {
@@ -120,7 +120,7 @@ public final class HumanReadableFormat {
                 .substring(2)
                 .replaceAll("(\\d[HMS])(?!$)", "$1 ")
                 .replaceAll("\\.\\d+", "")
-                .toLowerCase();
+                .toLowerCase(Locale.ROOT);
         var padded = Pattern.compile("\\d+").matcher(s).replaceAll(matchResult -> {
             var r = matchResult.group();
             if (r.length() == 1) {

@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
 @Value
 public class AppArguments {
 
-    private static final Pattern PROPERTY_PATTERN = Pattern.compile("^-[DP](.+)=(.+)$");
+    private static final Pattern PROPERTY_PATTERN = Pattern.compile("^-[DP]([^=]+)=(.*)$");
 
     List<String> rawArgs;
     List<String> resolvedArgs;

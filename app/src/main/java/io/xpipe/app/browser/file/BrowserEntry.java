@@ -32,13 +32,7 @@ public class BrowserEntry {
             return null;
         }
 
-        for (var f : BrowserIconFileType.getAll()) {
-            if (f.matches(rawFileEntry)) {
-                return f;
-            }
-        }
-
-        return null;
+        return BrowserIconFileType.forEntry(rawFileEntry);
     }
 
     private static BrowserIconDirectoryType directoryType(FileEntry rawFileEntry) {
@@ -51,13 +45,7 @@ public class BrowserEntry {
             return null;
         }
 
-        for (var f : BrowserIconDirectoryType.getAll()) {
-            if (f.matches(rawFileEntry)) {
-                return f;
-            }
-        }
-
-        return null;
+        return BrowserIconDirectoryType.forEntry(rawFileEntry);
     }
 
     public String getIcon() {

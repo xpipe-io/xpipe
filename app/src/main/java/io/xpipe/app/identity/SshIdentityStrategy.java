@@ -20,11 +20,25 @@ import java.util.Optional;
 public interface SshIdentityStrategy {
 
     static FilePath getPublicKeyPath(FilePath file) {
+        return FilePath.of(file + ".pub");
+    }
+
+    static List<FilePath> getPublicKeyPathCandidates(FilePath file) {
         if (file.getExtension().isEmpty() || file.isDotFile()) {
-            return FilePath.of(file + ".pub");
-        } else {
-            return FilePath.of(file.getBaseName() + ".pub");
+            return List.of(getPublicKeyPath(file));
         }
+
+        // Tools like PuTTYgen place the public key of key.pem as key.pub instead of OpenSSH's key.pem.pub
+        return List.of(getPublicKeyPath(file), FilePath.of(file.getBaseName() + ".pub"));
+    }
+
+    static Optional<FilePath> findPublicKeyPath(ShellControl sc, FilePath file) throws Exception {
+        for (var candidate : getPublicKeyPathCandidates(file)) {
+            if (sc.view().fileExists(candidate)) {
+                return Optional.of(candidate);
+            }
+        }
+        return Optional.empty();
     }
 
     static Optional<FilePath> getPublicKeyPath(ShellControl sc, String publicKey) throws Exception {
@@ -32,9 +46,14 @@ public interface SshIdentityStrategy {
             return Optional.empty();
         }
 
-        var isFile = OsFileSystem.of(sc.getOsType()).isProbableFilePath(publicKey);
-        if (isFile && sc.view().fileExists(FilePath.of(publicKey))) {
-            return Optional.of(FilePath.of(publicKey));
+        var isFile = OsFileSystem.of(sc.getOsType()).isProbableFilePath(publicKey.strip());
+        if (isFile) {
+            var path = FilePath.of(publicKey.strip()).resolveTildeHome(sc.view().userHome());
+            if (!sc.view().fileExists(path)) {
+                throw ErrorEventFactory.expected(
+                        new IllegalArgumentException("Public key file " + path + " does not exist"));
+            }
+            return Optional.of(path);
         }
 
         try {

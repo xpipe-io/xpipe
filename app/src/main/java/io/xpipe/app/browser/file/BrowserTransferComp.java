@@ -4,11 +4,15 @@ import io.xpipe.app.comp.RegionBuilder;
 import io.xpipe.app.comp.SimpleRegionBuilder;
 import io.xpipe.app.comp.base.*;
 import io.xpipe.app.core.AppI18n;
+import io.xpipe.app.core.window.AppWindowCorners;
 import io.xpipe.app.platform.DerivedObservableList;
+import io.xpipe.app.platform.LabelGraphic;
+import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.util.ThreadHelper;
 
 import javafx.beans.binding.Bindings;
-import javafx.beans.property.SimpleStringProperty;
+import javafx.beans.property.ReadOnlyObjectWrapper;
+import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.css.PseudoClass;
 import javafx.geometry.Insets;
@@ -25,6 +29,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class BrowserTransferComp extends SimpleRegionBuilder {
 
@@ -36,14 +41,17 @@ public class BrowserTransferComp extends SimpleRegionBuilder {
 
     @Override
     protected Region createSimple() {
-        var background = new LabelComp(AppI18n.observable("transferDescription"))
-                .apply(struc -> struc.setGraphic(new FontIcon("mdi2d-download-outline")))
+        var background = new LabelComp(
+                        AppI18n.observable("transferDescription"),
+                        new ReadOnlyObjectWrapper<>(
+                                new LabelGraphic.NodeGraphic(() -> new FontIcon("mdi2d-download-outline"))))
                 .apply(struc -> struc.setWrapText(true))
                 .apply(struc -> struc.setTextAlignment(TextAlignment.CENTER))
                 .apply(struc -> struc.setContentDisplay(ContentDisplay.TOP))
                 .visible(model.getEmpty());
         var backgroundStack =
                 new StackComp(List.of(background)).style("color-box").style("download-background");
+        backgroundStack.apply(struc -> AppWindowCorners.bindBottomCorner(struc, 4));
 
         var binding = DerivedObservableList.wrap(model.getItems(), true)
                 .mapped(item -> item.getBrowserEntry())
@@ -53,7 +61,7 @@ public class BrowserTransferComp extends SimpleRegionBuilder {
                             .filter(item -> item.getBrowserEntry() == entry)
                             .findAny();
                     if (sourceItem.isEmpty()) {
-                        return new SimpleStringProperty("?");
+                        return new ReadOnlyStringWrapper("?");
                     }
                     synchronized (sourceItem.get().getProgress()) {
                         return Bindings.createStringBinding(
@@ -75,8 +83,10 @@ public class BrowserTransferComp extends SimpleRegionBuilder {
                     }
                 })
                 .vgrow();
-        var dragNotice = new LabelComp(AppI18n.observable("dragLocalFiles"))
-                .apply(struc -> struc.setGraphic(new FontIcon("mdi2h-hand-back-left-outline")))
+        var dragNotice = new LabelComp(
+                        AppI18n.observable("dragLocalFiles"),
+                        new ReadOnlyObjectWrapper<>(
+                                new LabelGraphic.NodeGraphic(() -> new FontIcon("mdi2h-hand-back-left-outline"))))
                 .apply(struc -> struc.setWrapText(true))
                 .hide(Bindings.or(model.getEmpty(), model.getTransferring()));
 
@@ -90,18 +100,16 @@ public class BrowserTransferComp extends SimpleRegionBuilder {
 
         var downloadButton = new IconButtonComp("mdi2f-folder-move-outline", null)
                 .apply(struc -> {
-                    struc.setOnMouseClicked(e -> {
-                        if (e.getButton() == MouseButton.PRIMARY) {
-                            var open = !e.isShiftDown();
-                            ThreadHelper.runAsync(() -> {
-                                model.transferToDownloads(open);
-                            });
-                            e.consume();
-                        }
+                    // The action event does not carry modifiers, so remember them from the click that fires it
+                    // A release only fires the action if the button is still armed, i.e. the mouse was not dragged off
+                    var shiftClick = new AtomicBoolean();
+                    struc.addEventFilter(MouseEvent.MOUSE_RELEASED, e -> {
+                        shiftClick.set(e.getButton() == MouseButton.PRIMARY && e.isShiftDown() && struc.isArmed());
                     });
                     struc.setOnAction(e -> {
+                        var open = !shiftClick.getAndSet(false);
                         ThreadHelper.runAsync(() -> {
-                            model.transferToDownloads(true);
+                            model.transferToDownloads(open);
                         });
                         e.consume();
                     });
@@ -202,8 +210,8 @@ public class BrowserTransferComp extends SimpleRegionBuilder {
         });
 
         stack.apply(struc -> {
-            model.getBrowserSessionModel().getDraggingFiles().addListener((observable, oldValue, newValue) -> {
-                struc.pseudoClassStateChanged(PseudoClass.getPseudoClass("highlighted"), newValue);
+            Listeners.listenWeak(struc, model.getBrowserSessionModel().getDraggingFiles(), (s, newValue) -> {
+                s.pseudoClassStateChanged(PseudoClass.getPseudoClass("highlighted"), newValue);
             });
         });
 

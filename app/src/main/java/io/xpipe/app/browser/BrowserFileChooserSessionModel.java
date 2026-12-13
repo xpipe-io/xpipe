@@ -37,12 +37,18 @@ public class BrowserFileChooserSessionModel extends BrowserAbstractSessionModel<
     public BrowserFileChooserSessionModel(boolean directory) {
         this.directory = directory;
         selectedEntry.addListener((modelObservable, oldModel, newModel) -> {
+            // Entries of the previous system must not be returned for the new one
+            fileSelection.clear();
             if (newModel == null) {
-                fileSelection.clear();
                 return;
             }
 
             newModel.getFileList().getSelection().addListener((ListChangeListener<? super BrowserEntry>) c -> {
+                // The listener stays registered on a model that has been replaced by another system
+                if (selectedEntry.getValue() != newModel) {
+                    return;
+                }
+
                 var updated = newModel.getFileList()
                         .getSelection()
                         .filtered(browserEntry -> (directory
@@ -50,6 +56,10 @@ public class BrowserFileChooserSessionModel extends BrowserAbstractSessionModel<
                                 || (!directory && browserEntry.getRawFileEntry().getKind() != FileKind.DIRECTORY));
                 if (!updated.isEmpty()) {
                     fileSelection.setAll(updated);
+                } else if (directory && newModel.getCurrentDirectory() != null) {
+                    fileSelection.setAll(new BrowserEntry(newModel.getCurrentDirectory(), newModel.getFileList()));
+                } else {
+                    fileSelection.clear();
                 }
             });
 
@@ -58,6 +68,10 @@ public class BrowserFileChooserSessionModel extends BrowserAbstractSessionModel<
                     fileSelection.setAll(new BrowserEntry(newModel.getCurrentDirectory(), newModel.getFileList()));
                 }
                 newModel.getCurrentPath().addListener((observable, oldValue, newValue) -> {
+                    if (selectedEntry.getValue() != newModel) {
+                        return;
+                    }
+
                     if (newModel.getCurrentDirectory() != null) {
                         fileSelection.setAll(new BrowserEntry(newModel.getCurrentDirectory(), newModel.getFileList()));
                     } else {
@@ -126,10 +140,19 @@ public class BrowserFileChooserSessionModel extends BrowserAbstractSessionModel<
                                 ? customFileSystemFactory
                                 : ref -> ref.getStore().createFileSystem());
                 model.init();
+                BrowserFileSystemTabModel previous;
                 // Prevent multiple calls from interfering with each other
                 synchronized (BrowserFileChooserSessionModel.this) {
+                    previous = selectedEntry.getValue();
                     selectedEntry.setValue(model);
                     sessionEntries.add(model);
+                }
+
+                // The chooser only shows one system at a time
+                if (previous != null) {
+                    ThreadHelper.runAsync(() -> {
+                        closeSync(previous);
+                    });
                 }
 
                 if (path != null) {

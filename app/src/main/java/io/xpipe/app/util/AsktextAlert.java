@@ -27,7 +27,7 @@ public class AsktextAlert {
                     alert.setHeaderText(prompt);
                     alert.setAlertType(Alert.AlertType.CONFIRMATION);
 
-                    var text = new TextFieldComp(prop, false).build();
+                    var text = new TextFieldComp(prop).build();
                     alert.getDialogPane().setContent(new StackPane(text));
                     var stage = (Stage) alert.getDialogPane().getScene().getWindow();
                     stage.setAlwaysOnTop(true);

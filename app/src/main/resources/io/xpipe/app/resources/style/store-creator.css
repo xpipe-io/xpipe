@@ -1,0 +1,88 @@
+.store-creator > .choice-comp:disabled {
+    -fx-opacity: 1.0;
+}
+
+.store-creator > .choice-comp:disabled .label {
+    -fx-opacity: 0.9;
+}
+
+.store-creator .combo-box:disabled .arrow {
+    -fx-background-color: transparent;
+}
+
+.store-creator .scroll-pane {
+    -fx-padding: 0 0 0 -7;
+}
+
+.store-creator .store-creator-options {
+    -fx-padding: 0 2 0 7;
+}
+
+.store-creator .store-creator-options .options-comp > .entry {
+    -fx-padding: 2 16 14 16;
+    -fx-background-radius: 4px;
+    -fx-border-color: -color-border-muted;
+    -fx-border-radius: 4px;
+    -fx-border-width: 1;
+}
+
+.store-creator > .choice-comp {
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 4px, 3px;
+}
+
+.root:nord .store-creator .store-creator-options .options-comp > .entry {
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+}
+
+.root:nord .store-creator > .choice-comp {
+    -fx-background-radius: 0;
+}
+
+.root .store-creator .store-creator-options .options-comp > .entry .options-comp > .entry {
+    -fx-padding: 0;
+    -fx-background-radius: 0;
+    -fx-background-color: transparent;
+    -fx-border-width: 0;
+}
+
+.root:light .store-creator .store-creator-options .options-comp > .entry {
+    -fx-background-color: derive(-color-bg-default, -3%);
+}
+
+.root:light .store-creator > .choice-comp {
+    -fx-background-color: -color-border-muted, derive(-color-bg-default, -3%);
+}
+
+.root:light .store-creator > .choice-comp:focused {
+    -fx-background-color: -color-accent-emphasis, derive(-color-bg-default, -3%);
+}
+
+.root:dark .store-creator .store-creator-options .options-comp > .entry {
+    -fx-background-color: derive(-color-bg-default, 5%);
+}
+
+.root:dark .store-creator > .choice-comp {
+    -fx-background-color: -color-border-muted, derive(-color-bg-default, 5%);
+}
+
+.root:dark .store-creator > .choice-comp:focused {
+    -fx-background-color: -color-accent-emphasis, derive(-color-bg-default, 5%);
+}
+
+.store-creator .simple-titled-pane-comp {
+    -fx-background-color: transparent;
+}
+
+.store-creator .simple-titled-pane-comp > .title {
+    -fx-background-color: transparent;
+    -fx-border-width: 0;
+    -fx-padding: 5 0 0 0;
+}
+
+.store-creator .simple-titled-pane-comp > .content {
+    -fx-background-color: transparent;
+    -fx-border-width: 0;
+    -fx-padding: 0;
+}

@@ -33,7 +33,9 @@ public class RemoteDesktopDockView implements WindowDockListener {
 
     public synchronized void clearDead() {
         for (RemoteDesktopDockEntry entry : new ArrayList<>(entries)) {
-            if (entry.isExternal() && !entry.getProcess().isRunning()) {
+            var dead = (entry.isExternal() && !entry.getProcess().isRunning())
+                    || (entry.isInternal() && !entry.getInternal().isRunning());
+            if (dead) {
                 closeWindow(entry);
             }
         }
@@ -70,12 +72,14 @@ public class RemoteDesktopDockView implements WindowDockListener {
             return;
         }
 
-        if (selected != null) {
-            hide(selected);
-        }
+        // Show the new window before hiding the old one so the empty dock is never visible in between
+        var previous = selected;
         selected = p;
         if (p != null) {
             show(p);
+        }
+        if (previous != null) {
+            hide(previous);
         }
     }
 
@@ -89,7 +93,9 @@ public class RemoteDesktopDockView implements WindowDockListener {
             return;
         }
 
-        NativeWinWindowControl.MAIN_WINDOW.activate();
+        if (p != null) {
+            p.activate();
+        }
 
         var controllable = e.getProcess();
         controllable.show();

@@ -45,7 +45,7 @@ public class StoreQuickConnect {
             return false;
         }
 
-        var arguments = s.replaceFirst(provider.get().getName() + "\\s+", "").strip();
+        var arguments = s.substring(provider.get().getName().length()).strip();
         if (arguments.isEmpty()) {
             return false;
         }

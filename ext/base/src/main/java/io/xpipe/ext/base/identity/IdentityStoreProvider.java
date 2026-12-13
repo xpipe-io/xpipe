@@ -1,5 +1,6 @@
 package io.xpipe.ext.base.identity;
 
+import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.hub.entry.StoreEntryBadge;
 import io.xpipe.app.hub.entry.StoreEntryInformation;
 import io.xpipe.app.hub.section.StoreSection;
@@ -14,12 +15,13 @@ import io.xpipe.app.store.DataStoreUsageCategory;
 import io.xpipe.app.util.DocumentationLink;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 public abstract class IdentityStoreProvider implements DataStoreProvider {
 
     @Override
     public DataStoreEntryRef<?> getDisplayParent(DataStoreEntry store) {
-        return MultiIdentityStore.getExclusiveHolder(store.ref()).orElse(null);
+        return GroupIdentityStore.getExclusiveHolder(store.ref()).orElse(null);
     }
 
     @Override
@@ -46,6 +48,40 @@ public abstract class IdentityStoreProvider implements DataStoreProvider {
 
     @Override
     public StoreEntryInformation buildInformation(StoreSection section) {
+        var info = buildIdentityInformation(section);
+        var holderBadge = getHolderBadge(section.getWrapper().getEntry());
+        if (holderBadge == null) {
+            return info;
+        }
+
+        var holderInfo = StoreEntryInformation.of(holderBadge);
+        return info != null ? info.append(holderInfo) : holderInfo;
+    }
+
+    // Identities that are exclusively held by a group identity are shown as its children
+    private StoreEntryBadge getHolderBadge(DataStoreEntry entry) {
+        var holder = GroupIdentityStore.getExclusiveHolder(entry.ref());
+        if (holder.isEmpty()) {
+            return null;
+        }
+
+        if (holder.get().getStore() instanceof MultiIdentityStore m) {
+            var active = m.getSelected().map(ref -> ref.get().equals(entry)).orElse(false);
+            return active ? StoreEntryBadge.ofSuccess(AppI18n.get("active")) : null;
+        }
+
+        if (holder.get().getStore() instanceof ModeIdentityStore m && m.getModes() != null) {
+            var modes = ModeIdentityStore.getShownModes(m.getModes()).stream()
+                    .filter(mode -> entry.getUuid().equals(m.getModes().get(mode.getId())))
+                    .map(mode -> mode.getDisplayName().getValue())
+                    .collect(Collectors.joining(", "));
+            return !modes.isEmpty() ? StoreEntryBadge.of("mdi2a-account-switch-outline", modes) : null;
+        }
+
+        return null;
+    }
+
+    protected StoreEntryInformation buildIdentityInformation(StoreSection section) {
         var st = (IdentityStore) section.getWrapper().getStore().getValue();
         var user =
                 st.getUsername().hasUser() ? st.getUsername().getFixedUsername().orElse(null) : "Anonymous user";

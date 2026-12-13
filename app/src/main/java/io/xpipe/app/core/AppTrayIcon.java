@@ -3,6 +3,7 @@ package io.xpipe.app.core;
 import io.xpipe.app.core.mode.AppOperationMode;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.storage.DataStorage;
+import io.xpipe.app.storage.DataStorageSyncHandler;
 import io.xpipe.app.util.LocalExec;
 import io.xpipe.app.util.OsType;
 import io.xpipe.app.util.ThreadHelper;
@@ -28,7 +29,7 @@ public class AppTrayIcon {
                     case OsType.Linux ignored -> "logo/full/logo_24x24.png";
                     case OsType.MacOs ignored -> "logo/padded/logo_24x24.png";
                 };
-        var url = AppResources.getResourceURL(AppResources.MAIN_MODULE, image).orElseThrow();
+        var url = AppResources.getIntegratedResourceURL(AppResources.MAIN_MODULE, image).orElseThrow();
 
         PopupMenu popupMenu = new PopupMenu();
         this.trayIcon =
@@ -50,7 +51,9 @@ public class AppTrayIcon {
             quit.addActionListener(e -> {
                 var closingMenu = new PopupMenu();
                 var mi = new MenuItem(AppI18n.get(
-                                DataStorage.get() != null && DataStorage.get().syncEnabled()
+                                DataStorage.get() != null
+                                                && DataStorageSyncHandler.getInstance()
+                                                        .supportsSync()
                                         ? "synchronizingChanges"
                                         : "savingChanges")
                         + " ...");

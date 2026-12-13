@@ -1,7 +1,14 @@
+buildscript {
+    configurations.classpath {
+        // The commons-lang3 version used by ospackage looks up all three-letter time zone IDs,
+        // which prints a deprecation warning for each one on newer JDKs
+        resolutionStrategy.force 'org.apache.commons:commons-lang3:3.21.0'
+    }
+}
 
 plugins {
-    id 'org.beryx.jlink' version '4.1.1'
-    id("com.netflix.nebula.ospackage") version "12.2.0"
+    id 'org.beryx.jlink' version '4.2.0'
+    id("com.netflix.nebula.ospackage") version "14.0.2"
     id 'org.gradle.crypto.checksum' version '1.4.0'
     id 'signing'
 }
@@ -14,14 +21,6 @@ tasks.register('dist', DefaultTask) {}
 
 
 run {
-    enabled = false
-}
-
-distTar {
-    enabled = false
-}
-
-distZip {
     enabled = false
 }
 
@@ -55,12 +54,12 @@ tasks.register('createDiscordChangelog', DefaultTask) {
 
 def distDir = layout.buildDirectory.get().dir('dist')
 tasks.register('createChecksums', Checksum) {
-    inputFiles.setFrom(distDir.dir('artifacts').getAsFileTree().files)
+    inputFiles.setFrom(fileTree(distDir.dir('artifacts')))
     outputDirectory.set(layout.buildDirectory.dir("dist/checksums/artifacts"))
     checksumAlgorithm.set(Checksum.Algorithm.SHA256)
 
     doLast {
-        def artifactChecksumsSha256Hex = new HashMap<String, String>()
+        def artifactChecksumsSha256Hex = new TreeMap<String, String>()
         for (final def file in outputDirectory.get().getAsFileTree().files) {
             def name = file.name.lastIndexOf('.').with { it != -1 ? file.name[0..<it] : file.name }
             if (name.endsWith('mapping.map') || name.endsWith('.asc')) {
@@ -71,8 +70,8 @@ tasks.register('createChecksums', Checksum) {
         }
 
         file(layout.buildDirectory.dir("dist/checksums/sha256sums.txt")).text = artifactChecksumsSha256Hex.entrySet().stream()
-                .map(e -> e.getValue() + ' ' + e.getKey())
-                .collect(Collectors.joining('\n'))
+                .map(e -> e.getValue() + ' *' + e.getKey() + '\n')
+                .collect(Collectors.joining())
     }
 }
 
@@ -120,12 +119,17 @@ if (fullVersion) {
         useInMemoryPgpKeys(signingKeyId, signingKey, signingPassword)
     }
 
-    tasks.register('signArtifacts', Sign) {
-        def dir = layout.buildDirectory.dir("dist/artifacts").get()
-        dir.asFileTree.files.forEach { sign(it) }
+    // Sign tasks require their files at configuration time, so the artifacts are signed directly when executing instead
+    tasks.register('signArtifacts', DefaultTask) {
+        def dir = layout.buildDirectory.dir("dist/artifacts")
+        doLast {
+            def files = dir.get().asFileTree.matching { exclude '*.asc' }.files
+            signing.sign(files as File[])
+        }
     }
 
     tasks.register('signChecksums', Sign) {
+        mustRunAfter createChecksums
         def checksums = layout.buildDirectory.file("dist/checksums/sha256sums.txt").get().asFile
         sign(checksums)
     }

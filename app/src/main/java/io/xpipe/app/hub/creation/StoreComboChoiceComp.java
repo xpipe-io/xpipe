@@ -9,6 +9,7 @@ import io.xpipe.app.storage.DataStoreEntry;
 import io.xpipe.app.storage.DataStoreEntryRef;
 import io.xpipe.app.store.DataStore;
 import io.xpipe.app.store.DataStoreCreationCategory;
+import io.xpipe.app.util.HostAddress;
 
 import javafx.application.Platform;
 import javafx.beans.property.Property;
@@ -30,7 +31,7 @@ public class StoreComboChoiceComp<T extends DataStore> extends SimpleRegionBuild
     @Value
     public static class ComboValue<T extends DataStore> {
 
-        public static <T extends DataStore> ComboValue<T> of(String manualHost, DataStoreEntryRef<T> ref) {
+        public static <T extends DataStore> ComboValue<T> of(HostAddress manualHost, DataStoreEntryRef<T> ref) {
             var manualNull = manualHost == null || manualHost.isEmpty();
             if (manualNull && ref == null) {
                 return null;
@@ -39,7 +40,7 @@ public class StoreComboChoiceComp<T extends DataStore> extends SimpleRegionBuild
             return manualNull ? new ComboValue<>(null, ref) : new ComboValue<>(manualHost, null);
         }
 
-        String manualHost;
+        HostAddress manualHost;
         DataStoreEntryRef<T> ref;
     }
 
@@ -144,7 +145,10 @@ public class StoreComboChoiceComp<T extends DataStore> extends SimpleRegionBuild
             }
         });
 
-        combo.setValue(selected.getValue() != null ? selected.getValue().getManualHost() : null);
+        combo.setValue(
+                selected.getValue() != null && selected.getValue().getManualHost() != null
+                        ? selected.getValue().getManualHost().get()
+                        : null);
 
         var internalUpdate = new SimpleBooleanProperty();
         combo.getEditor().textProperty().addListener((v, o, n) -> {
@@ -152,7 +156,8 @@ public class StoreComboChoiceComp<T extends DataStore> extends SimpleRegionBuild
                 return;
             }
 
-            selected.setValue(n != null && !n.isEmpty() ? new ComboValue<>(n, null) : null);
+            var address = HostAddress.of(n);
+            selected.setValue(address != null ? new ComboValue<>(address, null) : null);
         });
 
         selected.subscribe((v) -> {

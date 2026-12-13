@@ -1,9 +1,9 @@
 .error-handler-comp .top {
-    -fx-spacing: 0.7em;
+    -fx-spacing: 10;
 }
 
 .error-handler-comp .actions {
-    -fx-spacing: 0.3em;
+    -fx-spacing: 4;
 }
 
 .error-handler-comp .button:hover {

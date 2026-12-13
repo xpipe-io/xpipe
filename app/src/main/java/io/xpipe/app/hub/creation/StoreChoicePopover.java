@@ -23,9 +23,12 @@ import io.xpipe.app.storage.DataStoreEntryRef;
 import io.xpipe.app.store.DataStore;
 import io.xpipe.app.store.DataStoreCreationCategory;
 import io.xpipe.app.store.DataStoreProvider;
+import io.xpipe.app.util.OsType;
 
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.Property;
+import javafx.beans.property.ReadOnlyBooleanWrapper;
+import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
@@ -34,7 +37,6 @@ import javafx.geometry.Insets;
 import javafx.scene.Node;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
-import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.WindowEvent;
 
@@ -81,10 +83,33 @@ public class StoreChoicePopover<T extends DataStore> {
         }
     }
 
+    private static boolean isShownInCategory(StoreCategoryWrapper category, StoreEntryWrapper wrapper) {
+        var entryCategory = wrapper.getCategory().getValue();
+        if (entryCategory == null) {
+            return false;
+        }
+
+        if (entryCategory.equals(category)) {
+            return true;
+        }
+
+        // Top level categories always show the entries of their children
+        if (category.getParent() != null
+                && !AppPrefs.get().showChildCategoriesInParentCategory().get()) {
+            return false;
+        }
+
+        return DataStorage.get()
+                .getCategoryParentHierarchy(entryCategory.getCategory())
+                .contains(category.getCategory());
+    }
+
     private Popover getPopover() {
         // Rebuild popover if we have a non-null condition to allow for the content to be updated in case the condition
         // changed
-        if (popover == null || applicableCheck != null) {
+        // On Linux, reshowing a previously shown popover window results in a black flicker, so always rebuild it there
+        var rebuild = applicableCheck != null || OsType.ofLocal() == OsType.LINUX;
+        if (popover == null || (rebuild && !popover.isShowing())) {
             var cur = StoreViewState.get().getActiveCategory().getValue();
             var selectedCategory = new SimpleObjectProperty<>(
                     explicitCategory != null
@@ -113,9 +138,12 @@ public class StoreChoicePopover<T extends DataStore> {
                         && (applicableCheck == null || applicableCheck.test(e.ref()));
             };
 
-            var applicableMatch =
-                    StoreViewState.get().getCurrentTopLevelSection().anyMatches(applicable);
-            if (!applicableMatch) {
+            var initialCategory = selectedCategory.get();
+            var applicableMatch = initialCategory != null
+                    && StoreViewState.get().getAllEntries().getList().stream()
+                            .anyMatch(w -> applicable.test(w) && isShownInCategory(initialCategory, w));
+            var fallback = !applicableMatch && explicitCategory == null && rootCategory != null;
+            if (fallback) {
                 selectedCategory.set(rootCategory);
             }
 
@@ -124,7 +152,12 @@ public class StoreChoicePopover<T extends DataStore> {
                     .count();
             var initialExpanded = applicableCount < 20;
 
-            var enabled = popover.showingProperty();
+            // Don't use the showing property, as its listeners are only called after the window is already visible
+            // The content would then be updated and resized while being shown, resulting in a flicker
+            var enabled = new SimpleBooleanProperty();
+            popover.addEventHandler(WindowEvent.WINDOW_SHOWING, e -> enabled.set(true));
+            popover.addEventHandler(WindowEvent.WINDOW_HIDDEN, e -> enabled.set(false));
+
             var selector = new StoreSectionSelector() {
 
                 @Override
@@ -143,7 +176,7 @@ public class StoreChoicePopover<T extends DataStore> {
                     sectionState.getRootSection(),
                     (s, comp) -> {
                         if (!applicable.test(s.getWrapper())) {
-                            comp.disable(new SimpleBooleanProperty(true));
+                            comp.disable(new ReadOnlyBooleanWrapper(true));
                         }
                     },
                     sec -> {
@@ -158,7 +191,7 @@ public class StoreChoicePopover<T extends DataStore> {
                     rootCategory != null ? rootCategory.getRoot() : null,
                     StoreViewState.get().getActiveCategory(),
                     selectedCategory,
-                    explicitCategory == null,
+                    explicitCategory == null && !fallback,
                     ignored -> true);
             var filter = FilterComp.ofStoreFilter(storeFilter).hgrow();
 
@@ -198,17 +231,23 @@ public class StoreChoicePopover<T extends DataStore> {
                     })
                     .build();
 
+            var shownChildren = sectionState.getRootSection().getShownChildren().getList();
             var emptyText = Bindings.createStringBinding(
                     () -> {
                         var count = StoreViewState.get().getAllEntries().getList().stream()
                                 .filter(applicable)
                                 .count();
-                        return count == 0 ? AppI18n.get(noMatchKey) : null;
+                        if (count == 0) {
+                            return AppI18n.get(noMatchKey);
+                        }
+
+                        return shownChildren.isEmpty() ? AppI18n.get("noMatchingEntries") : null;
                     },
-                    StoreViewState.get().getAllEntries().getList());
+                    StoreViewState.get().getAllEntries().getList(),
+                    shownChildren);
             var emptyLabel =
-                    new LabelComp(emptyText, new SimpleObjectProperty<>(new LabelGraphic.IconGraphic("mdi2f-filter")));
-            emptyLabel.apply(struc -> AppFontSizes.sm(struc));
+                    new LabelComp(emptyText, new ReadOnlyObjectWrapper<>(new LabelGraphic.IconGraphic("mdi2f-filter")));
+            emptyLabel.fontSm();
             emptyLabel.hide(BindingsHelper.map(emptyText, s -> s == null));
             emptyLabel.minHeight(80);
 

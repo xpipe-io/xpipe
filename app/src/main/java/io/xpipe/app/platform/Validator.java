@@ -10,6 +10,7 @@ import javafx.beans.value.ObservableBooleanValue;
 import javafx.beans.value.ObservableValue;
 import javafx.collections.ObservableList;
 
+import java.util.List;
 import java.util.function.Predicate;
 
 public interface Validator {
@@ -113,6 +114,8 @@ public interface Validator {
      * @return validation result
      */
     ValidationResult getValidationResult();
+
+    List<Check> getFailedChecks();
 
     /**
      * Can be used to track validation result changes

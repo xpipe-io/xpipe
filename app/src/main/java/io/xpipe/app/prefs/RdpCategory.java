@@ -18,18 +18,8 @@ import org.kordamp.ikonli.javafx.FontIcon;
 
 public class RdpCategory extends AppPrefsCategory {
 
-    @Override
-    protected String getId() {
-        return "rdp";
-    }
+    public static OptionsBuilder rdpClientChoice() {
 
-    @Override
-    protected LabelGraphic getIcon() {
-        return new LabelGraphic.IconGraphic("mdi2r-remote-desktop");
-    }
-
-    @Override
-    protected BaseRegionBuilder<?, ?> create() {
         var prefs = AppPrefs.get();
 
         var choiceBuilder = OptionsChoiceBuilder.builder()
@@ -50,16 +40,31 @@ public class RdpCategory extends AppPrefsCategory {
                     hbox.setMaxWidth(600);
                     HBox.setHgrow(entryComboBox, Priority.ALWAYS);
                     hbox.setSpacing(10);
-                    return hbox;
+                    return PrefsCapabilitiesComp.withPaneBelow(hbox, prefs.rdpClientType);
                 })
                 .build();
 
         return new OptionsBuilder()
-                .title("rdpConfiguration")
-                .sub(new OptionsBuilder()
                         .nameAndDescription("rdpClient")
                         .documentationLink(DocumentationLink.RDP)
-                        .sub(choiceBuilder.build(), prefs.rdpClientType))
+                        .sub(choiceBuilder.build(), prefs.rdpClientType);
+    }
+
+    @Override
+    protected String getId() {
+        return "rdp";
+    }
+
+    @Override
+    protected LabelGraphic getIcon() {
+        return new LabelGraphic.IconGraphic("mdi2r-remote-desktop");
+    }
+
+    @Override
+    protected BaseRegionBuilder<?, ?> create() {
+        return new OptionsBuilder()
+                .title("rdpConfiguration")
+                .sub(rdpClientChoice())
                 .buildComp();
     }
 }

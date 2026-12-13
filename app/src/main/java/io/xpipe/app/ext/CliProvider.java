@@ -12,6 +12,7 @@ public abstract class CliProvider {
 
     public abstract int execute(String[] args);
 
+    @ModuleLayerLoader.InitForCli
     public static class Loader implements ModuleLayerLoader {
 
         @Override
@@ -20,11 +21,6 @@ public abstract class CliProvider {
                     .map(p -> p.get())
                     .findFirst()
                     .orElse(null);
-        }
-
-        @Override
-        public boolean initForCli() {
-            return true;
         }
     }
 }

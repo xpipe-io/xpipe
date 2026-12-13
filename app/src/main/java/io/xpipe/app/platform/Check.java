@@ -7,15 +7,15 @@ import javafx.beans.value.ChangeListener;
 import javafx.beans.value.ObservableValue;
 import javafx.scene.Node;
 
-import lombok.Getter;
 import net.synedra.validatorfx.Decoration;
-import net.synedra.validatorfx.DefaultDecoration;
-import net.synedra.validatorfx.Severity;
 
+import java.lang.ref.Reference;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -29,10 +29,9 @@ public class Check {
     private final Map<String, ObservableValue<?>> dependencies = new HashMap<>(1);
     private final ReadOnlyObjectWrapper<ValidationResult> validationResultProperty = new ReadOnlyObjectWrapper<>();
 
-    @Getter
-    private final List<Node> targets = new ArrayList<>(1);
+    // Weak, as the check is retained by the builder that decorates the nodes
+    private final List<WeakReference<Node>> targets = new ArrayList<>(1);
 
-    private final List<Decoration> decorations = new ArrayList<>();
     private final ChangeListener<? super Object> dependencyListener;
     private Consumer<Context> checkMethod;
     private ValidationResult nextValidationResult = new ValidationResult();
@@ -40,11 +39,7 @@ public class Check {
 
     public Check() {
         validationResultProperty.set(new ValidationResult());
-        decorationFactory = validationMessage -> {
-            var factory = DefaultDecoration.getFactory();
-            return factory.apply(
-                    new net.synedra.validatorfx.ValidationMessage(Severity.ERROR, validationMessage.getText()));
-        };
+        decorationFactory = validationMessage -> new ValidationDecoration(validationMessage.getText());
         dependencyListener = (obs, oldv, newv) -> recheck();
     }
 
@@ -59,8 +54,13 @@ public class Check {
     }
 
     public Check decorates(Node target) {
-        targets.add(target);
+        targets.add(new WeakReference<>(target));
         return this;
+    }
+
+    public List<Node> getTargets() {
+        targets.removeIf(ref -> ref.get() == null);
+        return targets.stream().map(Reference::get).filter(Objects::nonNull).toList();
     }
 
     /**
@@ -81,17 +81,24 @@ public class Check {
     public void recheck() {
         nextValidationResult = new ValidationResult();
         checkMethod.accept(new Context());
-        for (Node target : targets) {
-            for (Decoration decoration : decorations) {
-                decoration.remove(target);
+        for (Node target : getTargets()) {
+            // Stored in the node as decorations reference their target
+            @SuppressWarnings("unchecked")
+            var existing = (List<Decoration>) target.getProperties().remove(this);
+            if (existing != null) {
+                for (Decoration decoration : existing) {
+                    decoration.remove(target);
+                }
             }
-        }
-        decorations.clear();
-        for (Node target : targets) {
+
+            var decorations = new ArrayList<Decoration>();
             for (ValidationMessage validationMessage : nextValidationResult.getMessages()) {
                 Decoration decoration = decorationFactory.apply(validationMessage);
                 decorations.add(decoration);
                 decoration.add(target);
+            }
+            if (!decorations.isEmpty()) {
+                target.getProperties().put(this, decorations);
             }
         }
         if (!nextValidationResult.getMessages().equals(getValidationResult().getMessages())) {

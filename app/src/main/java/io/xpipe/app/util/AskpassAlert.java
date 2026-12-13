@@ -1,10 +1,8 @@
 package io.xpipe.app.util;
 
-import com.sun.jna.platform.win32.User32;
 import io.xpipe.app.comp.base.SecretFieldComp;
 import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.core.mode.AppOperationMode;
-import io.xpipe.app.core.window.AppMainWindow;
 import io.xpipe.app.core.window.AppSideWindow;
 import io.xpipe.app.secret.InPlaceSecretValue;
 import io.xpipe.app.secret.SecretManager;

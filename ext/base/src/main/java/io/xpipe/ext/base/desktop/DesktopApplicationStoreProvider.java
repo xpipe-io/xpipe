@@ -8,6 +8,7 @@ import io.xpipe.app.hub.entry.StoreEntryInformation;
 import io.xpipe.app.hub.list.StoreViewState;
 import io.xpipe.app.hub.section.StoreSection;
 import io.xpipe.app.platform.OptionsBuilder;
+import io.xpipe.app.storage.DataStorage;
 import io.xpipe.app.storage.DataStoreCategory;
 import io.xpipe.app.storage.DataStoreEntry;
 import io.xpipe.app.storage.DataStoreEntryRef;
@@ -15,8 +16,10 @@ import io.xpipe.app.store.DataStore;
 import io.xpipe.app.store.DataStoreCreationCategory;
 import io.xpipe.app.store.DataStoreProvider;
 import io.xpipe.app.store.DataStoreUsageCategory;
+import io.xpipe.app.util.BooleanScope;
 import io.xpipe.app.util.DocumentationLink;
 import io.xpipe.app.util.FailableRunnable;
+import io.xpipe.app.util.FilePath;
 import io.xpipe.app.util.GuiDialog;
 
 import javafx.beans.property.BooleanProperty;
@@ -42,14 +45,22 @@ public class DesktopApplicationStoreProvider implements DataStoreProvider {
             if (baseActivate != null) {
                 baseActivate.run();
             }
-            s.getDesktop().getStore().runDesktopApplication(store.getName(), s);
+            s.getDesktop().getStore().runDesktopApplication(DataStorage.get().getStoreEntryDisplayName(store), s);
         };
     }
 
     @Override
     public FailableRunnable<Exception> launchBrowser(
             BrowserFullSessionModel sessionModel, DataStoreEntry store, BooleanProperty busy) {
-        return launch(store);
+        return () -> {
+            if (busy != null) {
+                try (var ignored = new BooleanScope(busy).start()) {
+                    launch(store).run();
+                }
+            } else {
+                launch(store).run();
+            }
+        };
     }
 
     @Override
@@ -72,8 +83,8 @@ public class DesktopApplicationStoreProvider implements DataStoreProvider {
     public GuiDialog guiDialog(StoreCreationModel model, Property<DataStore> store) {
         DesktopApplicationStore st = (DesktopApplicationStore) store.getValue();
         var host = new SimpleObjectProperty<>(st.getDesktop());
-        var path = new SimpleStringProperty(st.getPath());
-        var args = new SimpleStringProperty(st.getArguments() != null ? st.getArguments() : null);
+        var path = new SimpleStringProperty(st.getPath() != null ? st.getPath().toString() : null);
+        var args = new SimpleStringProperty(st.getArguments());
         return new OptionsBuilder()
                 .nameAndDescription("desktopBase")
                 .addComp(
@@ -96,7 +107,7 @@ public class DesktopApplicationStoreProvider implements DataStoreProvider {
                         () -> {
                             return DesktopApplicationStore.builder()
                                     .desktop(host.get())
-                                    .path(path.get())
+                                    .path(FilePath.parse(path.get() != null ? path.get().strip() : null))
                                     .arguments(args.get())
                                     .build();
                         },

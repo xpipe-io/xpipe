@@ -10,6 +10,7 @@ import io.xpipe.app.fs.FileKind;
 import io.xpipe.app.platform.LabelGraphic;
 import io.xpipe.app.util.OsType;
 
+import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.value.ObservableValue;
 import javafx.scene.control.TextField;
@@ -17,6 +18,7 @@ import javafx.scene.control.TextField;
 import lombok.SneakyThrows;
 
 import java.util.List;
+import java.util.Locale;
 
 public class CompressMenuProvider implements BrowserMenuBranchProvider {
 
@@ -59,7 +61,7 @@ public class CompressMenuProvider implements BrowserMenuBranchProvider {
                 .getRawFileEntry()
                 .getPath()
                 .toString()
-                .toLowerCase()
+                .toLowerCase(Locale.ROOT)
                 .endsWith("." + s)))) {
             return false;
         }
@@ -120,8 +122,8 @@ public class CompressMenuProvider implements BrowserMenuBranchProvider {
                             })
                             .prefWidth(350));
             modal.withDefaultButtons(() -> {
-                var fixedName = name.getValue();
-                if (fixedName == null) {
+                var fixedName = name.getValue() != null ? name.getValue().strip() : null;
+                if (fixedName == null || fixedName.isEmpty()) {
                     return;
                 }
 
@@ -136,7 +138,7 @@ public class CompressMenuProvider implements BrowserMenuBranchProvider {
 
         @Override
         public ObservableValue<String> getName(BrowserFileSystemTabModel model, List<BrowserEntry> entries) {
-            return new SimpleStringProperty("." + getExtension());
+            return new ReadOnlyStringWrapper("." + getExtension());
         }
 
         protected abstract void create(String fileName, BrowserFileSystemTabModel model, List<BrowserEntry> entries);

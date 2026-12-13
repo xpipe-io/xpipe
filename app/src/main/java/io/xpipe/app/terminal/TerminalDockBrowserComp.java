@@ -8,7 +8,7 @@ import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.util.ThreadHelper;
 import io.xpipe.app.util.WindowDockComp;
 
-import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.beans.value.ObservableBooleanValue;
 import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
@@ -60,7 +60,7 @@ public class TerminalDockBrowserComp extends WindowDockComp<TerminalDockView> {
                     stack.pseudoClassStateChanged(PseudoClass.getPseudoClass("empty"), true);
                     label.textProperty().bind(AppI18n.observable("terminalStarting"));
                     if (!AppPrefs.get().performanceMode().get()) {
-                        var l = new LoadingIconComp(new SimpleBooleanProperty(true), AppFontSizes::sm).build();
+                        var l = new LoadingIconComp(new ReadOnlyBooleanWrapper(true), AppFontSizes::sm).build();
                         label.setGraphic(l);
                     }
                 }

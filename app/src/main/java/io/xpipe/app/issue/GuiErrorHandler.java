@@ -21,6 +21,7 @@ public class GuiErrorHandler extends GuiErrorHandlerBase implements ErrorHandler
         log.handle(event);
 
         if (event.isOmitted() && PlatformState.getCurrent() != PlatformState.RUNNING) {
+            ErrorAction.ignore().handle(event);
             return;
         }
 

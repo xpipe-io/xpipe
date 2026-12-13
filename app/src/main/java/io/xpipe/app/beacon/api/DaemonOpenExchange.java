@@ -17,10 +17,11 @@ import lombok.extern.jackson.Jacksonized;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class DaemonOpenExchange extends BeaconInterface<DaemonOpenExchange.Request> {
 
-    private int openCounter = 0;
+    private final AtomicBoolean opened = new AtomicBoolean();
 
     @Override
     public String getPath() {
@@ -53,7 +54,7 @@ public class DaemonOpenExchange extends BeaconInterface<DaemonOpenExchange.Reque
 
             // The open command is used as a default opener on Linux
             // We don't want to overwrite the default startup mode
-            if (OsType.ofLocal() == OsType.LINUX && openCounter++ == 0) {
+            if (OsType.ofLocal() == OsType.LINUX && opened.compareAndSet(false, true)) {
                 return Response.builder().build();
             }
 

@@ -75,7 +75,7 @@ public class SystemIconCache {
                     if (refreshChecksum(icon.getFile(), target, icon.getName(), false)) {
                         if (Files.exists(schemeFile)) {
                             var scheme = Files.readString(schemeFile);
-                            var schemeValue = ImageColorScheme.valueOf(scheme.toUpperCase());
+                            var schemeValue = ImageColorScheme.valueOf(scheme.toUpperCase(Locale.ROOT));
                             colorSchemeMap.put(icon.getName(), schemeValue);
                             continue;
                         }

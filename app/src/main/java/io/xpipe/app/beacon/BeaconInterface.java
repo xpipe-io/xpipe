@@ -80,6 +80,7 @@ public abstract class BeaconInterface<T> {
         return null;
     }
 
+    @ModuleLayerLoader.InitForCli
     public static class Loader implements ModuleLayerLoader {
 
         @Override
@@ -89,11 +90,6 @@ public abstract class BeaconInterface<T> {
                     .map(ServiceLoader.Provider::get)
                     .map(beaconInterface -> (BeaconInterface<?>) beaconInterface)
                     .collect(Collectors.toList());
-        }
-
-        @Override
-        public boolean initForCli() {
-            return true;
         }
     }
 }

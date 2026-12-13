@@ -26,7 +26,8 @@ public class NativeBridge {
     }
 
     public static Optional<MacOsLibrary> getMacOsLibrary() {
-        if (!AppProperties.get().isFullVersion()
+        if (OsType.ofLocal() != OsType.MACOS
+                || !AppProperties.get().isFullVersion()
                 || !AppProperties.get().getArch().equals("arm64")) {
             return Optional.empty();
         }
@@ -58,5 +59,7 @@ public class NativeBridge {
     public interface MacOsLibrary extends Library {
 
         void setAppearance(NativeLong window, boolean seamlessFrame, boolean dark);
+
+        double getCornerRadius(NativeLong window);
     }
 }

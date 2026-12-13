@@ -1,5 +1,6 @@
 package io.xpipe.ext.system.lxd;
 
+import java.util.Optional;
 import io.xpipe.app.process.BaseElevationHandler;
 import io.xpipe.app.process.ShellControl;
 import io.xpipe.app.process.ShellControlFunction;
@@ -23,6 +24,7 @@ import lombok.extern.jackson.Jacksonized;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.OptionalInt;
 
@@ -81,6 +83,7 @@ public class LxdContainerStore
         Validators.nonNull(containerName);
         if (identity != null) {
             identity.checkComplete();
+            identity.checkCompleteUser();
         }
     }
 
@@ -114,7 +117,7 @@ public class LxdContainerStore
                 var sc = view(parent).exec(containerName, user, () -> {
                     var state = getState();
                     var alpine = state.getOsName() != null
-                            && state.getOsName().toLowerCase().contains("alpine");
+                            && state.getOsName().toLowerCase(Locale.ROOT).contains("alpine");
                     return alpine;
                 });
                 sc.withSourceStore(LxdContainerStore.this);
@@ -224,5 +227,15 @@ public class LxdContainerStore
             l.add(state.getIpv6());
         }
         return !l.isEmpty() ? HostAddress.of(l) : HostAddress.empty();
+    }
+
+    @Override
+    public Optional<Credentials> getRawShellSessionCredentials() {
+        return identity != null ? identity.toRawShellSessionCredentials() : Optional.empty();
+    }
+
+    @Override
+    public boolean supportsRawShellSessionCredentials() {
+        return true;
     }
 }

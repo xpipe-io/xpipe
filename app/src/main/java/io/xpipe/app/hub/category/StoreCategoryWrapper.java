@@ -14,6 +14,7 @@ import io.xpipe.app.storage.DataStoreCategory;
 import io.xpipe.app.storage.DataStoreCategoryConfig;
 import io.xpipe.app.storage.DataStoreColor;
 
+import io.xpipe.app.util.ObservableSubscriber;
 import io.xpipe.app.util.ThreadHelper;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
@@ -21,7 +22,6 @@ import javafx.beans.property.*;
 import javafx.beans.value.ObservableStringValue;
 
 import lombok.Getter;
-import org.int4.fx.values.util.Trigger;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -47,7 +47,7 @@ public class StoreCategoryWrapper {
     private final BooleanProperty expanded = new SimpleBooleanProperty();
     private final Property<DataStoreColor> color = new SimpleObjectProperty<>();
     private final Property<String> iconFile = new SimpleObjectProperty<>();
-    private final Trigger<Void> renameTrigger = Trigger.of();
+    private final ObservableSubscriber renameTrigger = new ObservableSubscriber();
     private StoreCategoryWrapper parent;
 
     public StoreCategoryWrapper(DataStoreCategory category) {
@@ -120,6 +120,10 @@ public class StoreCategoryWrapper {
 
         expanded.addListener((c, o, n) -> {
             category.setExpanded(n);
+            var state = StoreViewState.get();
+            if (state != null) {
+                state.triggerCategoriesListVisibilityUpdate();
+            }
         });
 
         category.addListener(() -> PlatformThread.runLaterIfNeeded(() -> {
@@ -201,7 +205,15 @@ public class StoreCategoryWrapper {
                         .equals(storeCategoryWrapper.getCategory().getParentCategory()))
                 .sorted(comparator)
                 .toList());
-        parent = category.getParentCategory() != null ? StoreViewState.get().getCategoryWrapper(category.getParentCategory()).orElse(null) : null;
+        var newParent = category.getParentCategory() != null
+                ? StoreViewState.get()
+                        .getCategoryWrapper(category.getParentCategory())
+                        .orElse(null)
+                : null;
+        if (newParent != parent) {
+            parent = newParent;
+            StoreViewState.get().triggerCategoriesListVisibilityUpdate();
+        }
         shownChildren.setContent(children.getList().stream()
                 .filter(wrapper -> {
                     var op = StoreViewState.get().getCategoryDragOperation().getValue();
@@ -217,19 +229,11 @@ public class StoreCategoryWrapper {
                 .sum();
         allContainedEntriesCount.setValue(direct + sub);
 
+        var filter = StoreFilterState.get().getEffectiveFilter().getValue();
         var directFiltered = directContainedEntries.getList().stream()
-                .filter(storeEntryWrapper -> {
-                    var filter = StoreFilterState.get().getEffectiveFilter().getValue();
-                    if (filter != null) {
-                        var matches = storeEntryWrapper.matchesFilter(filter);
-                        return matches;
-                    }
-
-                    return storeEntryWrapper.includeInConnectionCount();
-                })
+                .filter(storeEntryWrapper -> storeEntryWrapper.includeInConnectionCount()
+                        && storeEntryWrapper.matchesFilter(filter))
                 .count();
-        // Due to always including filtered entries, there is the possibility of exceeding the direct count
-        directFiltered = Math.min(directFiltered, direct);
         var subFiltered = children.getList().stream()
                 .mapToInt(value -> value.shownContainedEntriesCount.get())
                 .sum();
@@ -331,7 +335,8 @@ public class StoreCategoryWrapper {
 
         var isSpecialIdentity = wrapper.getEntry().getValidity().isUsable()
                 && (wrapper.getEntry().getProvider().getId().equals("passwordManagerIdentity")
-                        || wrapper.getEntry().getProvider().getId().equals("multiIdentity"));
+                        || wrapper.getEntry().getProvider().getId().equals("multiIdentity")
+                        || wrapper.getEntry().getProvider().getId().equals("modeIdentity"));
         if (isSpecialIdentity) {
             return targetHierarchy.stream().anyMatch(h -> h.getUuid().equals(DataStorage.ALL_IDENTITIES_CATEGORY_UUID));
         }

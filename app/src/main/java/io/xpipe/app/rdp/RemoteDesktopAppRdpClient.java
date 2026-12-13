@@ -21,12 +21,14 @@ public class RemoteDesktopAppRdpClient implements ExternalApplicationType.MacApp
 
     @Override
     public void launch(RdpLaunchConfig configuration) throws Exception {
-        var adjusted = AppDisplayScale.getEffectiveDisplayScale() >= 2.0
+        var optimizeHidpi = AppDisplayScale.getScreenScale() >= 2.0
+                && configuration.getConfig().get("ForceHiDpiOptimizations").isEmpty();
+        var adjusted = optimizeHidpi
                 ? configuration
                         .getConfig()
                         .overlay(Map.of("ForceHiDpiOptimizations", new RdpConfig.TypedValue("i", "1")))
                 : configuration.getConfig();
-        var file = writeRdpConfigFile(configuration.getTitle(), adjusted);
+        var file = writeRdpConfigFile(adjusted);
 
         LocalShell.getShell()
                 .executeSimpleCommand(CommandBuilder.of()
@@ -41,6 +43,11 @@ public class RemoteDesktopAppRdpClient implements ExternalApplicationType.MacApp
     }
 
     @Override
+    public boolean supportsAdditionalRdpOptions() {
+        return true;
+    }
+
+    @Override
     public String getWebsite() {
         return "https://learn.microsoft.com/en-us/previous-versions/remote-desktop-client/remote-desktop-macos";
     }
@@ -48,5 +55,10 @@ public class RemoteDesktopAppRdpClient implements ExternalApplicationType.MacApp
     @Override
     public String getApplicationName() {
         return "Microsoft Remote Desktop";
+    }
+
+    @Override
+    public boolean supportsRemoteApps() {
+        return true;
     }
 }

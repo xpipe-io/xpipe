@@ -1,11 +1,9 @@
 package io.xpipe.app.beacon;
 
 import io.xpipe.app.beacon.api.HandshakeExchange;
-import io.xpipe.app.core.AppCache;
 import io.xpipe.app.core.AppProperties;
-import io.xpipe.app.issue.ErrorEventFactory;
-import io.xpipe.app.issue.TrackEvent;
 import io.xpipe.app.util.JacksonMapper;
+import io.xpipe.app.util.PerRequestHttpClient;
 
 import lombok.SneakyThrows;
 import tools.jackson.databind.node.ObjectNode;
@@ -16,9 +14,9 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Optional;
+import java.security.SecureRandom;
 import javax.net.ssl.*;
 
 public class BeaconClient {
@@ -114,16 +112,14 @@ public class BeaconClient {
             System.out.println(content);
         }
 
-        HttpResponse<String> response;
-        // An open client keeps a selector thread blocked in native code
-        // If it is still alive on exit, the JVM waits up to UserThreadWaitAttemptsAtExit, 300ms by default
-        try (var client = HttpClient.newBuilder()
+        var client = new PerRequestHttpClient(HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(5))
                 .version(HttpClient.Version.HTTP_1_1)
                 .proxy(HttpClient.Builder.NO_PROXY)
                 .followRedirects(HttpClient.Redirect.NORMAL)
-                .sslContext(NoTlsSslContext.INSTANCE)
-                .build()) {
+                .sslContext(NoTlsSslContext.INSTANCE), null);
+        HttpResponse<String> response;
+        try {
             // Use direct IP to prevent DNS lookups and potential blocks (e.g. portmaster)
             var uri = URI.create("http://" + address + ":" + port + prov.getPath());
             var builder = HttpRequest.newBuilder();
@@ -224,7 +220,7 @@ public class BeaconClient {
             var v = JacksonMapper.getDefault().readValue(response.body(), BeaconServerErrorResponse.class);
             return Optional.of(v);
         } catch (Exception ex) {
-            throw new BeaconConnectorException("Couldn't parse client error message", ex);
+            throw new BeaconConnectorException("Couldn't parse server error message", ex);
         }
     }
 }

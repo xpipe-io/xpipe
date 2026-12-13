@@ -78,6 +78,10 @@ public class BrowserClipboard {
         return content;
     }
 
+    public static void endDrag() {
+        currentDragClipboard = null;
+    }
+
     public static void startCopy(FileEntry base, List<BrowserEntry> selected) {
         var id = UUID.randomUUID();
         currentCopyClipboard.setValue(new Instance(id, base, new ArrayList<>(selected), BrowserFileTransferMode.COPY));

@@ -1,9 +1,9 @@
 package io.xpipe.ext.base.host;
 
+import io.xpipe.app.comp.BaseRegionBuilder;
 import io.xpipe.app.comp.base.HorizontalComp;
 import io.xpipe.app.comp.base.IntFieldComp;
 import io.xpipe.app.comp.base.LabelComp;
-import io.xpipe.app.core.AppFontSizes;
 import io.xpipe.app.issue.TrackEvent;
 import io.xpipe.app.platform.OptionsBuilder;
 import io.xpipe.app.util.HostAddress;
@@ -18,7 +18,6 @@ import lombok.Builder;
 import lombok.Value;
 
 import java.util.ArrayList;
-import java.util.List;
 
 @Builder
 @Value
@@ -41,17 +40,26 @@ public class HostAddressChoice {
         });
         var options = new OptionsBuilder();
         var addressField = new HostAddressChoiceComp(val, list, allowMutation, allowMultiple).hgrow();
-        var sepLabel =
-                new LabelComp(":").apply(label -> AppFontSizes.xxl(label)).padding(new Insets(0, 0, 3, 0));
-        var portField = new IntFieldComp(portProperty)
-                .maxWidth(63)
-                .apply(textField -> textField.setAlignment(Pos.BASELINE_CENTER));
-        var locked = !allowMutation && HostAddress.empty().equals(addressProperty.getValue());
+        var locked = !allowMutation && existing != null && existing.isEmpty();
         if (locked) {
             addressField.disable(true);
-            portField.disable(true);
         }
-        var box = new HorizontalComp(List.of(addressField, sepLabel, portField)).spacing(5);
+        var comps = new ArrayList<BaseRegionBuilder<?, ?>>();
+        comps.add(addressField);
+        if (portProperty != null) {
+            var sepLabel = new LabelComp(":")
+                    .fontXxl()
+                    .padding(new Insets(0, 0, 3, 0));
+            var portField = new IntFieldComp(portProperty)
+                    .maxWidth(63)
+                    .apply(textField -> textField.setAlignment(Pos.BASELINE_CENTER));
+            if (locked) {
+                portField.disable(true);
+            }
+            comps.add(sepLabel);
+            comps.add(portField);
+        }
+        var box = new HorizontalComp(comps).spacing(5);
         box.apply(hBox -> {
             hBox.focusedProperty().addListener((obs, oldVal, newVal) -> {
                 if (newVal) {
@@ -62,9 +70,11 @@ public class HostAddressChoice {
         options.nameAndDescription(nameKey != null ? nameKey : "connectionInformation");
         options.addComp(box);
         // Fields that can't be filled out are not required
-        options.addProperty(portProperty);
-        if (!locked) {
-            options.nonNull();
+        if (portProperty != null) {
+            options.addProperty(portProperty);
+            if (!locked) {
+                options.nonNull();
+            }
         }
         options.addProperty(val);
         if (!locked) {

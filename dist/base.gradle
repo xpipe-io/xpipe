@@ -8,9 +8,7 @@ tasks.register('licenses', DefaultTask) {
             from "$projectDir/licenses/"
             into "$distDir/licenses/"
             include '*.license'
-            rename { String name ->
-                name.replace("license", "txt")
-            }
+            rename(/\.license$/, '.txt')
         }
 
         def home = System.getProperty("java.home")
@@ -22,10 +20,8 @@ tasks.register('licenses', DefaultTask) {
                 copy {
                     from f.getFile()
                     into "$distDir/licenses/"
-                    duplicatesStrategy DuplicatesStrategy.EXCLUDE
-                    rename { String name ->
-                        name.replace("md", "txt")
-                    }
+                    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+                    rename(/\.md$/, '.txt')
                     eachFile {
                         FileCopyDetails cp -> cp.getFile().setWritable(true, true)
                     }
@@ -37,9 +33,27 @@ tasks.register('licenses', DefaultTask) {
 
 def debugArguments = file("$projectDir/debug/debug_arguments.txt").text.lines().map(s -> '"' + s + '"').collect(Collectors.joining(' '))
 
+// Fonts are loaded from a normal directory as JavaFX would otherwise copy them into a temp file first
+def copyFonts = { String target ->
+    copy {
+        from "$projectDir/fonts"
+        into target
+    }
+    copy {
+        from configurations.runtimeClasspath.filter { it.name.startsWith('ikonli-') && it.name.contains('-pack-') }.collect { zipTree(it) }
+        include '**/*.ttf'
+        eachFile { it.path = it.name }
+        includeEmptyDirs = false
+        into target
+    }
+}
+
 if (os.isWindows()) {
     tasks.register('baseDist', DefaultTask) {
         doLast {
+            // The finishing steps mark executables as read-only, which breaks overwriting them on subsequent runs
+            fileTree("$distDir/base").each { it.setWritable(true) }
+
             copy {
                 from "$distDir/jpackage/${jpackageExecutableName}"
                 into "$distDir/base"
@@ -52,6 +66,7 @@ if (os.isWindows()) {
                 from "$rootDir/lang"
                 into "$distDir/base/lang"
             }
+            copyFonts("$distDir/base/fonts")
 
             file("$distDir/base/app/.jpackage.xml").delete()
 
@@ -84,6 +99,9 @@ if (os.isWindows()) {
 } else if (os.isLinux()) {
     tasks.register('baseDist', DefaultTask) {
         doLast {
+            // The JDK legal files are read-only, which breaks overwriting them on subsequent runs
+            fileTree("$distDir/base").each { it.setWritable(true) }
+
             copy {
                 from "$distDir/jpackage/${jpackageExecutableName}"
                 into "$distDir/base/"
@@ -93,13 +111,10 @@ if (os.isWindows()) {
                 into "$distDir/base/"
             }
             copy {
-                from "$projectDir/fonts"
-                into "$distDir/base/fonts"
-            }
-            copy {
                 from "$rootDir/lang"
                 into "$distDir/base/lang"
             }
+            copyFonts("$distDir/base/fonts")
 
             def shLauncherFile = file("$distDir/base/lib/runtime/bin/${jpackageExecutableName}")
             def shLauncherContent = shLauncherFile.text
@@ -121,13 +136,25 @@ if (os.isWindows()) {
         }
     }
 } else {
+    def app = "${productName}.app"
     tasks.register('baseDist', DefaultTask) {
         doLast {
-            def app = "${productName}.app"
+            // The JDK legal files are read-only, which breaks overwriting them on subsequent runs
+            fileTree("$distDir/$app").each { it.setWritable(true) }
+
             copy {
                 from "$distDir/jpackage/${jpackageExecutableName}.app/Contents"
                 into "$distDir/$app/Contents/"
             }
+
+            // This is done here and not on the jpackage output, as modifying the output of the jpackage tasks
+            // in place would cause them to never be up-to-date
+            copy {
+                from file("$projectDir/logo/Assets.car")
+                into "$distDir/$app/Contents/Resources"
+            }
+            file("$distDir/$app/Contents/Resources/${jpackageExecutableName}.icns").renameTo(file("$distDir/$app/Contents/Resources/xpipe.icns"))
+
             copy {
                 from "$distDir/licenses"
                 into "$distDir/$app/Contents/Resources/licenses"
@@ -136,6 +163,7 @@ if (os.isWindows()) {
                 from "$rootDir/lang"
                 into "$distDir/$app/Contents/Resources/lang"
             }
+            copyFonts("$distDir/$app/Contents/Resources/fonts")
 
             def shLauncherFile = file("$distDir/$app/Contents/runtime/Contents/Home/bin/${jpackageExecutableName}")
             def shLauncherContent = shLauncherFile.text

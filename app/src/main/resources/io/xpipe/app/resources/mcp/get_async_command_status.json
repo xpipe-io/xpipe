@@ -1,0 +1,81 @@
+{
+  "name": "get_async_command_status",
+  "description": "Returns the status and new output of an async command",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "description": "The id of the async command"
+      },
+      "wait": {
+        "type": "integer",
+        "description": "The maximum number of seconds to wait for the command to finish before returning. For interactive commands, it also returns as soon as new output has arrived and has stopped changing"
+      }
+    },
+    "required": [
+      "id"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "status": {
+        "type": "string",
+        "enum": [
+          "running",
+          "finished",
+          "failed",
+          "killed"
+        ],
+        "description": "The status of the command"
+      },
+      "exitCode": {
+        "type": "integer",
+        "description": "The exit code of the command, if it has finished"
+      },
+      "elapsedSeconds": {
+        "type": "integer",
+        "description": "The number of seconds the command has been running, or the total running time once it has finished"
+      },
+      "error": {
+        "type": "string",
+        "description": "The error message, if the command could not be run"
+      },
+      "stdout": {
+        "type": "string",
+        "description": "The stdout output since the last check, at most 32768 characters per check"
+      },
+      "stdoutOmitted": {
+        "type": "integer",
+        "description": "The number of characters of earlier stdout output that were dropped because they were not read in time, if any"
+      },
+      "stdoutRemaining": {
+        "type": "integer",
+        "description": "The number of characters of stdout output that are left for the next checks, if any"
+      },
+      "stderr": {
+        "type": "string",
+        "description": "The stderr output since the last check, at most 32768 characters per check"
+      },
+      "stderrOmitted": {
+        "type": "integer",
+        "description": "The number of characters of earlier stderr output that were dropped because they were not read in time, if any"
+      },
+      "stderrRemaining": {
+        "type": "integer",
+        "description": "The number of characters of stderr output that are left for the next checks, if any"
+      }
+    },
+    "required": [
+      "status",
+      "stdout",
+      "stderr"
+    ]
+  },
+  "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+  }
+}

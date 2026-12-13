@@ -1,7 +1,6 @@
 package io.xpipe.app.hub.category;
 
 import lombok.Value;
-import lombok.With;
 
 import java.util.Optional;
 
@@ -79,7 +78,6 @@ public class StoreCategoryDrag {
 
     StoreCategoryWrapper selection;
 
-    @With
     Target target;
 
     public boolean isValidTarget(StoreCategoryWrapper category) {

@@ -5,6 +5,13 @@ import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.process.LocalShell;
 import io.xpipe.app.process.ShellDialects;
 
+import com.fasterxml.jackson.annotation.JsonTypeName;
+import lombok.Builder;
+import lombok.extern.jackson.Jacksonized;
+
+@JsonTypeName("cmd")
+@Builder
+@Jacksonized
 public class CmdTerminalType
         implements ExternalApplicationType.PathApplication, ExternalTerminalType, TrackableTerminalType {
 
@@ -16,11 +23,6 @@ public class CmdTerminalType
     @Override
     public TerminalOpenFormat getOpenFormat() {
         return TerminalOpenFormat.NEW_WINDOW;
-    }
-
-    @Override
-    public boolean isRecommended() {
-        return false;
     }
 
     @Override
@@ -67,10 +69,5 @@ public class CmdTerminalType
     @Override
     public boolean detach() {
         return true;
-    }
-
-    @Override
-    public String getId() {
-        return "app.cmd";
     }
 }

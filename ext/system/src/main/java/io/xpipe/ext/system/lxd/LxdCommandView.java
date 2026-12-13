@@ -42,8 +42,8 @@ public class LxdCommandView extends CommandViewBase {
                 // path
                 return !shellControl
                         .command(
-                                "test -S /var/lib/lxd/unix.socket && test -w /var/lib/lxd/unix.socket || test -S /var/snap/lxd/common/lxd/unix"
-                                        + ".socket && test -w /var/snap/lxd/common/lxd/unix.socket")
+                                "{ test -S /var/lib/lxd/unix.socket && test -w /var/lib/lxd/unix.socket; } || "
+                                        + "{ test -S /var/snap/lxd/common/lxd/unix.socket && test -w /var/snap/lxd/common/lxd/unix.socket; }")
                         .executeAndCheck();
             }
         });
@@ -78,7 +78,7 @@ public class LxdCommandView extends CommandViewBase {
         // Ubuntu always has the lxc command installed as a stub to install LXD
         // We don't want to call it as this would automatically install LXD and take a while
         if (shellControl.getOsName() != null
-                && shellControl.getOsName().toLowerCase().contains("ubuntu")) {
+                && shellControl.getOsName().toLowerCase(Locale.ROOT).contains("ubuntu")) {
             return shellControl.view().fileExists(FilePath.of("/snap/bin/lxc"));
         }
 
@@ -90,12 +90,7 @@ public class LxdCommandView extends CommandViewBase {
     }
 
     public String version() throws Exception {
-        return shellControl
-                .command("lxc version")
-                .withErrorFormatter(LxdCommandView::formatErrorMessage)
-                .withExceptionConverter(LxdCommandView::convertException)
-                .elevated(requiresElevation())
-                .readStdoutOrThrow();
+        return build(commandBuilder -> commandBuilder.add("version")).readStdoutOrThrow();
     }
 
     public Project project(String project) {
@@ -222,7 +217,7 @@ public class LxdCommandView extends CommandViewBase {
             throws Exception {
         return listContainers().stream()
                 .map(s -> {
-                    boolean running = s.getState().toLowerCase(Locale.ROOT).equals("running");
+                    boolean running = "Running".equals(s.getState());
                     var c = new LxdContainerStore(
                             store, s.getProject(), s.getName(), IdentityValue.ofBreakout(store.get()));
                     var entry = DataStoreEntry.createNew(c.getContainerName(), c);
@@ -232,9 +227,8 @@ public class LxdCommandView extends CommandViewBase {
                             .ipv4(s.getIpv4Address())
                             .ipv6(s.getIpv6Address())
                             .build());
-                    return Optional.of(entry.<LxdContainerStore>ref());
+                    return entry.<LxdContainerStore>ref();
                 })
-                .flatMap(Optional::stream)
                 .toList();
     }
 

@@ -1,11 +1,11 @@
 .prefs-box {
-    -fx-spacing: 0.5em;
+    -fx-spacing: 7;
 }
 
 .prefs .prefs-container {
     -fx-border-radius: 4;
     -fx-background-radius: 4;
-    -fx-padding: -1em 1.5em 1.5em 1.5em;
+    -fx-padding: -14 21 21 21;
     -fx-border-width: 1;
     -fx-border-color: -color-border-default;
     -fx-background-color: -color-bg-default-transparent;
@@ -21,30 +21,28 @@
 }
 
 .prefs .prefs-container.about-tab {
-    -fx-padding: 1.5em 1.5em 1.5em 1.5em;
+    -fx-padding: 21 21 21 21;
 }
 
 .prefs-container .options-comp .name {
-    -fx-padding: 1.8em 0 0 0;
+    -fx-padding: 28 0 0 0;
     -fx-font-weight: BOLD;
-    -fx-font-size: 1.1em;
 }
 
 .initial-setup.prefs-container {
-    -fx-padding: -1.8em 25 0 0;
+    -fx-padding: -25 25 0 0;
 }
 
 .prefs .prefs-container.options-comp > .options-comp {
-    -fx-padding: 0 0 0 1em;
+    -fx-padding: 0 0 0 14;
 }
 
 .prefs-container .options-comp .description-box {
-    -fx-padding: 0.5em 0 0.5em 0;
+    -fx-padding: 7 0 7 0;
 }
 
 .prefs-container .options-comp .description {
     -fx-opacity: 0.9;
-    -fx-font-size: 1.0em;
 }
 
 
@@ -52,14 +50,9 @@
     -fx-opacity: 0.95;
 }
 
-.prefs-container .options-comp .options-content {
-    -fx-font-size: 1.0em;
-}
-
 .prefs-container > .title-header {
-    -fx-padding: 2em 0 -0.5em 0;
+    -fx-padding: 47 0 -12 0;
     -fx-font-weight: BOLD;
-    -fx-font-size: 1.5em;
 }
 
 .prefs {
@@ -68,7 +61,7 @@
 
 .prefs .sidebar {
     -fx-spacing: 0;
-    -fx-padding: 0.2em 0 0 0;
+    -fx-padding: 3 0 0 0;
     -fx-border-radius: 4;
     -fx-background-radius: 4;
     -fx-border-width: 1;
@@ -87,7 +80,7 @@
 
 .prefs .sidebar .button {
     -fx-background-color: transparent;
-    -fx-padding: 0.29em 1em 0.29em 1.0em;
+    -fx-padding: 3 14 3 14;
     -fx-background-radius: 0, 4, 4;
     -fx-background-insets: 0, 1 4 1 4;
 }
@@ -105,8 +98,14 @@
     -fx-background-color: transparent, -color-accent-muted, derive(-color-neutral-muted, 25%);
 }
 
-.prefs .sidebar .button:hover, .root:key-navigation .prefs .sidebar .button:focused {
+.prefs .sidebar .button:hover, .root .prefs .sidebar .button:focused:key-focused {
     -fx-background-color: transparent, -color-border-default, -color-bg-overlay;
+}
+
+.prefs .sidebar .group-title {
+    -fx-font-size: 11;
+    -fx-text-fill: -color-fg-muted;
+    -fx-padding: 1 14 2 14;
 }
 
 .prefs .theme-switcher .combo-box-popup .list-view {
@@ -114,6 +113,57 @@
 }
 
 .prefs .split-pane-divider {
-    -fx-padding: 0 2 0 3;
+    -fx-padding: 0;
     -fx-background-color: transparent;
+}
+
+.prefs-capability-badge {
+    -fx-border-width: 1;
+    -fx-border-color: -color-border-subtle;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+    -fx-padding: 2 5 2 5;
+}
+
+.prefs-capability-badge .stacked-ikonli-font-icon > .outer-icon {
+    -fx-icon-size: 26px;
+    -fx-opacity: 0.4;
+}
+
+.prefs-capability-badge .stacked-ikonli-font-icon > .inner-icon {
+    -fx-icon-size: 12px;
+}
+
+.prefs-capability-badge.warning-badge .ikonli-font-icon.outer-icon {
+    -fx-icon-color: -color-warning-emphasis;
+}
+
+.prefs-capability-badge.failure-badge .ikonli-font-icon.outer-icon {
+    -fx-icon-color: -color-danger-emphasis;
+}
+
+.prefs-capability-badge.success-badge .ikonli-font-icon.outer-icon {
+    -fx-icon-color: -color-success-emphasis;
+}
+
+.prefs-capability-badge.indeterminant-badge .ikonli-font-icon.outer-icon {
+    -fx-icon-color: #6666DD;
+}
+
+.prefs-capability-badge:hover {
+    -fx-background-color: -color-bg-default-transparent;
+    -fx-border-color: -color-accent-subtle;
+}
+
+.root:nord .prefs-capability-badge {
+    -fx-border-radius: 0;
+    -fx-background-radius: 0;
+}
+
+.prefs .sidebar .button:selected .icon-tile {
+    -fx-background-color: -color-accent-emphasis;
+}
+
+.prefs .sidebar .button:selected .icon-tile > .ikonli-font-icon {
+    -fx-icon-color: -color-fg-emphasis;
 }

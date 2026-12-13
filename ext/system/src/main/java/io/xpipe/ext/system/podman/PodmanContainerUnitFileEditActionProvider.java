@@ -2,6 +2,7 @@ package io.xpipe.ext.system.podman;
 
 import io.xpipe.app.action.AbstractAction;
 import io.xpipe.app.core.AppI18n;
+import io.xpipe.app.ext.ProcModuleProvider;
 import io.xpipe.app.hub.action.HubLeafProvider;
 import io.xpipe.app.hub.action.StoreAction;
 import io.xpipe.app.issue.ErrorEventFactory;
@@ -14,8 +15,6 @@ import javafx.beans.value.ObservableValue;
 
 import lombok.experimental.SuperBuilder;
 import lombok.extern.jackson.Jacksonized;
-
-import java.util.regex.Pattern;
 
 public class PodmanContainerUnitFileEditActionProvider implements HubLeafProvider<PodmanContainerStore> {
 
@@ -61,34 +60,38 @@ public class PodmanContainerUnitFileEditActionProvider implements HubLeafProvide
         @Override
         public void executeImpl() throws Exception {
             var host = ref.getStore().getCmd().getStore().getHost();
-            var unitFileName = ref.getStore().getState().getSystemdUnit();
+            var unit = ref.getStore().getState().getSystemdUnit();
             var sc = host.getStore().getOrStartSession();
-            var runtimeDir = FilePath.of(sc.view().getEnvironmentVariableOrThrow("XDG_RUNTIME_DIR"));
-            var unitFile = runtimeDir.join("systemd", "generator", unitFileName);
-            if (!sc.view().fileExists(unitFile)) {
-                throw ErrorEventFactory.expected(new IllegalArgumentException(
-                        "Container unit file " + unitFileName + " not found at " + unitFile));
-            }
+            var view = ref.getStore().commandView(sc);
+            var userUnit = view.isUserUnit(unit);
 
-            var content = sc.view().readTextFile(unitFile);
-            var matcher = Pattern.compile("SourcePath=(.+)").matcher(content);
-            if (!matcher.find()) {
-                throw ErrorEventFactory.expected(new IllegalArgumentException(
-                        "Source of container unit file " + unitFileName + " not locatable from file " + unitFile));
+            // Quadlet units are generated from a source file, units created via podman generate systemd are not
+            var path = view.queryUnitProperty(userUnit, unit, "SourcePath").orElse(null);
+            if (path == null) {
+                path = view.queryUnitProperty(userUnit, unit, "FragmentPath")
+                        .orElseThrow(() -> ErrorEventFactory.expected(
+                                new IllegalArgumentException("Unable to locate file of container unit " + unit)));
             }
-
-            var sourceFile = FilePath.of(matcher.group(1));
-            FileOpener.openString(
-                    sourceFile.getFileName(),
-                    sourceFile.getFileName(),
-                    sc.view().readTextFile(sourceFile),
-                    s -> {
-                        try {
-                            sc.view().writeTextFile(sourceFile, s);
-                        } catch (Exception e) {
-                            ErrorEventFactory.fromThrowable(e).handle();
+            var file = FilePath.of(path);
+            var elevate = !userUnit && !sc.view().isRoot();
+            FileOpener.openString(file.getFileName(), file.getFileName(), sc.view().readTextFile(file), s -> {
+                try {
+                    if (elevate) {
+                        try (var elevated = ProcModuleProvider.get()
+                                .elevated(host)
+                                .getStore()
+                                .standaloneControl()
+                                .start()) {
+                            elevated.view().writeTextFile(file, s);
                         }
-                    });
+                    } else {
+                        sc.view().writeTextFile(file, s);
+                    }
+                    view.systemctl(userUnit, b -> b.add("daemon-reload")).execute();
+                } catch (Exception e) {
+                    ErrorEventFactory.fromThrowable(e).handle();
+                }
+            });
         }
     }
 }

@@ -15,7 +15,7 @@ import io.xpipe.app.util.AskpassAlert;
 import io.xpipe.app.util.GlobalTimer;
 import io.xpipe.app.util.SecretValue;
 
-import javafx.beans.property.SimpleStringProperty;
+import javafx.beans.property.ReadOnlyStringWrapper;
 
 import com.sun.net.httpserver.HttpExchange;
 import lombok.Builder;
@@ -24,6 +24,7 @@ import lombok.Value;
 import lombok.extern.jackson.Jacksonized;
 
 import java.time.Duration;
+import java.util.Locale;
 import java.util.UUID;
 
 public class AskpassExchange extends BeaconInterface<AskpassExchange.Request> {
@@ -47,9 +48,12 @@ public class AskpassExchange extends BeaconInterface<AskpassExchange.Request> {
     public Object handle(HttpExchange exchange, Request msg) throws BeaconClientException {
         // SSH auth with a smartcard will prompt to confirm user presence
         // Maybe we can show some dialog for this in the future
-        if (msg.getPrompt() != null && msg.getPrompt().toLowerCase().contains("confirm user presence")) {
-            var shown = AppLayoutModel.get().getQueueEntries().stream().anyMatch(queueEntry -> msg.getPrompt()
-                    .equals(queueEntry.getName().getValue()));
+        if (msg.getPrompt() != null && msg.getPrompt().toLowerCase(Locale.ROOT).contains("confirm user presence")) {
+            // Not available before startup has finished or after shutdown reset
+            var layout = AppLayoutModel.get();
+            var shown = layout == null
+                    || layout.getQueueEntries().stream()
+                            .anyMatch(queueEntry -> msg.getPrompt().equals(queueEntry.getName().getValue()));
             if (!shown) {
                 var dialogShown = AppCache.getBoolean("touchDialogShown", false);
                 if (!dialogShown) {
@@ -58,13 +62,13 @@ public class AskpassExchange extends BeaconInterface<AskpassExchange.Request> {
                 }
 
                 var qe = new AppLayoutModel.QueueEntry(
-                        new SimpleStringProperty(msg.getPrompt()),
+                        new ReadOnlyStringWrapper(msg.getPrompt()),
                         new LabelGraphic.IconGraphic("mdi2f-fingerprint"),
                         () -> true);
-                AppLayoutModel.get().showQueueEntry(qe);
+                layout.showQueueEntry(qe);
                 GlobalTimer.delay(
                         () -> {
-                            AppLayoutModel.get().hideQueueEntry(qe);
+                            layout.hideQueueEntry(qe);
                         },
                         Duration.ofSeconds(15));
             }

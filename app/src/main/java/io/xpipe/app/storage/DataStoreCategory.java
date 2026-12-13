@@ -91,7 +91,7 @@ public class DataStoreCategory extends DataStorageElement {
                 DataStoreCategoryConfig.empty());
     }
 
-    public static Optional<DataStoreCategory> fromDirectory(Path dir) throws IOException {
+    public static Optional<DataStoreCategory> fromDirectory(Path dir) {
         ObjectMapper mapper = JacksonMapper.getDefault();
 
         var categoryFile = dir.resolve("category.json");
@@ -100,11 +100,11 @@ public class DataStoreCategory extends DataStorageElement {
             return Optional.empty();
         }
 
-        var categoryString = Files.readString(categoryFile);
-        var stateString = Files.exists(stateFile) ? Files.readString(stateFile) : null;
-
-        var categoryJson = mapper.readTree(categoryString);
-        var stateJson = stateString != null ? mapper.readTree(stateString) : JsonNodeFactory.instance.nullNode();
+        // Let Jackson decode the files like for entries, so that invalid UTF-8 is treated as corruption and not as an IO error
+        var categoryJson = mapper.readTree(categoryFile.toFile());
+        var stateJson = Files.exists(stateFile)
+                ? mapper.readTree(stateFile.toFile())
+                : JsonNodeFactory.instance.nullNode();
 
         var uuid = UUID.fromString(categoryJson.required("uuid").stringValue());
         var parentUuid = Optional.ofNullable(categoryJson.get("parentUuid"))
@@ -144,7 +144,7 @@ public class DataStoreCategory extends DataStorageElement {
                 .map(JsonNode::asBoolean)
                 .orElse(null);
         if (share != null) {
-            config = config.withSync(share);
+            config = config.toBuilder().sync(share).build();
         }
         var color = Optional.ofNullable(categoryJson.get("color"))
                 .map(node -> {
@@ -152,7 +152,7 @@ public class DataStoreCategory extends DataStorageElement {
                 })
                 .orElse(null);
         if (color != null) {
-            config = config.withColor(color);
+            config = config.toBuilder().color(color).build();
         }
 
         var iconNode = categoryJson.get("icon");

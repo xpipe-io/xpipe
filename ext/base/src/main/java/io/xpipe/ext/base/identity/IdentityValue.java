@@ -1,5 +1,7 @@
 package io.xpipe.ext.base.identity;
 
+import io.xpipe.app.store.RawShellSessionStore;
+import java.util.Optional;
 import io.xpipe.app.identity.NoIdentityStrategy;
 import io.xpipe.app.identity.SshIdentityStrategy;
 import io.xpipe.app.secret.OptionalEncryptedValue;
@@ -46,14 +48,7 @@ public interface IdentityValue {
             return null;
         }
 
-        var cat = s.getStoreCategory(e);
-        var uuid = cat.getConfig().getDefaultIdentityStore();
-        var found = s.getStoreEntryIfPresent(uuid);
-        if (found.isEmpty() || !(found.get().getStore() instanceof IdentityStore)) {
-            return null;
-        }
-
-        return new Ref(found.get().ref());
+        return ofCategory(s.getStoreCategory(e));
     }
 
     static IdentityValue.InPlace of(LocalIdentityStore identityStore) {
@@ -94,6 +89,18 @@ public interface IdentityValue {
     void checkComplete() throws ValidationException;
 
     IdentityStore unwrap();
+
+    // Keys can't be typed into a session, so only the username and password are of use there
+    default Optional<RawShellSessionStore.Credentials> toRawShellSessionCredentials() {
+        var store = unwrap();
+        var username = store.getUsername() != null && store.getUsername().hasUser() ? store.getUsername() : null;
+        var password = store.getPassword() != null && store.getPassword().expectsQuery() ? store.getPassword() : null;
+        if (username == null && password == null) {
+            return Optional.empty();
+        }
+
+        return Optional.of(new RawShellSessionStore.Credentials(username, password));
+    }
 
     DataStoreAccessScope getScope();
 
@@ -176,7 +183,11 @@ public interface IdentityValue {
         public void checkComplete() throws ValidationException {
             Validators.nonNull(ref);
             Validators.isType(ref, IdentityStore.class);
-            ref.getStore().checkComplete();
+            try {
+                ref.getStore().checkComplete();
+            } catch (ValidationException e) {
+                throw ref.withSourceName(e);
+            }
         }
 
         @Override

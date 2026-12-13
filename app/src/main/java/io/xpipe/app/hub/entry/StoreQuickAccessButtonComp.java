@@ -5,18 +5,15 @@ import io.xpipe.app.comp.base.IconButtonComp;
 import io.xpipe.app.comp.base.PrettyImageHelper;
 import io.xpipe.app.hub.section.StoreSection;
 import io.xpipe.app.platform.LabelGraphic;
-import io.xpipe.app.platform.MenuHelper;
 import io.xpipe.app.prefs.AppPrefs;
 
 import io.xpipe.app.util.ContextMenuWrapper;
-import javafx.geometry.Side;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
 
 import java.util.ArrayList;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 public class StoreQuickAccessButtonComp extends RegionBuilder<Button> {

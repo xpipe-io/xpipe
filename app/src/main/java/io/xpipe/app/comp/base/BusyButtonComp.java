@@ -36,6 +36,9 @@ public class BusyButtonComp extends RegionBuilder<Button> {
         AtomicReference<Region> button = new AtomicReference<>();
         var testButton = new ButtonComp(name, new FontIcon("mdi2p-play"), () -> {
             ThreadHelper.runAsync(() -> {
+                Platform.runLater(() -> {
+                    button.get().getStyleClass().remove(Styles.DANGER);
+                });
                 try {
                     BooleanScope.executeExclusive(busy, () -> {
                         run.get();

@@ -4,6 +4,7 @@ import io.xpipe.app.action.AbstractAction;
 import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.ext.ProcModuleProvider;
 import io.xpipe.app.hub.action.BatchHubProvider;
+import io.xpipe.app.hub.action.HubAgentMode;
 import io.xpipe.app.hub.action.MultiStoreAction;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.platform.LabelGraphic;
@@ -27,6 +28,12 @@ public class OpenSplitHubBatchProvider implements BatchHubProvider<ShellStore> {
     @Override
     public boolean isActive(DataStoreEntryRef<ShellStore> o) {
         return TerminalSplitStrategy.getEffectiveSplitStrategyObservable().getValue() != null;
+    }
+
+    @Override
+    public boolean isAvailable() {
+        // Agent mode only offers a joined agent session for multiple systems
+        return !HubAgentMode.isActive();
     }
 
     @Override

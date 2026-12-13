@@ -2,7 +2,6 @@ package io.xpipe.app.prefs;
 
 import io.xpipe.app.core.AppRestart;
 import io.xpipe.app.core.mode.AppOperationMode;
-import io.xpipe.app.secret.DataStorageAccessHandler;
 
 import lombok.Getter;
 

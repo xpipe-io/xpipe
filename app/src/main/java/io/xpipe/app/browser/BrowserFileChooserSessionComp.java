@@ -76,9 +76,7 @@ public class BrowserFileChooserSessionComp extends ModalOverlayContentComp {
                             : null);
         });
         var selectionField = new TextFieldComp(selection);
-        selectionField.apply(struc -> {
-            AppFontSizes.base(struc);
-        });
+        selectionField.fontBase();
         selectionField.style("chooser-selection");
         selectionField.hgrow();
         var modal = ModalOverlay.of(

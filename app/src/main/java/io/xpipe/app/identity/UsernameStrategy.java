@@ -1,10 +1,12 @@
 package io.xpipe.app.identity;
 
+import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.util.FailableSupplier;
 
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
+import java.util.Objects;
 import java.util.Optional;
 
 public interface UsernameStrategy {
@@ -17,7 +19,7 @@ public interface UsernameStrategy {
 
     @EqualsAndHashCode
     @ToString
-    class None implements UsernameStrategy {
+    final class None implements UsernameStrategy {
 
         @Override
         public boolean hasUser() {
@@ -61,26 +63,31 @@ public interface UsernameStrategy {
 
         @Override
         public String retrieveUsername() {
-            return getFixedUsername().orElseThrow();
+            if (username == null) {
+                throw ErrorEventFactory.expected(new IllegalStateException("No username specified"));
+            }
+            return username;
         }
     }
 
     final class Dynamic implements UsernameStrategy {
 
+        private final Object source;
         private final FailableSupplier<String> username;
 
-        public Dynamic(FailableSupplier<String> username) {
+        public Dynamic(Object source, FailableSupplier<String> username) {
+            this.source = source;
             this.username = username;
         }
 
         @Override
         public int hashCode() {
-            return getClass().hashCode();
+            return Objects.hashCode(source);
         }
 
         @Override
         public boolean equals(Object obj) {
-            return obj instanceof Dynamic;
+            return obj instanceof Dynamic d && Objects.equals(source, d.source);
         }
 
         @Override
@@ -100,8 +107,7 @@ public interface UsernameStrategy {
 
         @Override
         public String retrieveUsername() throws Exception {
-            var r = username.get();
-            return r;
+            return username.get();
         }
     }
 }

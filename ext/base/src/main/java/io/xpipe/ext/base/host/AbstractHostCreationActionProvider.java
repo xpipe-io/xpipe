@@ -26,6 +26,11 @@ public class AbstractHostCreationActionProvider implements HubLeafProvider<Abstr
     }
 
     @Override
+    public String getId() {
+        return "abstractHostConvert";
+    }
+
+    @Override
     public Class<?> getApplicableClass() {
         return AbstractHostTransformStore.class;
     }
@@ -43,7 +48,7 @@ public class AbstractHostCreationActionProvider implements HubLeafProvider<Abstr
         public void executeImpl() {
             var d = ref.getStore();
             var ah = d.createAbstractHostStore();
-            var entry = DataStorage.get().addStoreIfNotPresent(ref.get().getName(), ah);
+            var entry = DataStorage.get().addStoreIfNotPresent(ref.get(), ref.get().getName(), ah);
             entry.setExpanded(true);
             var newStore = d.withNewParent(entry.ref());
             DataStorage.get().updateEntryStore(ref.get(), newStore);

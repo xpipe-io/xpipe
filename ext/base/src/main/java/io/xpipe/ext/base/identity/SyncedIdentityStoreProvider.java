@@ -4,12 +4,13 @@ import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.core.AppLayoutModel;
 import io.xpipe.app.hub.creation.StoreCreationModel;
 import io.xpipe.app.hub.entry.StoreEntryWrapper;
-import io.xpipe.app.identity.KeyFileStrategy;
+import io.xpipe.app.identity.KeyFileIdentityStrategy;
 import io.xpipe.app.identity.NoIdentityStrategy;
 import io.xpipe.app.identity.SshIdentityStrategy;
 import io.xpipe.app.identity.SshIdentityStrategyChoiceConfig;
 import io.xpipe.app.platform.OptionsBuilder;
 import io.xpipe.app.platform.OptionsChoiceBuilder;
+import io.xpipe.app.platform.PlatformThread;
 import io.xpipe.app.platform.Validator;
 import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.prefs.DataStorageAccessType;
@@ -29,7 +30,7 @@ public class SyncedIdentityStoreProvider extends IdentityStoreProvider {
 
     @Override
     public boolean allowCreation() {
-        return AppPrefs.get().enableGitStorage().get();
+        return DataStorageSyncHandler.getInstance().getSettings().isEnabled();
     }
 
     @Override
@@ -48,33 +49,7 @@ public class SyncedIdentityStoreProvider extends IdentityStoreProvider {
         var user = new SimpleStringProperty(st.getUsername().get());
         var pass = new SimpleObjectProperty<>(st.getPassword());
         var identity = new SimpleObjectProperty<>(st.getSshIdentity());
-        var scope = new SimpleObjectProperty<>(st.getAccessScopeRaw());
-        scope.addListener((observable, oldValue, newValue) -> {
-            if (!(identity.getValue() instanceof KeyFileStrategy f)
-                    || f.getFile() == null
-                    || !f.getFile().isInDataDirectory()) {
-                return;
-            }
-
-            var source = Path.of(f.getFile().toAbsoluteFilePath(null).toString());
-            var target = DataStorage.get()
-                    .getDataDir()
-                    .resolve("keys", f.getFile().toAbsoluteFilePath(null).getFileName());
-            DataStorageSyncHandler.getInstance().addDataFile(source, target, newValue);
-
-            var pub = SshIdentityStrategy.getPublicKeyPath(FilePath.of(source)).asLocalPath();
-            var pubTarget = DataStorage.get()
-                    .getDataDir()
-                    .resolve("keys", pub.getFileName().toString());
-            if (Files.exists(pub)) {
-                DataStorageSyncHandler.getInstance().addDataFile(pub, pubTarget, newValue);
-            }
-
-            if (!DataStorageSyncHandler.getInstance().supportsSync()) {
-                AppLayoutModel.get().selectSettings();
-                AppPrefs.get().selectCategory("vaultSync");
-            }
-        });
+        var scope = new SimpleObjectProperty<>(st.getAccessScope());
 
         var sshIdentityChoiceConfig = SshIdentityStrategyChoiceConfig.builder()
                 .allowKeyFileSync(true)
@@ -92,7 +67,7 @@ public class SyncedIdentityStoreProvider extends IdentityStoreProvider {
 
         var roleBased = DataStorageAccessHandler.getInstance().isAccessRestricted()
                 && DataStorageAccessHandler.getInstance().getType() == DataStorageAccessType.ROLE;
-        return new OptionsBuilder()
+        var options = new OptionsBuilder()
                 .nameAndDescription("username")
                 .addString(user)
                 .name("passwordAuthentication")
@@ -103,12 +78,13 @@ public class SyncedIdentityStoreProvider extends IdentityStoreProvider {
                 .documentationLink(DocumentationLink.SSH_KEYS)
                 .sub(IdentityChoiceBuilder.keyAuthChoice(identity, sshIdentityChoiceConfig, true), identity)
                 .check(val -> Validator.create(val, AppI18n.observable("keyNotSynced"), identity, i -> {
-                    var wrong = i instanceof KeyFileStrategy f
+                    var wrong = i instanceof KeyFileIdentityStrategy f
                             && f.getFile() != null
                             && !f.getFile().isInDataDirectory();
                     return !wrong;
                 }))
-                .nameAndDescription(roleBased ? "identityPerRole" : "identityPerRoleDisabled")
+                .name(roleBased ? "identityPerRole" : "identityPerRoleDisabled")
+                .description("identityPerRoleDescription")
                 .addComp(new DataStoreAccessScopeComp(scope), scope)
                 .nonNull()
                 .check(validator -> Validator.scopeValid(validator, scope))
@@ -128,8 +104,44 @@ public class SyncedIdentityStoreProvider extends IdentityStoreProvider {
                                     .accessScope(scope.get())
                                     .build();
                         },
-                        store)
-                .buildDialog();
+                        store);
+        // The synced key file is only updated once the identity is saved, as a cancelled dialog must not change it
+        return new GuiDialog(options, entry -> {
+            if (entry.getStore() instanceof SyncedIdentityStore saved
+                    && !saved.getAccessScope().equals(st.getAccessScope())) {
+                applyScopeToKeyFile(saved);
+            }
+        });
+    }
+
+    private void applyScopeToKeyFile(SyncedIdentityStore store) {
+        if (!(store.getSshIdentity() instanceof KeyFileIdentityStrategy f)
+                || f.getFile() == null
+                || !f.getFile().isInDataDirectory()) {
+            return;
+        }
+
+        var source = Path.of(f.getFile().toAbsoluteFilePath(null).toString());
+        var target = DataStorage.get()
+                .getDataDir()
+                .resolve("keys", f.getFile().toAbsoluteFilePath(null).getFileName());
+        DataStorageSyncHandler.getInstance().addDataFile(source, target, store.getAccessScope());
+
+        for (var candidate : SshIdentityStrategy.getPublicKeyPathCandidates(FilePath.of(source))) {
+            var pub = candidate.asLocalPath();
+            if (Files.exists(pub)) {
+                var pubTarget =
+                        DataStorage.get().getDataDir().resolve("keys", pub.getFileName().toString());
+                DataStorageSyncHandler.getInstance().addDataFile(pub, pubTarget, store.getAccessScope());
+            }
+        }
+
+        if (!DataStorageSyncHandler.getInstance().supportsSync()) {
+            PlatformThread.runLaterIfNeeded(() -> {
+                AppLayoutModel.get().selectSettings();
+                AppPrefs.get().selectCategory("vaultSync");
+            });
+        }
     }
 
     @Override

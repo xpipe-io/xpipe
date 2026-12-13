@@ -159,6 +159,8 @@ public class BrowserFileTransferOperation {
     }
 
     public void execute() throws Exception {
+        cancelled.set(false);
+
         if (files.isEmpty()) {
             updateProgress(null);
             return;
@@ -172,7 +174,10 @@ public class BrowserFileTransferOperation {
 
         BrowserFileSystemHelper.validateDirectoryPath(target.getFileSystem(), target.getPath(), true);
 
-        cancelled.set(false);
+        if (cancelled()) {
+            updateProgress(null);
+            return;
+        }
 
         var same = files.getFirst().getFileSystem().equals(target.getFileSystem());
         var doesMove = transferMode == BrowserFileTransferMode.MOVE
@@ -225,10 +230,8 @@ public class BrowserFileTransferOperation {
             return;
         }
 
-        // Moving a file into its own directory does nothing, but copying it creates a duplicate below
-        if (doesMove
-                && source.getKind() != FileKind.DIRECTORY
-                && source.getPath().getParent().equals(target.getPath())) {
+        // Moving an entry into its own parent directory does nothing, but copying it creates a duplicate below
+        if (doesMove && source.getPath().getParent().equals(target.getPath())) {
             return;
         }
 
@@ -271,7 +274,7 @@ public class BrowserFileTransferOperation {
 
         // Prevent dropping directory into itself
         if (source.getFileSystem().equals(target.getFileSystem())
-                && source.getPath().startsWith(target.getPath())) {
+                && target.getPath().startsWith(source.getPath())) {
             return false;
         }
 
@@ -324,19 +327,24 @@ public class BrowserFileTransferOperation {
             // If we don't have a size, it doesn't matter that much as the total size is only for display
             totalSize.addAndGet(source.getFileSizeLong().orElse(0));
         } else {
-            // Unsupported type, e.g. a socket
+            // Unsupported type, e.g. a link or a socket
             updateProgress(BrowserTransferProgress.finished(source.getName(), 0));
             return false;
         }
 
-        var originalSourceFs = flatFiles.keySet().iterator().next().getFileSystem();
+        // A root directory is not added itself, so this is empty if it has no contents or the traversal was cancelled
+        if (flatFiles.isEmpty()) {
+            updateProgress(BrowserTransferProgress.finished(source.getName(), totalSize.get()));
+            return false;
+        }
+
+        var sourceFs = flatFiles.keySet().iterator().next().getFileSystem();
         if (!flatFiles.keySet().stream()
-                .allMatch(fileEntry -> fileEntry.getFileSystem().equals(originalSourceFs))) {
+                .allMatch(fileEntry -> fileEntry.getFileSystem().equals(sourceFs))) {
             throw new IllegalArgumentException("Mixed source file systems");
         }
 
-        var optimizedSourceFs = originalSourceFs.createTransferOptimizedFileSystem();
-        var targetFs = target.getFileSystem().createTransferOptimizedFileSystem();
+        var targetFs = target.getFileSystem();
 
         try {
             AtomicLong transferred = new AtomicLong();
@@ -354,7 +362,7 @@ public class BrowserFileTransferOperation {
                 }
 
                 var accurateTransferProgress =
-                        optimizedSourceFs.hasAccurateProgress() && targetFs.hasAccurateProgress();
+                        sourceFs.hasAccurateProgress() && targetFs.hasAccurateProgress();
                 if (sourceFile.getKind() == FileKind.DIRECTORY) {
                     targetFs.mkdirs(targetFile);
                 } else if (sourceFile.getKind() == FileKind.FILE) {
@@ -376,9 +384,9 @@ public class BrowserFileTransferOperation {
                     }
 
                     var transferRunning = new AtomicBoolean(true);
-                    var sourceId = optimizedSourceFs.getIdentifier();
+                    var sourceId = sourceFs.getIdentifier();
                     var targetId = targetFs.getIdentifier();
-                    var fileSize = optimizedSourceFs.getFileSize(sourceFile.getPath());
+                    var fileSize = sourceFs.getFileSize(sourceFile.getPath());
                     var startTransferred = transferred.get();
                     var canCacheProgressInfo = sourceId.isPresent() && targetId.isPresent();
                     if (!accurateTransferProgress && canCacheProgressInfo) {
@@ -411,7 +419,7 @@ public class BrowserFileTransferOperation {
                     try {
                         transfer(
                                 sourceFile.getPath(),
-                                optimizedSourceFs,
+                                sourceFs,
                                 targetFile,
                                 targetFs,
                                 transferred,
@@ -422,7 +430,10 @@ public class BrowserFileTransferOperation {
                         transferRunning.set(false);
                     }
 
-                    if (sourceId.isPresent() && targetId.isPresent()) {
+                    // A cancelled or empty transfer would store a speed of 0, which disables the progress estimation
+                    if (canCacheProgressInfo
+                            && !cancelled()
+                            && transferred.get() > startProgress.getTransferred()) {
                         var mapKey = sourceId.get() + "-" + targetId.get();
                         var speed = BrowserTransferProgress.estimateTransferSpeed(
                                 List.of(startProgress),
@@ -435,13 +446,6 @@ public class BrowserFileTransferOperation {
             return !skipped && !cancelled();
         } finally {
             updateProgress(BrowserTransferProgress.finished(source.getName(), totalSize.get()));
-
-            if (optimizedSourceFs != originalSourceFs) {
-                optimizedSourceFs.close();
-            }
-            if (target.getFileSystem() != targetFs) {
-                targetFs.close();
-            }
         }
     }
 
@@ -546,7 +550,16 @@ public class BrowserFileTransferOperation {
             }
 
             outputStream = targetFs.openOutput(targetFile, fileSize);
-            transferFile(sourceFile, inputStream, outputStream, transferred, totalSize, fileSize, reportProgress);
+            transferFile(
+                    sourceFile,
+                    sourceFs,
+                    targetFs,
+                    inputStream,
+                    outputStream,
+                    transferred,
+                    totalSize,
+                    fileSize,
+                    reportProgress);
         } catch (Exception ex) {
             // Mark progress as finished to reset any progress display
             updateProgress(BrowserTransferProgress.finished(sourceFile.getFileName(), transferred.get()));
@@ -616,6 +629,8 @@ public class BrowserFileTransferOperation {
 
     private void transferFile(
             FilePath sourceFile,
+            FileSystem sourceFs,
+            FileSystem targetFs,
             InputStream inputStream,
             OutputStream outputStream,
             AtomicLong transferred,
@@ -642,9 +657,8 @@ public class BrowserFileTransferOperation {
                         break;
                     }
 
-                    if (!checkTransferValidity()) {
-                        exception.set(ErrorEventFactory.expected(
-                                new IOException("Connection was interrupted during the transfer of " + sourceFile)));
+                    if (!checkTransferValidity(sourceFs, targetFs)) {
+                        exception.set(createInterruptedException(sourceFile, null));
                         killStreams.set(true);
                         break;
                     }
@@ -667,11 +681,17 @@ public class BrowserFileTransferOperation {
 
                 var incomplete = !killStreams.get() && readCount.get() < expectedFileSize;
                 if (incomplete) {
-                    throw new IOException("Source file " + sourceFile + " input size mismatch: Expected "
-                            + expectedFileSize + " but got " + readCount.get() + ". Did the source file get updated?");
+                    throw ErrorEventFactory.expected(new IOException("Source file " + sourceFile
+                            + " input size mismatch: Expected " + expectedFileSize + " but got " + readCount.get()
+                            + ". Did the source file get updated?"));
                 }
             } catch (Exception ex) {
-                exception.set(ex);
+                // The connection can die between the validity check and the write, resulting in a broken pipe
+                if (ex instanceof IOException && !checkTransferValidity(sourceFs, targetFs)) {
+                    exception.set(createInterruptedException(sourceFile, ex));
+                } else {
+                    exception.set(ex);
+                }
                 killStreams.set(true);
             }
         });
@@ -681,18 +701,22 @@ public class BrowserFileTransferOperation {
             var alive = thread.isAlive();
             var cancelled = cancelled();
 
-            if (cancelled) {
-                killStreams(thread, readCount, false);
-                break;
-            }
-
             if (alive) {
+                if (cancelled) {
+                    killStreams(sourceFs, targetFs, thread, readCount, false);
+                    break;
+                }
+
                 Thread.sleep(100);
                 continue;
             }
 
             if (killStreams.get()) {
-                killStreams(thread, readCount, true);
+                killStreams(sourceFs, targetFs, thread, readCount, true);
+            }
+
+            if (cancelled) {
+                break;
             }
 
             var ex = exception.get();
@@ -704,23 +728,19 @@ public class BrowserFileTransferOperation {
         }
     }
 
-    private boolean checkTransferValidity() {
-        var sourceFs = files.getFirst().getFileSystem();
-        var targetFs = target.getFileSystem();
-        var same = files.getFirst().getFileSystem().equals(target.getFileSystem());
-        if (!same) {
-            return !sourceFs.requiresReinit() && !targetFs.requiresReinit();
-        } else {
-            return true;
-        }
+    private IOException createInterruptedException(FilePath sourceFile, Exception cause) {
+        return ErrorEventFactory.expected(
+                new IOException("Connection was interrupted during the transfer of " + sourceFile, cause));
     }
 
-    private void killStreams(Thread thread, AtomicLong transferred, boolean instant) throws Exception {
-        var sourceFs = files.getFirst().getFileSystem();
-        var targetFs = target.getFileSystem();
-        var same = files.getFirst().getFileSystem().equals(target.getFileSystem());
+    private boolean checkTransferValidity(FileSystem sourceFs, FileSystem targetFs) {
+        return !sourceFs.requiresReinit() && !targetFs.requiresReinit();
+    }
 
-        if (!instant && !same && checkTransferValidity()) {
+    private void killStreams(
+            FileSystem sourceFs, FileSystem targetFs, Thread thread, AtomicLong transferred, boolean instant)
+            throws Exception {
+        if (!instant && checkTransferValidity(sourceFs, targetFs)) {
             var initialTransferred = transferred.get();
             if (!thread.join(Duration.ofMillis(2000))) {
                 var nowTransferred = transferred.get();
@@ -733,19 +753,17 @@ public class BrowserFileTransferOperation {
             }
         }
 
-        if (!same) {
-            if (sourceFs.getShell().isPresent()) {
-                try {
-                    sourceFs.getShell().get().closeStdout();
-                } catch (Exception ignored) {
-                }
+        if (sourceFs.getShell().isPresent()) {
+            try {
+                sourceFs.getShell().get().closeStdout();
+            } catch (Exception ignored) {
             }
+        }
 
-            if (targetFs.getShell().isPresent()) {
-                try {
-                    targetFs.getShell().get().closeStdin();
-                } catch (Exception ignored) {
-                }
+        if (targetFs.getShell().isPresent()) {
+            try {
+                targetFs.getShell().get().closeStdin();
+            } catch (Exception ignored) {
             }
         }
     }

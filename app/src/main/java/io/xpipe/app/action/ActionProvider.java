@@ -22,19 +22,6 @@ public interface ActionProvider {
         for (ActionProvider actionProvider : ALL) {
             try {
                 actionProvider.init();
-
-                // For debugging
-                //                if (actionProvider instanceof HubLeafProvider<?>) {
-                //                    actionProvider.getActionClass().orElseThrow();
-                //                }
-                //                if (actionProvider instanceof HubBranchProvider<?> b) {
-                //                    for (HubMenuItemProvider<?> child : b.getChildren(null)) {
-                //                        if (ALL.stream().noneMatch(a -> a.getClass().equals(child.getClass()))) {
-                //                            System.out.println(child.getClass());
-                //                        }
-                //                    }
-                //                }
-
             } catch (Throwable t) {
                 ErrorEventFactory.fromThrowable(t).handle();
             }
@@ -50,11 +37,10 @@ public interface ActionProvider {
 
     @SuppressWarnings("unchecked")
     default Optional<Class<? extends AbstractAction>> getActionClass() {
-        var child = Arrays.stream(getClass().getDeclaredClasses())
+        return Arrays.stream(getClass().getDeclaredClasses())
                 .filter(aClass -> AbstractAction.class.isAssignableFrom(aClass))
                 .findFirst()
                 .map(aClass -> (Class<? extends AbstractAction>) aClass);
-        return child.isPresent() ? Optional.of(child.get()) : Optional.empty();
     }
 
     class Loader implements ModuleLayerLoader {
@@ -65,11 +51,6 @@ public interface ActionProvider {
                     .sorted(Comparator.comparing(p -> p.type().getModule().getName()))
                     .map(p -> p.get())
                     .toList());
-        }
-
-        @Override
-        public boolean initForCli() {
-            return false;
         }
     }
 }

@@ -4,14 +4,12 @@ import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.util.OsType;
 
 import javafx.scene.Node;
-import javafx.scene.Scene;
-import javafx.stage.Window;
 
 import lombok.AllArgsConstructor;
 import lombok.Value;
 
-import java.util.function.Function;
-import java.util.regex.Pattern;
+import java.util.List;
+import java.util.Map;
 
 @Value
 @AllArgsConstructor
@@ -21,7 +19,8 @@ public class AppFontSizes {
     public static final AppFontSizes BASE_10_5 = ofBase("10.5");
     public static final AppFontSizes BASE_11 = ofBase("11");
 
-    private static final Pattern FONT_SIZE_PATTERN = Pattern.compile("-fx-font-size: \\d+(\\.\\d+)?pt;");
+    private static final List<String> STYLE_CLASSES =
+            List.of("font-xs", "font-sm", "font-base", "font-lg", "font-xl", "font-xxl", "font-xxxl", "font-title");
     // -1.0pt
     String xs;
     // -0.5pt
@@ -40,66 +39,81 @@ public class AppFontSizes {
     String title;
 
     public static void xs(Node node) {
-        apply(node, AppFontSizes::getXs);
+        setStyleClass(node, "font-xs");
     }
 
     public static void sm(Node node) {
-        apply(node, AppFontSizes::getSm);
+        setStyleClass(node, "font-sm");
     }
 
     public static void base(Node node) {
-        apply(node, AppFontSizes::getBase);
+        setStyleClass(node, "font-base");
     }
 
     public static void lg(Node node) {
-        apply(node, AppFontSizes::getLg);
+        setStyleClass(node, "font-lg");
     }
 
     public static void xl(Node node) {
-        apply(node, AppFontSizes::getXl);
+        setStyleClass(node, "font-xl");
     }
 
     public static void xxl(Node node) {
-        apply(node, AppFontSizes::getXxl);
+        setStyleClass(node, "font-xxl");
     }
 
     public static void xxxl(Node node) {
-        apply(node, AppFontSizes::getXxxl);
+        setStyleClass(node, "font-xxxl");
     }
 
     public static void title(Node node) {
-        apply(node, AppFontSizes::getTitle);
+        setStyleClass(node, "font-title");
     }
 
-    public static void apply(Node node, Function<AppFontSizes, String> function) {
+    public static boolean hasSize(Node node) {
+        return node.getStyleClass().stream().anyMatch(STYLE_CLASSES::contains);
+    }
+
+    private static void setStyleClass(Node node, String styleClass) {
+        node.getStyleClass().removeIf(s -> !s.equals(styleClass) && STYLE_CLASSES.contains(s));
+        if (!node.getStyleClass().contains(styleClass)) {
+            node.getStyleClass().add(styleClass);
+        }
+    }
+
+    public static AppFontSizes getEffective() {
         if (AppPrefs.get() == null) {
-            setFont(node, function.apply(getDefault()));
-            return;
+            return getDefault();
         }
 
-        Runnable update = () -> {
-            var theme = AppPrefs.get().theme().getValue();
-            var effective = theme != null ? theme.getFontSizes().get() : getDefault();
-            setFont(node, function.apply(effective));
-        };
-        update.run();
-
-        // Only observe the long-lived prefs while the node is actually shown
-        // Otherwise, the listeners would accumulate and keep discarded nodes and closed windows alive
-        // Changes while the node is not shown are applied once it is shown again
-        var showing = node.sceneProperty()
-                .flatMap(Scene::windowProperty)
-                .flatMap(Window::showingProperty)
-                .orElse(false);
-        AppPrefs.get().theme().when(showing).subscribe((oldValue, newValue) -> update.run());
-        AppPrefs.get().useSystemFont().when(showing).subscribe((oldValue, newValue) -> update.run());
+        var theme = AppPrefs.get().theme().getValue();
+        return theme != null ? theme.getFontSizes().get() : getDefault();
     }
 
-    private static void setFont(Node node, String fontSize) {
-        var s = node.getStyle();
-        var matcher = FONT_SIZE_PATTERN.matcher(s);
-        s = matcher.replaceAll("");
-        node.setStyle("-fx-font-size: " + fontSize + "pt;" + s);
+    // Don't use relative em font sizes in stylesheets, they make the JavaFX font lookup extremely slow in nested layouts
+    public String toStylesheet() {
+        var values = Map.of(
+                "xs", xs, "sm", sm, "base", base, "lg", lg, "xl", xl, "xxl", xxl, "xxxl", xxxl, "title", title);
+        var builder = new StringBuilder();
+        for (var c : STYLE_CLASSES) {
+            builder.append(".")
+                    .append(c)
+                    .append(" { -fx-font-size: ")
+                    .append(values.get(c.substring("font-".length())))
+                    .append("pt; }\n");
+        }
+
+        // The prefs use larger option sizes. These selectors are more specific than the size classes set by OptionsComp
+        appendRule(builder, ".prefs-container .options-comp .name", xl);
+        appendRule(builder, ".prefs-container .options-comp .description", base);
+        // Only replace the default content size, not sizes that the content comp set itself
+        appendRule(builder, ".prefs-container .options-comp .options-content.font-sm", base);
+        appendRule(builder, ".prefs-container > .title-header", title);
+        return builder.toString();
+    }
+
+    private static void appendRule(StringBuilder builder, String selector, String size) {
+        builder.append(selector).append(" { -fx-font-size: ").append(size).append("pt; }\n");
     }
 
     public static AppFontSizes ofBase(String base) {
@@ -115,7 +129,7 @@ public class AppFontSizes {
         }
     }
 
-    private static AppFontSizes fallbackFontSize(AppFontSizes s) {
+    private static AppFontSizes interFontSize(AppFontSizes s) {
         if (s == BASE_10) {
             return BASE_10;
         } else if (s == BASE_10_5) {
@@ -135,10 +149,10 @@ public class AppFontSizes {
                     case OsType.MacOs ignored -> mac;
                     case OsType.Windows ignored -> windows;
                 };
-        return inter ? fallbackFontSize(r) : r;
+        return inter ? interFontSize(r) : r;
     }
 
     public static AppFontSizes getDefault() {
-        return forOs(AppFontSizes.BASE_10_5, AppFontSizes.BASE_10, AppFontSizes.BASE_11);
+        return forOs(AppFontSizes.BASE_10_5, AppFontSizes.BASE_10_5, AppFontSizes.BASE_10);
     }
 }

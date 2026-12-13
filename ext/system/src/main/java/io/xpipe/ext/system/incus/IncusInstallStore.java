@@ -1,6 +1,6 @@
 package io.xpipe.ext.system.incus;
 
-import io.xpipe.app.process.CommandSupport;
+import io.xpipe.app.process.ExecutableLookup;
 import io.xpipe.app.storage.DataStoreEntryRef;
 import io.xpipe.app.store.*;
 import io.xpipe.app.util.Validators;
@@ -46,9 +46,7 @@ public class IncusInstallStore
         host.checkComplete();
     }
 
-    private void updateState() throws Exception {
-        var sc = getHost().getStore().getOrStartSession();
-        var view = new IncusCommandView(sc);
+    private void updateState(IncusCommandView view) throws Exception {
         var out = view.version();
         var namePattern = Pattern.compile("Server version:\\s+(.+)");
         var nameMatcher = namePattern.matcher(out);
@@ -64,8 +62,8 @@ public class IncusInstallStore
     public List<? extends DataStoreEntryRef<? extends FixedChildStore>> listChildren() throws Exception {
         var sc = getHost().getStore().getOrStartSession();
         var view = new IncusCommandView(sc);
-        CommandSupport.isSupported(() -> view.isSupported(), "Incus CLI client (incus)", host.get());
-        updateState();
+        ExecutableLookup.isSupported(() -> view.isSupported(), sc, "incus", "Incus CLI client", host.get());
+        updateState(view);
         return view.listContainers(getSelfEntry().ref());
     }
 

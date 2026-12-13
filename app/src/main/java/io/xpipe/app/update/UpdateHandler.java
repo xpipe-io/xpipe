@@ -7,6 +7,7 @@ import io.xpipe.app.core.mode.AppOperationMode;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.issue.TrackEvent;
 import io.xpipe.app.prefs.AppPrefs;
+import io.xpipe.app.prefs.UpdateChannel;
 import io.xpipe.app.util.BooleanScope;
 import io.xpipe.app.util.ThreadHelper;
 
@@ -18,7 +19,6 @@ import javafx.beans.property.SimpleObjectProperty;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.Value;
-import lombok.With;
 import lombok.extern.jackson.Jacksonized;
 
 import java.nio.file.Files;
@@ -44,15 +44,15 @@ public abstract class UpdateHandler {
         if (hasUpdated) {
             updateSucceeded = AppProperties.get().getVersion().equals(performedUpdate.getNewVersion());
             AppCache.clear("performedUpdate");
-            if (updateSucceeded) {
-                AppCache.clear("preparedUpdate");
-            }
+            // On success, the prepared update no longer matches the current version
+            // and is cleaned up together with its installer file below
             event("Found information about recent update");
         } else {
             updateSucceeded = true;
         }
 
-        preparedUpdate.setValue(AppCache.getNonNull("preparedUpdate", PreparedUpdate.class, () -> null));
+        PreparedUpdate cachedPreparedUpdate = AppCache.getNonNull("preparedUpdate", PreparedUpdate.class, () -> null);
+        preparedUpdate.setValue(cachedPreparedUpdate);
 
         // Check if the original version this was downloaded from is still the same
         if (preparedUpdate.getValue() != null
@@ -82,6 +82,18 @@ public abstract class UpdateHandler {
             preparedUpdate.setValue(null);
         }
 
+        // The cache listener is not attached yet, so rejected entries have to be cleaned up manually
+        if (cachedPreparedUpdate != null && preparedUpdate.getValue() == null) {
+            AppCache.clear("preparedUpdate");
+            if (cachedPreparedUpdate.getFile() != null) {
+                try {
+                    Files.deleteIfExists(cachedPreparedUpdate.getFile());
+                } catch (Exception e) {
+                    ErrorEventFactory.fromThrowable(e).omit().handle();
+                }
+            }
+        }
+
         preparedUpdate.addListener((c, o, n) -> {
             AppCache.update("preparedUpdate", n);
         });
@@ -96,7 +108,7 @@ public abstract class UpdateHandler {
             preparedUpdate.setValue(null);
         });
 
-        if (startBackgroundThread && !AppProperties.get().isAotTrainMode() && !AppProperties.get().isTest()) {
+        if (startBackgroundThread && !AppProperties.get().getRunMode().isUnattended() && !AppProperties.get().isTest()) {
             startBackgroundUpdater();
         }
     }
@@ -108,16 +120,10 @@ public abstract class UpdateHandler {
                     event("Starting background updater thread");
                     var run = !AppProperties.get().isRestarted();
                     while (true) {
-                        if (run
-                                && (AppPrefs.get() != null
-                                        && (AppPrefs.get().automaticallyUpdate().get()
-                                                || AppPrefs.get()
-                                                        .checkForSecurityUpdates()
-                                                        .get()))) {
+                        var channel = AppPrefs.get() != null ? AppPrefs.get().updateChannel().getValue() : null;
+                        if (run && channel != null && channel.isEnabled()) {
                             event("Performing background update");
-                            refreshUpdateCheckSilent(
-                                    !checked,
-                                    !AppPrefs.get().automaticallyUpdate().get());
+                            refreshUpdateCheckSilent(!checked, channel);
                             checked = true;
                             prepareUpdate();
                         }
@@ -151,9 +157,13 @@ public abstract class UpdateHandler {
 
     public abstract boolean supportsDirectInstallation();
 
-    public final AvailableRelease refreshUpdateCheckSilent(boolean first, boolean securityOnly) {
+    public boolean supportsSpecificReleaseInstallation() {
+        return true;
+    }
+
+    public final AvailableRelease refreshUpdateCheckSilent(boolean first, UpdateChannel channel) {
         try {
-            return refreshUpdateCheck(first, securityOnly);
+            return refreshUpdateCheck(first, channel);
         } catch (Exception ex) {
             ErrorEventFactory.fromThrowable(ex).discard().handle();
             return null;
@@ -216,11 +226,16 @@ public abstract class UpdateHandler {
                 null,
                 changelogString,
                 lastUpdateCheckResult.getValue().getAssetType(),
-                lastUpdateCheckResult.getValue().isSecurityOnly());
+                lastUpdateCheckResult.getValue().getChannel());
         preparedUpdate.setValue(rel);
     }
 
     public final void executeUpdateAndClose() {
+        // Called from modal button actions on the platform thread, but the check below is a network request
+        ThreadHelper.runFailableAsync(this::executeUpdateAndCloseImpl);
+    }
+
+    private void executeUpdateAndCloseImpl() {
         if (busy.getValue()) {
             return;
         }
@@ -238,7 +253,7 @@ public abstract class UpdateHandler {
         // We only do that here to minimize the sent requests by only executing when it's really necessary
         var available = AppDistributionType.get()
                 .getUpdateHandler()
-                .refreshUpdateCheckSilent(false, preparedUpdate.getValue().isSecurityOnly());
+                .refreshUpdateCheckSilent(false, preparedUpdate.getValue().getChannel());
         if (preparedUpdate.getValue() == null) {
             return;
         }
@@ -263,17 +278,22 @@ public abstract class UpdateHandler {
         throw new UnsupportedOperationException();
     }
 
-    public final AvailableRelease refreshUpdateCheck(boolean first, boolean securityOnly) throws Exception {
-        if (busy.getValue()) {
-            return lastUpdateCheckResult.getValue();
+    public final AvailableRelease refreshUpdateCheck(boolean first, UpdateChannel channel) throws Exception {
+        BooleanScope busyScope;
+        synchronized (this) {
+            if (busy.getValue()) {
+                return lastUpdateCheckResult.getValue();
+            }
+
+            busyScope = new BooleanScope(busy).start();
         }
 
-        try (var ignored = new BooleanScope(busy).start()) {
-            return refreshUpdateCheckImpl(first, securityOnly);
+        try (var ignored = busyScope) {
+            return refreshUpdateCheckImpl(first, channel);
         }
     }
 
-    public abstract AvailableRelease refreshUpdateCheckImpl(boolean first, boolean securityOnly) throws Exception;
+    public abstract AvailableRelease refreshUpdateCheckImpl(boolean first, UpdateChannel channel) throws Exception;
 
     @Value
     @Builder
@@ -287,7 +307,6 @@ public abstract class UpdateHandler {
     @Value
     @Builder
     @Jacksonized
-    @With
     public static class AvailableRelease {
         String sourceVersion;
         String sourceDist;
@@ -297,7 +316,7 @@ public abstract class UpdateHandler {
         AppInstaller.InstallerAssetType assetType;
         Instant checkTime;
         boolean isUpdate;
-        boolean securityOnly;
+        UpdateChannel channel;
     }
 
     @Value
@@ -311,6 +330,11 @@ public abstract class UpdateHandler {
         Path file;
         String body;
         AppInstaller.InstallerAssetType assetType;
-        boolean securityOnly;
+        UpdateChannel channel;
+
+        // Prepared updates cached by older versions do not have a channel set
+        public UpdateChannel getChannel() {
+            return channel != null ? channel : UpdateChannel.forManualCheck();
+        }
     }
 }

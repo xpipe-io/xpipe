@@ -29,27 +29,26 @@ import lombok.Value;
 import lombok.extern.jackson.Jacksonized;
 
 import java.time.Duration;
-import java.time.Instant;
-import java.util.function.Consumer;
-import java.util.function.Predicate;
+import java.util.Objects;
 
 public class RemoteDesktopWindow {
 
-    private RemoteDesktopWindow(State state, RemoteDesktopDockView model) {
+    private RemoteDesktopWindow(State state) {
         this.state = state;
-        this.model = model;
+        this.model = new RemoteDesktopDockView(rect -> rect, () -> nativeWinWindowControl);
     }
 
     public static void init() {
         State state = AppCache.getNonNull("remoteDesktopWindowState", State.class, () -> null);
-        var model = new RemoteDesktopDockView(rect -> rect, () -> {
-            return INSTANCE.nativeWinWindowControl;
-        });
-        INSTANCE = new RemoteDesktopWindow(state, model);
+        INSTANCE = new RemoteDesktopWindow(state);
         INSTANCE.startStateListener();
     }
 
     public static void reset() {
+        if (INSTANCE == null) {
+            return;
+        }
+
         AppCache.update("remoteDesktopWindowState", INSTANCE.state);
         INSTANCE = null;
     }
@@ -124,9 +123,23 @@ public class RemoteDesktopWindow {
         AppWindowStyle.addClickShield(stage);
         AppWindowStyle.addFontSize(scene);
         AppWindowStyle.addNavigationPseudoClasses(scene);
-        AppTheme.initThemeHandlers(stage);
+        AppThemeHandler.initThemeHandlers(stage);
+
+        stage.outputScaleXProperty().addListener((observable, oldValue, newValue) -> {
+            for (var entry : model.getEntries()) {
+                if (entry.isExternal()) {
+                    entry.getProcess().updateScale(newValue.doubleValue());
+                }
+            }
+        });
 
         setupWindowListeners();
+    }
+
+    // The scale of the screen the window is on
+    public double getScreenScale() {
+        var s = stage;
+        return s != null && s.getOutputScaleX() > 0 ? s.getOutputScaleX() : AppDisplayScale.getScreenScale();
     }
 
     private void applyStageState() {
@@ -164,14 +177,25 @@ public class RemoteDesktopWindow {
         });
 
         if (supportsDocking() && !wasShowing) {
-            while (true) {
-                var bounds = getDockBounds();
-                if (bounds == null || bounds.getW() < 200 || bounds.getH() < 200) {
-                    ThreadHelper.sleep(10);
-                    continue;
+            var deadline = System.currentTimeMillis() + 5000;
+            while (getDockBounds() == null) {
+                if (!stage.isShowing() || System.currentTimeMillis() > deadline) {
+                    throw new IllegalStateException("Remote desktop window dock did not become available");
                 }
+                ThreadHelper.sleep(10);
+            }
 
-                break;
+            // The first reported bounds can be from a preliminary layout pass, e.g. the minimum size before the
+            // stage is maximized, so wait until they have settled as clients use them for the initial resolution
+            var last = getDockBounds();
+            var stableSince = System.currentTimeMillis();
+            while (System.currentTimeMillis() - stableSince < 300 && System.currentTimeMillis() < deadline) {
+                ThreadHelper.sleep(25);
+                var current = getDockBounds();
+                if (!Objects.equals(current, last)) {
+                    last = current;
+                    stableSince = System.currentTimeMillis();
+                }
             }
         }
     }
@@ -209,91 +233,21 @@ public class RemoteDesktopWindow {
         });
     }
 
-    public void reconnectResize() {
-        var rect = getDockBounds();
-        var toRestart = getProcesses().stream()
-                .filter(e -> e.requiresRestart(rect.getW(), rect.getH()))
-                .toList();
-        for (var e : toRestart) {
-            ThreadHelper.runFailableAsync(() -> {
-                close(e, false);
-                e.getEntry().getProvider().launch(e.getEntry()).run();
-            });
-        }
-    }
-
     public RemoteDesktopDockEntry trackInternal(
             String name, String icon, DataStoreColor color, DataStoreEntry e, RemoteDesktopDockContentEntry entry) {
-        var toTrack = new RemoteDesktopDockEntry(name, icon, color, e, null, entry, null, null);
+        var toTrack = new RemoteDesktopDockEntry(name, icon, color, e, null, entry);
         model.track(toTrack);
         return toTrack;
     }
 
-    public void trackExternal(
-            String name,
-            String icon,
-            DataStoreColor color,
-            DataStoreEntry e,
-            int w,
-            int h,
-            Process process,
-            Duration maxWait,
-            Predicate<ControllableWindowProcess> filter,
-            Consumer<RemoteDesktopDockEntry> onSuccess
-            ) {
-        var start = process.info().startInstant().orElseThrow();
-        GlobalTimer.scheduleUntil(Duration.ofMillis(200), false, () -> {
-            if (Duration.between(start, Instant.now()).compareTo(maxWait) > 0) {
-                return true;
-            }
-
-            if (!stage.isShowing()) {
-                return true;
-            }
-
-            if (!process.isAlive()) {
-                return true;
-            }
-
-            //            var after = ProcessHandle.allProcesses().map(processHandle -> {
-            //                var spawnedAfter = processHandle.info().startInstant().map(instant ->
-            // instant.equals(start) || instant.isAfter(start)).orElse(false);
-            //                if (!spawnedAfter) {
-            //                    return null;
-            //                }
-            //
-            //                var windows = NativeWinWindowControl.byPid(processHandle.pid());
-            //                if (windows.isEmpty()) {
-            //                    return null;
-            //                }
-            //
-            //                var c = new ControllableWindowsProcess(processHandle, windows.getFirst());
-            //                if (!filter.test(c)) {
-            //                    return null;
-            //                }
-            //
-            //                return c;
-            //            }).filter(Objects::nonNull).findFirst();
-
-            var windows = NativeWinWindowControl.byPid(process.pid());
-            if (windows.isEmpty()) {
-                return false;
-            }
-
-            for (NativeWinWindowControl window : windows) {
-                var c = new ControllableWindowsProcess(process.toHandle(), window);
-                if (!filter.test(c)) {
-                    continue;
-                }
-
-                var entry = new RemoteDesktopDockEntry(name, icon, color, e, c, null, w, h);
-                model.track(entry);
-                onSuccess.accept(entry);
-                return true;
-            }
-
-            return false;
-        });
+    /**
+     * Tracks a native window that lives in this process.
+     */
+    public RemoteDesktopDockEntry trackNative(
+            String name, String icon, DataStoreColor color, DataStoreEntry e, ControllableWindowProcess process) {
+        var entry = new RemoteDesktopDockEntry(name, icon, color, e, process, null);
+        model.track(entry);
+        return entry;
     }
 
     private ObservableStringValue createTitle() {
@@ -344,8 +298,11 @@ public class RemoteDesktopWindow {
             return;
         }
 
-        if (state != null && stage.isMaximized()) {
-            state = state.toBuilder().maximized(true).build();
+        if (stage.isMaximized()) {
+            // Keep the previous normal bounds if there are any, otherwise the maximized ones are the best we have
+            state = state != null
+                    ? state.toBuilder().maximized(true).build()
+                    : new State(true, stage.getX(), stage.getY(), stage.getWidth(), stage.getHeight());
             return;
         }
 

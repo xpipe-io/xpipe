@@ -11,7 +11,7 @@ import io.xpipe.app.platform.BindingsHelper;
 import io.xpipe.app.platform.PlatformThread;
 
 import javafx.beans.binding.Bindings;
-import javafx.beans.property.SimpleStringProperty;
+import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.beans.value.ObservableValue;
 import javafx.collections.ObservableList;
 import javafx.scene.Scene;
@@ -37,7 +37,7 @@ public class BrowserFileSelectionListComp extends SimpleRegionBuilder {
     Function<BrowserEntry, ObservableValue<String>> nameTransformation;
 
     public BrowserFileSelectionListComp(ObservableList<BrowserEntry> list) {
-        this(list, entry -> new SimpleStringProperty(entry.getFileName()));
+        this(list, entry -> new ReadOnlyStringWrapper(entry.getFileName()));
     }
 
     public static Image snapshot(ObservableList<BrowserEntry> list) {

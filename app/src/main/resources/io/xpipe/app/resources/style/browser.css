@@ -3,7 +3,7 @@
 }
 
 .download-background {
-    -fx-padding: 1em;
+    -fx-padding: 14;
 }
 
 .transfer {
@@ -31,7 +31,7 @@
     -fx-background-color: -color-bg-default-transparent;
     -fx-background-radius: 4;
     -fx-border-radius: 4;
-    -fx-padding: 0.1em 0.2em;
+    -fx-padding: 1 3;
 }
 
 .root:nord .transfer > * {
@@ -50,8 +50,20 @@
     -fx-border-color: -color-border-default;
 }
 
-.root:seamless-frame .browser .top-spacer {
+.root:seamless-frame:sidebar-right .browser .top-spacer {
     -fx-background-radius: 0 6 0 0;
+}
+
+.root:seamless-frame:sidebar-right .browser .tab-header-area {
+    -fx-background-radius: 0 6 0 0;
+}
+
+.root:seamless-frame:sidebar-left .browser .top-spacer {
+    -fx-background-radius: 6 0 0 0;
+}
+
+.root:seamless-frame:sidebar-left .browser .tab-header-area {
+    -fx-background-radius: 6 0 0 0;
 }
 
 .browser .welcome {
@@ -63,12 +75,12 @@
 }
 
 .browser .tile > * {
-    -fx-padding: 0.6em 0 0.6em 0;
+    -fx-padding: 8 0 8 0;
 }
 
 .browser .browser-content.overview {
-    -fx-spacing: 1.5em;
-    -fx-padding: 1.5em;
+    -fx-spacing: 21;
+    -fx-padding: 21;
     -fx-background-color: -color-bg-default-transparent;
 }
 
@@ -117,9 +129,9 @@
 }
 
 .browser .top-bar {
-    -fx-min-height: 2.8em;
-    -fx-pref-height: 2.8em;
-    -fx-max-height: 2.8em;
+    -fx-min-height: 43;
+    -fx-pref-height: 43;
+    -fx-max-height: 43;
     -fx-padding: 6 4 6px 0;
 }
 
@@ -147,11 +159,11 @@
     -fx-background-color: transparent;
 }
 
-.browser .top-bar > .button-bar > .button:hover, .root:key-navigation .browser .top-bar > .button-bar > .button:focused {
+.browser .top-bar > .button-bar > .button:hover, .root .browser .top-bar > .button-bar > .button:focused:key-focused {
     -fx-background-color: -color-neutral-muted;
 }
 
-.browser .top-bar > .button-bar > .menu-button:hover, .root:key-navigation .browser .top-bar > .button-bar > .menu-button:focused {
+.browser .top-bar > .button-bar > .menu-button:hover, .root .browser .top-bar > .button-bar > .menu-button:focused:key-focused {
     -fx-background-color: -color-neutral-muted;
 }
 
@@ -167,6 +179,10 @@
 }
 
 .browser .status-bar .progress {
+    -fx-font-family: Roboto;
+}
+
+.browser .table-cell.file-detail-cell {
     -fx-font-family: Roboto;
 }
 
@@ -229,7 +245,6 @@
     -fx-border-width: 0;
     -fx-background-radius: 0;
     -fx-background-insets: 0;
-    -fx-effect: none;
 }
 
 .browser .overview-file-list:disabled .button {
@@ -259,12 +274,12 @@
 }
 
 .browser .tab-loading-indicator {
-    -fx-min-width: 2.2em;
-    -fx-pref-width: 2.2em;
-    -fx-max-width: 2.2em;
-    -fx-min-height: 2.2em;
-    -fx-pref-height: 2.2em;
-    -fx-max-height: 2.2em;
+    -fx-min-width: 31;
+    -fx-pref-width: 31;
+    -fx-max-width: 31;
+    -fx-min-height: 31;
+    -fx-pref-height: 31;
+    -fx-max-height: 31;
 }
 
 .browser.chooser .left {
@@ -273,10 +288,6 @@
 
 .browser .tab-header-area {
     -fx-background-color:  transparent;
-}
-
-.root:seamless-frame .browser .tab-header-area {
-    -fx-background-radius: 0 6 0 0;
 }
 
 .browser .browser-content {
@@ -311,7 +322,7 @@
 }
 
 .table-view .column-header {
-    -fx-pref-height: 2em;
+    -fx-pref-height: 28;
     -fx-background-color: transparent;
 }
 
@@ -343,11 +354,11 @@
     -fx-background-color: -color-accent-subtle;
 }
 
-.browser .table-row-cell:selected, .browser .table-row-cell:hover:selected, .root:key-navigation .browser .table-view:focus-within .table-row-cell:focused:selected {
+.browser .table-row-cell:selected, .browser .table-row-cell:hover:selected, .root .browser .table-view:focused:key-focused .table-row-cell:focused:selected , .root .browser .table-view:focus-within .table-row-cell:focused:key-focused:selected {
     -fx-background-color: -color-success-subtle;
 }
 
-.root:key-navigation .browser .browser-content:focus-within .table-view:focus-within .table-row-cell:focus-visible {
+.root .browser .browser-content:focus-within .table-view:focus-within .table-row-cell:focused:focus-visible {
     -fx-background-color: -color-warning-subtle;
 }
 

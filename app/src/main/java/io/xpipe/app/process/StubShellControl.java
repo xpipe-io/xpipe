@@ -1,5 +1,6 @@
 package io.xpipe.app.process;
 
+import io.xpipe.app.store.DataStore;
 import io.xpipe.app.util.FailableConsumer;
 
 import java.util.function.Consumer;
@@ -31,6 +32,36 @@ public class StubShellControl extends WrapperShellControl {
     @Override
     public ShellControl onStartupFail(Consumer<Throwable> t) {
         super.onStartupFail(t);
+        return this;
+    }
+
+    @Override
+    public ShellControl withSourceStore(DataStore store) {
+        super.withSourceStore(store);
+        return this;
+    }
+
+    @Override
+    public ShellControl withExceptionConverter(ProcessExceptionConverter converter) {
+        super.withExceptionConverter(converter);
+        return this;
+    }
+
+    @Override
+    public ShellControl withSecurityPolicy(ShellSecurityPolicy policy) {
+        super.withSecurityPolicy(policy);
+        return this;
+    }
+
+    @Override
+    public ShellControl elevated(ElevationFunction elevationFunction) {
+        super.elevated(elevationFunction);
+        return this;
+    }
+
+    @Override
+    public ShellControl withInitSnippet(ShellTerminalInitCommand snippet, boolean append) {
+        super.withInitSnippet(snippet, append);
         return this;
     }
 

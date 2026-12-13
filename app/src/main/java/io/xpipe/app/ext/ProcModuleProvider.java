@@ -9,7 +9,9 @@ import io.xpipe.app.process.ShellDialect;
 import io.xpipe.app.secret.SecretRetrievalStrategy;
 import io.xpipe.app.storage.DataStoreEntryRef;
 import io.xpipe.app.store.DataStore;
+import io.xpipe.app.store.RawShellSessionStore;
 import io.xpipe.app.store.ShellStore;
+import io.xpipe.app.store.StoreSession;
 import io.xpipe.app.util.FilePath;
 import io.xpipe.app.util.HttpProxy;
 import io.xpipe.app.util.RemoteDesktopDockContentEntry;
@@ -18,8 +20,9 @@ import io.xpipe.app.vnc.VncBaseStore;
 
 import javafx.beans.property.Property;
 
-import io.modelcontextprotocol.spec.McpSchema;
+import io.modelcontextprotocol.server.McpServerFeatures;
 
+import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.List;
@@ -39,11 +42,6 @@ public abstract class ProcModuleProvider {
                     .map(p -> p.get())
                     .findFirst()
                     .orElseThrow(() -> ExtensionException.corrupt("Missing proc provider"));
-        }
-
-        @Override
-        public boolean initForCli() {
-            return false;
         }
     }
 
@@ -78,7 +76,9 @@ public abstract class ProcModuleProvider {
 
     public abstract ShellDialect getEffectiveLocalDialect();
 
-    public abstract McpSchema.CallToolResult executeMcpCommand(ShellControl sc, String command) throws Exception;
+    public abstract boolean supportsReverseTunnel(DataStore store);
+
+    public abstract StoreSession createReverseTunnel(DataStore store, int remotePort, int localPort);
 
     public ShellDialect getNextFallbackDialect() {
         var av = getAvailableLocalDialects();
@@ -108,11 +108,19 @@ public abstract class ProcModuleProvider {
 
     public abstract void showWebtopDeploymentDialog();
 
-    public abstract void showLocalWebtopMobileConnectDialog();
-
     public abstract void openWebtopUrl(URI uri) throws Exception;
 
     public abstract void importRdpFile(Path file) throws Exception;
 
     public abstract BaseRegionBuilder<?, ?> createCustomSshAgentTest();
+
+    public abstract void runElevatedCommand(CommandBuilder b) throws Exception;
+
+    public abstract List<McpServerFeatures.SyncToolSpecification> createMcpCommandTools() throws IOException;
+
+    public abstract String startMcpInteractiveSession(
+            DataStoreEntryRef<?> ref, RawShellSessionStore.Instance given, UUID session) throws Exception;
+
+    // Stops the commands of all sessions if no session is given
+    public abstract void stopMcpAsyncCommands(UUID session);
 }

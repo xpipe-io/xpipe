@@ -9,7 +9,6 @@ import io.xpipe.app.storage.DataStorage;
 import io.xpipe.app.util.ThreadHelper;
 
 import lombok.Value;
-import lombok.With;
 
 import java.util.List;
 import java.util.Optional;
@@ -148,7 +147,6 @@ public class StoreSectionDrag {
 
     List<StoreEntryWrapper> selection;
 
-    @With
     Target target;
 
     public boolean isChildSiblingTarget(StoreSection section) {

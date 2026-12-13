@@ -8,6 +8,7 @@ import io.xpipe.app.core.AppRestart;
 import io.xpipe.app.core.window.AppDialog;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.platform.OptionsBuilder;
+import io.xpipe.app.util.AtomicFileWriter;
 import io.xpipe.app.util.DesktopHelper;
 import io.xpipe.app.util.DesktopShortcuts;
 import io.xpipe.app.util.JacksonMapper;
@@ -26,6 +27,7 @@ import tools.jackson.databind.type.TypeFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 
 public class WorkspaceManager {
 
@@ -74,7 +76,7 @@ public class WorkspaceManager {
     }
 
     private void save() {
-        if (AppProperties.get().isAotTrainMode()
+        if (AppProperties.get().getRunMode().isUnattended()
                 || AppProperties.get().isTest()
                 || workspaces.isEmpty()
                 || !Files.exists(AppProperties.get().getDefaultReleaseDataDir())) {
@@ -83,13 +85,22 @@ public class WorkspaceManager {
 
         try {
             var file = AppProperties.get().getDefaultReleaseDataDir().resolve("workspaces.json");
-            JacksonMapper.getDefault().writeValue(file.toFile(), workspaces);
+            AtomicFileWriter.write(file, temp -> JacksonMapper.getDefault().writeValue(temp.toFile(), List.copyOf(workspaces)));
         } catch (Exception e) {
             ErrorEventFactory.fromThrowable(e).expected().handle();
         }
     }
 
     public void addWorkspace(String name, Path dir) {
+        var normalized = dir.toAbsolutePath().normalize();
+        // The current data dir is always part of the list, so this also prevents reusing it
+        var exists = workspaces.stream()
+                .anyMatch(w -> w.getDir().toAbsolutePath().normalize().equals(normalized));
+        if (exists) {
+            throw ErrorEventFactory.expected(
+                    new IllegalArgumentException("A workspace with the directory " + dir + " already exists"));
+        }
+
         workspaces.add(new WorkspaceEntry(name, dir, true));
         save();
 
@@ -133,8 +144,10 @@ public class WorkspaceManager {
         }
 
         // Never delete the default data dir, which also contains the workspace list, or any parent of an active dir
-        var defaultDir = AppProperties.get().getDefaultReleaseDataDir();
-        if (defaultDir.startsWith(dir) || current.getDir().startsWith(dir)) {
+        var normalized = dir.toAbsolutePath().normalize();
+        var defaultDir = AppProperties.get().getDefaultReleaseDataDir().toAbsolutePath().normalize();
+        if (defaultDir.startsWith(normalized)
+                || current.getDir().toAbsolutePath().normalize().startsWith(normalized)) {
             return false;
         }
 
@@ -177,7 +190,7 @@ public class WorkspaceManager {
         name.subscribe((v) -> {
             if (v != null && path.get() != null && path.get().startsWith(base)) {
                 var newPath = path.get().substring(0, base.length()) + "-"
-                        + v.replaceAll(" ", "-").toLowerCase();
+                        + v.replaceAll(" ", "-").toLowerCase(Locale.ROOT);
                 path.set(newPath);
             }
         });
@@ -190,7 +203,7 @@ public class WorkspaceManager {
                 .prefWidth(500);
         var modal = ModalOverlay.of("workspaceCreationAlertTitle", content);
         modal.addButton(ModalButton.ok(() -> {
-            ThreadHelper.runAsync(() -> {
+            ThreadHelper.runFailableAsync(() -> {
                 if (name.get() == null || path.get() == null) {
                     return;
                 }

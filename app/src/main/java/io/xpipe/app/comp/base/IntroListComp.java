@@ -19,8 +19,9 @@ public class IntroListComp extends SimpleRegionBuilder {
 
     @Override
     public Region createSimple() {
-        var v = new VerticalComp(intros).build();
+        var v = new VerticalComp(intros).spacing(20).build();
         v.setMaxHeight(Region.USE_PREF_SIZE);
+        v.setMaxWidth(Region.USE_PREF_SIZE);
         var sp = new StackPane(v);
         sp.setPadding(new Insets(40, 0, 0, 0));
         sp.setAlignment(Pos.CENTER);

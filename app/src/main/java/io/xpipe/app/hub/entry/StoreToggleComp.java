@@ -6,6 +6,7 @@ import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.hub.list.StoreViewState;
 import io.xpipe.app.hub.section.StoreSection;
 import io.xpipe.app.platform.LabelGraphic;
+import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.storage.DataStoreEntry;
 import io.xpipe.app.store.DataStore;
 import io.xpipe.app.util.ThreadHelper;
@@ -94,8 +95,9 @@ public class StoreToggleComp extends SimpleRegionBuilder {
             val.set(newValue);
         });
 
-        section.getWrapper().getPersistentState().addListener((observable, oldValue, newValue) -> {
-            val.set(mapper.apply(section.getEntry().getStore().asNeeded()));
+        var entry = section.getEntry();
+        Listeners.listenWeak(val, section.getWrapper().getPersistentState(), (v, ignored) -> {
+            v.set(mapper.apply(entry.getStore().asNeeded()));
         });
 
         return t;

@@ -12,7 +12,7 @@ import lombok.extern.jackson.Jacksonized;
 public class GunzipActionProvider implements BrowserActionProvider {
 
     public static FilePath getTarget(FilePath name) {
-        return FilePath.of(name.toString().replaceAll("\\.gz$", "").replaceAll("\\.gzip$", ""));
+        return FilePath.of(name.toString().replaceAll("(?i)\\.gz$", ""));
     }
 
     @Override

@@ -1,0 +1,81 @@
+{
+  "name": "stop_async_command",
+  "description": "Stops an async command by forcefully killing its shell session if it is still running",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "description": "The id of the async command"
+      },
+      "discard_output": {
+        "type": "boolean",
+        "description": "Discard all output that has not been read yet, so that a finished command is removed right away. Only use it if you don't need the remaining output"
+      }
+    },
+    "required": [
+      "id"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "status": {
+        "type": "string",
+        "enum": [
+          "running",
+          "finished",
+          "failed",
+          "killed"
+        ],
+        "description": "The status of the command"
+      },
+      "exitCode": {
+        "type": "integer",
+        "description": "The exit code of the command, if it has finished"
+      },
+      "elapsedSeconds": {
+        "type": "integer",
+        "description": "The number of seconds the command has been running, or the total running time once it has finished"
+      },
+      "error": {
+        "type": "string",
+        "description": "The error message, if the command could not be run"
+      },
+      "stdout": {
+        "type": "string",
+        "description": "The stdout output since the last check"
+      },
+      "stdoutOmitted": {
+        "type": "integer",
+        "description": "The number of characters of earlier stdout output that were dropped because they were not read in time, if any"
+      },
+      "stdoutRemaining": {
+        "type": "integer",
+        "description": "The number of characters of stdout output that are left for the next checks, if any"
+      },
+      "stderr": {
+        "type": "string",
+        "description": "The stderr output since the last check"
+      },
+      "stderrOmitted": {
+        "type": "integer",
+        "description": "The number of characters of earlier stderr output that were dropped because they were not read in time, if any"
+      },
+      "stderrRemaining": {
+        "type": "integer",
+        "description": "The number of characters of stderr output that are left for the next checks, if any"
+      }
+    },
+    "required": [
+      "status",
+      "stdout",
+      "stderr"
+    ]
+  },
+  "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "openWorldHint": false
+  }
+}

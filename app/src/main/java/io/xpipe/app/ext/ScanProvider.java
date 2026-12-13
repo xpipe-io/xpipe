@@ -42,11 +42,6 @@ public abstract class ScanProvider {
                             scanProvider -> scanProvider.getClass().getName()))
                     .collect(Collectors.toList());
         }
-
-        @Override
-        public boolean initForCli() {
-            return false;
-        }
     }
 
     @Value
@@ -56,41 +51,22 @@ public abstract class ScanProvider {
         boolean disabled;
         String licenseFeatureId;
         boolean defaultSelected;
+        ScanProvider provider = ScanProvider.this;
 
         public ScanOpportunity(String nameKey, boolean disabled) {
-            this.name = AppI18n.observable(nameKey);
-            this.disabled = disabled;
-            this.licenseFeatureId = null;
-            this.defaultSelected = true;
+            this(AppI18n.observable(nameKey), disabled, null, true);
         }
 
         public ScanOpportunity(String nameKey, boolean disabled, boolean defaultSelected) {
-            this.name = AppI18n.observable(nameKey);
-            this.disabled = disabled;
-            this.licenseFeatureId = null;
-            this.defaultSelected = defaultSelected;
+            this(AppI18n.observable(nameKey), disabled, null, defaultSelected);
         }
 
         public ScanOpportunity(String nameKey, boolean disabled, String licenseFeatureId) {
-            this.name = AppI18n.observable(nameKey);
-            this.disabled = disabled;
-            this.licenseFeatureId = licenseFeatureId;
-            this.defaultSelected = true;
+            this(AppI18n.observable(nameKey), disabled, licenseFeatureId, true);
         }
 
         public ScanOpportunity(ObservableValue<String> name, boolean disabled) {
-            this.name = name;
-            this.disabled = disabled;
-            this.licenseFeatureId = null;
-            this.defaultSelected = true;
-        }
-
-        public String getLicensedFeatureId() {
-            return licenseFeatureId;
-        }
-
-        public ScanProvider getProvider() {
-            return ScanProvider.this;
+            this(name, disabled, null, true);
         }
     }
 }

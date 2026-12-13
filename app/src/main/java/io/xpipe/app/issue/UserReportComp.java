@@ -4,6 +4,8 @@ import io.xpipe.app.comp.BaseRegionBuilder;
 import io.xpipe.app.comp.RegionBuilder;
 import io.xpipe.app.comp.base.*;
 import io.xpipe.app.core.*;
+import io.xpipe.app.core.window.AppDialog;
+import io.xpipe.app.platform.PlatformThread;
 import io.xpipe.app.util.Hyperlinks;
 
 import javafx.beans.property.*;
@@ -41,6 +43,10 @@ public class UserReportComp extends ModalOverlayContentComp {
         modal.addButton(new ModalButton(
                 "sendReport",
                 () -> {
+                    if (sent.get()) {
+                        return;
+                    }
+
                     comp.send();
                     sent.set(true);
                 },
@@ -121,6 +127,30 @@ public class UserReportComp extends ModalOverlayContentComp {
         event.setShouldSendDiagnostics(true);
         includedDiagnostics.forEach(event::addAttachment);
         event.attachUserReport(email.get(), text.get());
-        SentryErrorHandler.getInstance().handle(event);
+
+        // The application exits after a terminal error, which would cut off a background upload
+        if (event.isTerminal()) {
+            ReportErrorHandler.getInstance().handle(event);
+            return;
+        }
+
+        ReportErrorHandler.sendAsync(event, failure -> {
+            if (failure == null) {
+                PlatformThread.runLaterIfNeeded(() -> {
+                    AppDialog.information("reportSent");
+                });
+                return;
+            }
+
+            // Shows the reason, with GitHub as an alternative way to report the issue.
+            // Not reportable itself, as reporting is what just failed.
+            ErrorEventFactory.fromThrowable(AppI18n.get("reportSendFailed"), failure)
+                    .expected()
+                    .customAction(ErrorAction.translated("reportOnGithub", () -> {
+                        Hyperlinks.open(Hyperlinks.GITHUB + "/issues");
+                        return false;
+                    }))
+                    .handle();
+        });
     }
 }

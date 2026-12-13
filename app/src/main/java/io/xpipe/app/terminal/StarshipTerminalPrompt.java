@@ -93,10 +93,10 @@ public class StarshipTerminalPrompt extends ConfigFileTerminalPrompt {
 
             lines.add(dialect.addToPathVariableCommand(
                     List.of(ClinkHelper.getTargetDir(shellControl).toString()), false));
-            lines.add("clink inject --quiet --profile \"" + configDir + "\"");
+            lines.add("call clink inject --quiet --profile \"" + configDir + "\"");
         } else {
             String runLine;
-            if (ShellDialects.isPowershell(shellControl)) {
+            if (ShellDialects.isPowershell(dialect)) {
                 runLine = "Invoke-Expression (&starship init powershell)";
             } else if (dialect == ShellDialects.FISH) {
                 runLine = "starship init fish | source";
@@ -121,13 +121,13 @@ public class StarshipTerminalPrompt extends ConfigFileTerminalPrompt {
     @Override
     public void checkCanInstall(ShellControl sc) throws Exception {
         if (sc.getOsType() != OsType.WINDOWS) {
-            CommandSupport.isInPathOrThrow(sc, "curl");
+            ExecutableLookup.isInPathOrThrow(sc, "curl");
         }
     }
 
     @Override
     public boolean checkIfInstalled(ShellControl sc) throws Exception {
-        if (sc.getShellDialect() == ShellDialects.CMD && !ClinkHelper.checkIfInstalled(sc)) {
+        if (sc.getOriginalShellDialect() == ShellDialects.CMD && !ClinkHelper.checkIfInstalled(sc)) {
             return false;
         }
 
@@ -141,7 +141,7 @@ public class StarshipTerminalPrompt extends ConfigFileTerminalPrompt {
 
     @Override
     public void install(ShellControl sc) throws Exception {
-        if (sc.getShellDialect() == ShellDialects.CMD) {
+        if (sc.getOriginalShellDialect() == ShellDialects.CMD) {
             ClinkHelper.install(sc);
         }
 

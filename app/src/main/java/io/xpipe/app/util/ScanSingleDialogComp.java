@@ -76,7 +76,7 @@ class ScanSingleDialogComp extends ModalOverlayContentComp {
                                 null,
                                 StoreViewState.get().getAllConnectionsCategory(),
                                 DataStoreCreationCategory.HOST)
-                        .disable(base.getBusy().or(new SimpleBooleanProperty(initialStore != null))))
+                        .disable(base.getBusy().or(new ReadOnlyBooleanWrapper(initialStore != null))))
                 .name("scanAlertHeader")
                 .description("scanAlertHeaderDescription")
                 .addComp(list.vgrow())

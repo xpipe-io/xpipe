@@ -12,7 +12,7 @@ import io.xpipe.app.process.ShellControl;
 import io.xpipe.app.util.FileOpener;
 import io.xpipe.app.util.ThreadHelper;
 
-import javafx.beans.property.SimpleStringProperty;
+import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.beans.value.ObservableValue;
 
 import java.util.List;
@@ -28,7 +28,7 @@ public class JavapMenuProvider
     @Override
     public ObservableValue<String> getName(BrowserFileSystemTabModel model, List<BrowserEntry> entries) {
         var arg = entries.size() == 1 ? entries.getFirst().getFileName() : "(" + entries.size() + ")";
-        return new SimpleStringProperty("javap -c -p " + arg);
+        return new ReadOnlyStringWrapper("javap -c -p " + arg);
     }
 
     @Override

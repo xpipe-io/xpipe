@@ -16,4 +16,14 @@ public interface User32Ex extends W32APIOptions {
     int SetWindowLongPtr(WinDef.HWND hWnd, int nIndex, Pointer p);
 
     int SetWindowLongPtr(WinDef.HWND hWnd, int nIndex, WinDef.HWND w);
+
+    Pointer SetClassLongPtr(WinDef.HWND hWnd, int nIndex, Pointer value);
+
+    long SetTimer(WinDef.HWND hWnd, long id, int elapse, Pointer callback);
+
+    boolean KillTimer(WinDef.HWND hWnd, long id);
+
+    boolean ScreenToClient(WinDef.HWND hWnd, WinDef.POINT point);
+
+    boolean ShowWindowAsync(WinDef.HWND hWnd, int cmd);
 }

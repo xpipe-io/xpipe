@@ -2,6 +2,7 @@ package io.xpipe.app.vnc;
 
 import io.xpipe.app.core.AppSystemInfo;
 import io.xpipe.app.issue.ErrorEventFactory;
+import io.xpipe.app.prefs.ExternalApplicationHelper;
 import io.xpipe.app.prefs.ExternalApplicationType;
 import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.process.LocalShell;
@@ -18,7 +19,7 @@ import java.util.Optional;
 public abstract class RealVncClient implements ExternalVncClient {
 
     @Override
-    public boolean supportsPasswords() {
+    public boolean supportsPasswordPassing() {
         return false;
     }
 
@@ -29,7 +30,8 @@ public abstract class RealVncClient implements ExternalVncClient {
 
     protected CommandBuilder createBuilder(VncLaunchConfig configuration) throws Exception {
         var builder = CommandBuilder.of()
-                .addQuoted(configuration.getHost() + ":" + configuration.getPort())
+                // A single colon is interpreted as a display number for values below 100
+                .addQuoted(configuration.getBracketedHost() + "::" + configuration.getPort())
                 .addQuotedKeyValue("-ColorLevel", "full")
                 .addQuotedKeyValue("-SecurityNotificationTimeout", "0")
                 .addQuotedKeyValue("-WarnUnencrypted", configuration.isTunneled() ? "0" : "1");
@@ -92,8 +94,12 @@ public abstract class RealVncClient implements ExternalVncClient {
 
         @Override
         public void launch(VncLaunchConfig configuration) throws Exception {
+            var executable = LinuxVncViewers.findRealVnc()
+                    .orElseThrow(() -> ErrorEventFactory.expected(new IOException(
+                            "Unable to find a RealVNC Viewer installation. The vncviewer executable in the PATH is either missing or belongs to a different VNC client")));
             var builder = createBuilder(configuration);
-            launch(builder);
+            builder.add(0, sc -> sc.getShellDialect().fileArgument(executable.toString()));
+            ExternalApplicationHelper.startAsync(builder);
         }
     }
 

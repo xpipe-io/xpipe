@@ -11,6 +11,8 @@ import io.xpipe.app.fs.FileInfo;
 import io.xpipe.app.fs.FileKind;
 import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.PlatformThread;
+import io.xpipe.app.prefs.AppPrefs;
+import io.xpipe.app.prefs.FileBrowserDateFormat;
 import io.xpipe.app.util.*;
 
 import javafx.application.Platform;
@@ -48,7 +50,7 @@ public final class BrowserFileListComp extends SimpleRegionBuilder {
     private static final PseudoClass DRAG_INTO_CURRENT = PseudoClass.getPseudoClass("drag-into-current");
 
     private final BrowserFileListModel fileList;
-    private final StringProperty typedSelection = new SimpleStringProperty("");
+    private final StringProperty typedSelection = new SimpleStringProperty();
 
     public BrowserFileListComp(BrowserFileListModel fileList) {
         this.fileList = fileList;
@@ -63,7 +65,7 @@ public final class BrowserFileListComp extends SimpleRegionBuilder {
     private TableView<BrowserEntry> createTable() {
         var filenameCol = new TableColumn<BrowserEntry, String>();
         filenameCol.textProperty().bind(AppI18n.observable("name"));
-        filenameCol.setCellValueFactory(param -> new SimpleStringProperty(
+        filenameCol.setCellValueFactory(param -> new ReadOnlyStringWrapper(
                 param.getValue() != null
                         ? param.getValue().getRawFileEntry().getPath().getFileName()
                         : null));
@@ -103,16 +105,16 @@ public final class BrowserFileListComp extends SimpleRegionBuilder {
 
         var mtimeCol = new TableColumn<BrowserEntry, Instant>();
         mtimeCol.textProperty().bind(AppI18n.observable("modified"));
-        mtimeCol.setCellValueFactory(param -> new SimpleObjectProperty<>(
+        mtimeCol.setCellValueFactory(param -> new ReadOnlyObjectWrapper<>(
                 param.getValue().getRawFileEntry().resolved().getDate()));
         mtimeCol.setCellFactory(col -> new FileTimeCell());
         mtimeCol.setResizable(false);
-        mtimeCol.setPrefWidth(150);
+        mtimeCol.setPrefWidth(getDateColumnWidth(0));
         mtimeCol.setReorderable(false);
 
         var modeCol = new TableColumn<BrowserEntry, String>();
         modeCol.textProperty().bind(AppI18n.observable("attributes"));
-        modeCol.setCellValueFactory(param -> new SimpleObjectProperty<>(
+        modeCol.setCellValueFactory(param -> new ReadOnlyObjectWrapper<>(
                 param.getValue().getRawFileEntry().resolved().getInfo() instanceof FileInfo.Unix u
                         ? u.getPermissions()
                         : null));
@@ -125,7 +127,7 @@ public final class BrowserFileListComp extends SimpleRegionBuilder {
         var ownerCol = new TableColumn<BrowserEntry, String>();
         ownerCol.textProperty().bind(AppI18n.observable("owner"));
         ownerCol.setCellValueFactory(param -> {
-            return new SimpleObjectProperty<>(formatOwner(param.getValue()));
+            return new ReadOnlyObjectWrapper<>(formatOwner(param.getValue()));
         });
         ownerCol.setCellFactory(col -> new FileOwnerCell());
         ownerCol.setSortable(false);
@@ -167,6 +169,13 @@ public final class BrowserFileListComp extends SimpleRegionBuilder {
 
         table.getStyleClass().add(Styles.STRIPED);
         table.getColumns().setAll(filenameCol, mtimeCol, modeCol, ownerCol, sizeCol);
+        Listeners.listenWeak(table, AppPrefs.get().fileBrowserDateFormat(), (t, ignored) -> {
+            PlatformThread.runLaterIfNeeded(() -> {
+                t.getColumns().get(1).setPrefWidth(getDateColumnWidth(t.getWidth()));
+                t.getColumns().getFirst().setPrefWidth(getFilenameWidth(t));
+                t.refresh();
+            });
+        });
         table.getSortOrder().add(filenameCol);
         table.setFocusTraversable(true);
         table.setSortPolicy(param -> {
@@ -201,7 +210,7 @@ public final class BrowserFileListComp extends SimpleRegionBuilder {
                 modeCol.setVisible(newValue.doubleValue() > 600);
             }
 
-            mtimeCol.setPrefWidth(newValue.doubleValue() == 0.0 || newValue.doubleValue() > 600 ? 150 : 110);
+            mtimeCol.setPrefWidth(getDateColumnWidth(newValue.doubleValue()));
             sizeCol.setPrefWidth(newValue.doubleValue() == 0.0 || newValue.doubleValue() > 600 ? 120 : 90);
 
             var width = getFilenameWidth(table);
@@ -209,7 +218,13 @@ public final class BrowserFileListComp extends SimpleRegionBuilder {
         });
     }
 
-    private double getFilenameWidth(TableView<?> tableView) {
+    private static double getDateColumnWidth(double tableWidth) {
+        var format = AppPrefs.get().fileBrowserDateFormat().getValue();
+        var width = (format != null ? format : FileBrowserDateFormat.COMPACT).getColumnWidth();
+        return tableWidth == 0.0 || tableWidth > 600 ? width : Math.min(width, 110);
+    }
+
+    private static double getFilenameWidth(TableView<?> tableView) {
         var sum = tableView.getColumns().stream()
                         .filter(tableColumn -> tableColumn.isVisible()
                                 && tableView.getColumns().indexOf(tableColumn) != 0)
@@ -279,18 +294,18 @@ public final class BrowserFileListComp extends SimpleRegionBuilder {
         });
 
         table.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
-            typedSelection.set("");
+            typedSelection.set(null);
             lastFail.set(null);
         });
 
         fileList.getFileSystemModel().getCurrentPath().addListener((observable, oldValue, newValue) -> {
-            typedSelection.set("");
+            typedSelection.set(null);
             lastFail.set(null);
         });
 
         table.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
             if (event.getCode() == KeyCode.ESCAPE) {
-                typedSelection.set("");
+                typedSelection.set(null);
                 lastFail.set(null);
             }
         });
@@ -307,16 +322,16 @@ public final class BrowserFileListComp extends SimpleRegionBuilder {
             return;
         }
 
-        if (typedSelection.get().isEmpty() && typed.equals(" ")) {
+        if (typedSelection.get() == null && typed.equals(" ")) {
             return;
         }
 
-        var updated = typedSelection.get() + typed;
+        var updated = (typedSelection.get() != null ? typedSelection.get() : "") + typed;
         var found = fileList.getShown().getValue().stream()
-                .filter(browserEntry -> browserEntry.getFileName().toLowerCase().startsWith(updated.toLowerCase()))
+                .filter(browserEntry -> browserEntry.getFileName().toLowerCase(Locale.ROOT).startsWith(updated.toLowerCase(Locale.ROOT)))
                 .findFirst();
         if (found.isEmpty()) {
-            if (typedSelection.get().isEmpty()) {
+            if (typedSelection.get() == null) {
                 return;
             }
 
@@ -327,7 +342,7 @@ public final class BrowserFileListComp extends SimpleRegionBuilder {
                 event.consume();
             } else {
                 lastType.set(null);
-                typedSelection.set("");
+                typedSelection.set(null);
                 table.getSelectionModel().clearSelection();
                 if (!recursive) {
                     updateTypedSelection(table, lastType, event, true);
@@ -564,11 +579,17 @@ public final class BrowserFileListComp extends SimpleRegionBuilder {
                                 .findFirst();
                         if (found.isPresent()) {
                             var index = table.getItems().indexOf(found.get());
-                            if (index != -1) {
+                            // The updated entry might have moved in the sort order, e.g. when sorting by date
+                            // Then the table order has to be fully updated to match the shown list
+                            if (index != -1 && index == n.indexOf(updatedEntry)) {
                                 table.refresh();
                                 table.getItems().set(index, updatedEntry);
+                                return;
                             }
-                            return;
+
+                            if (index == -1) {
+                                return;
+                            }
                         }
                     }
                 }
@@ -690,6 +711,10 @@ public final class BrowserFileListComp extends SimpleRegionBuilder {
 
     private static class FileSizeCell extends TableCell<BrowserEntry, String> {
 
+        public FileSizeCell() {
+            getStyleClass().add("file-detail-cell");
+        }
+
         @Override
         protected void updateItem(String fileSize, boolean empty) {
             super.updateItem(fileSize, empty);
@@ -742,16 +767,23 @@ public final class BrowserFileListComp extends SimpleRegionBuilder {
 
     private static class FileTimeCell extends TableCell<BrowserEntry, Instant> {
 
+        public FileTimeCell() {
+            getStyleClass().add("file-detail-cell");
+        }
+
         @Override
         protected void updateItem(Instant fileTime, boolean empty) {
             super.updateItem(fileTime, empty);
             if (empty) {
                 setText(null);
             } else {
+                var format = AppPrefs.get().fileBrowserDateFormat().getValue();
+                if (format == null) {
+                    format = FileBrowserDateFormat.COMPACT;
+                }
                 setText(
                         fileTime != null
-                                ? HumanReadableFormat.date(
-                                        fileTime.atZone(ZoneId.systemDefault()).toLocalDateTime())
+                                ? format.format(fileTime.atZone(ZoneId.systemDefault()).toLocalDateTime())
                                 : "");
             }
         }

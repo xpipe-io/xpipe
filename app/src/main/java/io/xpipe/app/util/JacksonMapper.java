@@ -15,6 +15,8 @@ import tools.jackson.databind.cfg.EnumFeature;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.jsontype.TypeSerializer;
 import tools.jackson.databind.module.SimpleModule;
+import tools.jackson.databind.ser.BeanPropertyWriter;
+import tools.jackson.databind.ser.ValueSerializerModifier;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -101,6 +103,26 @@ public class JacksonMapper {
                         gen.writeString("<secret>");
                     }
                 });
+                setSerializerModifier(new ValueSerializerModifier() {
+                    @Override
+                    public List<BeanPropertyWriter> changeProperties(
+                            SerializationConfig config,
+                            BeanDescription.Supplier beanDesc,
+                            List<BeanPropertyWriter> beanProperties) {
+                        for (var property : beanProperties) {
+                            if (property.getName().equalsIgnoreCase("secret")) {
+                                property.assignSerializer(new ValueSerializer<>() {
+                                    @Override
+                                    public void serialize(
+                                            Object value, JsonGenerator gen, SerializationContext context) {
+                                        gen.writeString("<secret>");
+                                    }
+                                });
+                            }
+                        }
+                        return beanProperties;
+                    }
+                });
                 super.setupModule(context);
             }
         });
@@ -133,6 +155,7 @@ public class JacksonMapper {
         return b.build();
     }
 
+    @ModuleLayerLoader.InitForCli
     public static class Loader implements ModuleLayerLoader {
 
         @Override
@@ -156,11 +179,6 @@ public class JacksonMapper {
             }
 
             INSTANCE = b.build();
-        }
-
-        @Override
-        public boolean initForCli() {
-            return true;
         }
     }
 }

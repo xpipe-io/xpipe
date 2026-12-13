@@ -44,6 +44,7 @@ public enum PredefinedScriptStore {
             .textSource(ScriptTextSource.InPlace.builder()
                     .text(file("git_config.sh"))
                     .build())
+            .shellScript(true)
             .runnableScript(true)
             .build()),
     SYSTEM_HEALTH_STATUS("System health status", () -> ScriptStore.builder()

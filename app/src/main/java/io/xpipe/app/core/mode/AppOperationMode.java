@@ -1,5 +1,6 @@
 package io.xpipe.app.core.mode;
 
+import io.xpipe.app.beacon.BeaconClientAotTrain;
 import io.xpipe.app.core.*;
 import io.xpipe.app.core.check.AppDebugModeCheck;
 import io.xpipe.app.core.window.AppMainWindow;
@@ -26,6 +27,7 @@ import lombok.SneakyThrows;
 import java.awt.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.security.Security;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
@@ -45,7 +47,7 @@ public abstract class AppOperationMode {
     private static boolean inShutdown;
 
     @Getter
-    private static boolean inShutdownHook;
+    private static volatile boolean inShutdownHook;
 
     private static AppOperationMode CURRENT = null;
 
@@ -58,18 +60,41 @@ public abstract class AppOperationMode {
     }
 
     public static void externalShutdown() {
+        // Set this even if a shutdown is already running.
+        // The platform thread might be blocked by the external shutdown from now on,
+        // e.g. when handling WM_ENDSESSION on Windows, so the running shutdown must not wait for it
+        inShutdownHook = true;
+
         // If we used System.exit(), we don't want to do this
-        if (AppOperationMode.isInShutdown()) {
+        if (isInShutdown()) {
             return;
         }
 
-        inShutdownHook = true;
         TrackEvent.info("Received SIGTERM externally");
-        AppOperationMode.shutdown(false);
+        shutdown(false);
+    }
+
+    // The default SecureRandom on Windows collects system entropy for its seeding, which is slow
+    // The Windows-PRNG uses the OS random number generator instead
+    // This has to happen before the first SecureRandom is created
+    public static void preferWindowsPrng() {
+        if (OsType.ofLocal() != OsType.WINDOWS) {
+            return;
+        }
+
+        var provider = Security.getProvider("SunMSCAPI");
+        if (provider == null) {
+            return;
+        }
+
+        Security.removeProvider(provider.getName());
+        Security.insertProviderAt(provider, 1);
     }
 
     private static void setup(String[] args) {
         try {
+            preferWindowsPrng();
+
             // Ugly, but we haven't initialized anything yet
             if (Boolean.getBoolean("io.xpipe.app.isDaemon")) {
                 // Only for handling SIGTERM
@@ -81,7 +106,7 @@ public abstract class AppOperationMode {
                 Thread.setDefaultUncaughtExceptionHandler((thread, ex) -> {
                     // It seems like a few exceptions are thrown in the quantum renderer
                     // when in shutdown. We can ignore these
-                    if (AppOperationMode.isInShutdown()
+                    if (isInShutdown()
                             && Platform.isFxApplicationThread()
                             && ex instanceof NullPointerException) {
                         return;
@@ -113,28 +138,34 @@ public abstract class AppOperationMode {
                     // GTK can send drag events in an unexpected order, nothing we can do about that
                     // See https://bugs.openjdk.org/browse/JDK-8165749
                     if (Platform.isFxApplicationThread()
-                            && ex.getClass() == RuntimeException.class
                             && ex.getStackTrace() != null
-                            && ex.getStackTrace().length > 0
-                            && ex.getStackTrace()[0].getClassName().equals("javafx.scene.Scene$DropTargetListener")) {
-                        ErrorEventFactory.fromThrowable(ex).expected().omit().handle();
-                        return;
+                            && ex.getStackTrace().length > 0) {
+                        var top = ex.getStackTrace()[0];
+                        var dropTargetError = ex.getClass() == RuntimeException.class
+                                && top.getClassName().equals("javafx.scene.Scene$DropTargetListener");
+                        var glassDragError = ex instanceof NullPointerException
+                                && top.getClassName().equals("com.sun.glass.ui.View")
+                                && top.getMethodName().startsWith("notifyDrag");
+                        if (dropTargetError || glassDragError) {
+                            ErrorEventFactory.fromThrowable(ex).expected().omit().handle();
+                            return;
+                        }
                     }
 
                     // Handle any startup uncaught errors
-                    if (AppOperationMode.isInStartup() && thread.threadId() == 1) {
+                    if (isInStartup() && thread.threadId() == 1) {
                         ex.printStackTrace();
-                        AppOperationMode.halt(1);
+                        halt(1);
                     }
 
                     // There are weird NPEs on macOS shutdowns without a stack trace
-                    if (AppOperationMode.isInShutdown() && (ex.getStackTrace() == null || ex.getStackTrace().length == 0) && OsType.ofLocal() == OsType.MACOS) {
+                    if (isInShutdown() && (ex.getStackTrace() == null || ex.getStackTrace().length == 0) && OsType.ofLocal() == OsType.MACOS) {
                         return;
                     }
 
                     if (ex instanceof OutOfMemoryError) {
                         ex.printStackTrace();
-                        AppOperationMode.halt(1);
+                        halt(1);
                     }
 
                     ErrorEventFactory.fromThrowable(ex).unhandled(true).build().handle();
@@ -158,20 +189,25 @@ public abstract class AppOperationMode {
                     // The original raw out stream is a private class
                     // designed to unblock carrier threads
                     // We want to keep this to retain all functionality
-                    var printStreamOut = (BufferedOutputStream) outField.get(System.out);
-                    var fdout = (FileOutputStream) outField.get(printStreamOut);
-                    var newStdout = new PrintStream(new BufferedOutputStream(fdout, 128), true, StandardCharsets.UTF_8);
-                    System.setProperty("stdout.encoding", "UTF-8");
-                    System.setOut(newStdout);
+                    // The streams can be replaced by a different layout, e.g. when running in a Gradle test worker
+                    if (outField.get(System.out) instanceof BufferedOutputStream printStreamOut
+                            && outField.get(printStreamOut) instanceof FileOutputStream fdout) {
+                        var newStdout =
+                                new PrintStream(new BufferedOutputStream(fdout, 128), true, StandardCharsets.UTF_8);
+                        System.setProperty("stdout.encoding", "UTF-8");
+                        System.setOut(newStdout);
+                    }
 
                     // The original raw err stream is a private class
                     // designed to unblock carrier threads
                     // We want to keep this to retain all functionality
-                    var printStreamErr = (BufferedOutputStream) outField.get(System.err);
-                    var fderr = (FileOutputStream) outField.get(printStreamErr);
-                    var newStderr = new PrintStream(new BufferedOutputStream(fderr, 128), true, StandardCharsets.UTF_8);
-                    System.setProperty("stderr.encoding", "UTF-8");
-                    System.setErr(newStderr);
+                    if (outField.get(System.err) instanceof BufferedOutputStream printStreamErr
+                            && outField.get(printStreamErr) instanceof FileOutputStream fderr) {
+                        var newStderr =
+                                new PrintStream(new BufferedOutputStream(fderr, 128), true, StandardCharsets.UTF_8);
+                        System.setProperty("stderr.encoding", "UTF-8");
+                        System.setErr(newStderr);
+                    }
 
                     // The stdin is a raw stream
                     System.setProperty("stdin.encoding", "UTF-8");
@@ -180,17 +216,31 @@ public abstract class AppOperationMode {
 
             AppProperties.init(args);
 
-            if (AppProperties.get().isCli()) {
+            // Only initialize what is needed as the elevated process must not work with user-writable locations
+            if (AppProperties.get().getRunMode() == AppRunMode.ELEVATED_EXEC) {
+                ModuleLayerLoader.loadAll(ModuleLayer.boot(), throwable -> throwable.printStackTrace());
+                ElevatedExecClient.runLoop();
+                halt(0);
+                return;
+            }
+
+            if (AppProperties.get().getRunMode().isCli()) {
                 ModuleLayerLoader.loadAll(ModuleLayer.boot(), throwable -> throwable.printStackTrace());
                 var cli = CliProvider.get();
                 if (cli == null) {
                     throw ExtensionException.corrupt("Missing cli module");
                 }
+                if (AppProperties.get().getRunMode().isAotTrain()) {
+                    try {
+                        BeaconClientAotTrain.run();
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                    }
+                    halt(0);
+                    return;
+                }
                 var r = cli.execute(
                         AppProperties.get().getArguments().getRawArgs().toArray(String[]::new));
-                if (AppProperties.get().isAotTrainMode()) {
-                    r = 0;
-                }
                 halt(r);
                 return;
             }
@@ -207,12 +257,13 @@ public abstract class AppOperationMode {
             AppExtensionManager.init();
             AppI18n.init();
             AppPrefs.initLocal();
+
             AppInstance.init();
             // Initialize early to load in parallel
             PlatformInit.init(false);
             ThreadHelper.runAsync(() -> {
                 PlatformInit.init(true);
-                AppMainWindow.init(AppOperationMode.getStartupMode() == XPipeDaemonMode.GUI);
+                AppMainWindow.init(getStartupMode() == XPipeDaemonMode.GUI);
                 AppSizeBreakpoints.init();
             });
             TrackEvent.info("Finished initial setup");
@@ -224,8 +275,8 @@ public abstract class AppOperationMode {
     public static XPipeDaemonMode getStartupMode() {
         var event = TrackEvent.withInfo("Startup mode determined");
 
-        if (AppProperties.get().isAotTrainMode()) {
-            event.tag("mode", "background").tag("reason", "aot").handle();
+        if (AppProperties.get().getRunMode().isUnattended()) {
+            event.tag("mode", "background").tag("reason", "unattended").handle();
             return XPipeDaemonMode.BACKGROUND;
         }
 
@@ -236,22 +287,28 @@ public abstract class AppOperationMode {
 
         var prop = AppProperties.get().getExplicitMode();
         if (prop != null) {
-            event.tag("mode", prop.getDisplayName())
-                    .tag("reason", "modePropertyPassed")
-                    .handle();
-            return prop;
+            return checkTraySupport(prop, event.tag("reason", "modePropertyPassed"));
         }
 
         if (AppPrefs.get() != null) {
             var pref = AppPrefs.get().startupBehaviour().getValue().getMode();
-            event.tag("mode", pref.getDisplayName())
-                    .tag("reason", "prefSetting")
-                    .handle();
-            return pref;
+            return checkTraySupport(pref, event.tag("reason", "prefSetting"));
         }
 
         event.tag("mode", "gui").tag("reason", "fallback").handle();
         return XPipeDaemonMode.GUI;
+    }
+
+    private static XPipeDaemonMode checkTraySupport(XPipeDaemonMode mode, TrackEvent.TrackEventBuilder event) {
+        // The tray can become unavailable after it was chosen, e.g. when started before the taskbar is ready.
+        // Fall back to the GUI so the user is not left without any window or tray icon
+        if (mode == XPipeDaemonMode.TRAY && !TRAY.isSupported()) {
+            event.tag("mode", "gui").tag("trayUnsupported", true).handle();
+            return XPipeDaemonMode.GUI;
+        }
+
+        event.tag("mode", mode.getDisplayName()).handle();
+        return mode;
     }
 
     public static void init(String[] args) {
@@ -259,11 +316,19 @@ public abstract class AppOperationMode {
         setup(args);
 
         try {
-            if (AppProperties.get().isAotTrainMode()) {
-                AppOperationMode.switchToSyncOrThrow(BACKGROUND);
+            if (AppProperties.get().getRunMode().isAotTrain()) {
+                switchToSyncOrThrow(BACKGROUND);
                 inStartup = false;
                 AppAotTrain.runTrainingMode();
-                AppOperationMode.shutdown(false);
+                shutdown(false);
+                return;
+            }
+
+            if (AppProperties.get().getRunMode() == AppRunMode.HEAP_ANALYSIS) {
+                switchToSyncOrThrow(BACKGROUND);
+                inStartup = false;
+                AppHeapAnalysis.run();
+                shutdown(false);
                 return;
             }
 
@@ -342,14 +407,14 @@ public abstract class AppOperationMode {
                 r.run();
             } catch (Throwable ex) {
                 ErrorEventFactory.fromThrowable(ex).handle();
-                AppOperationMode.halt(1);
+                halt(1);
             }
 
             // In case we perform any operations such as opening a terminal
             // give it some time to open while this process is still alive
             // Otherwise it might quit because the parent process is dead already
             ThreadHelper.sleep(500);
-            AppOperationMode.halt(0);
+            halt(0);
         };
 
         // Creates separate non daemon thread to force execution after shutdown even if current thread is a daemon
@@ -367,8 +432,12 @@ public abstract class AppOperationMode {
 
     public static void onWindowClose() {
         CloseBehaviour action;
-        if (AppPrefs.get() != null && !isInStartup() && !isInShutdown() && !CloseBehaviourDialog.showIfNeeded()) {
-            action = AppPrefs.get().closeBehaviour().getValue();
+        if (AppPrefs.get() != null && !isInStartup() && !isInShutdown()) {
+            var behaviour = CloseBehaviourDialog.queryBehaviour();
+            if (behaviour.isEmpty()) {
+                return;
+            }
+            action = behaviour.get();
         } else {
             action = CloseBehaviour.QUIT;
         }
@@ -381,12 +450,13 @@ public abstract class AppOperationMode {
     public static void shutdown(boolean hasError) {
         if (isInStartup()) {
             TrackEvent.info("Received shutdown request while in startup. Halting ...");
-            AppOperationMode.halt(1);
+            halt(1);
         }
 
+        // A repeated close request is intended as a force quit, even if a save or sync is still running
         if (isInShutdown()) {
             TrackEvent.info("Received shutdown request while in shutdown. Halting ...");
-            AppOperationMode.halt(1);
+            halt(1);
         }
 
         TrackEvent.info("Starting shutdown ...");
@@ -406,21 +476,28 @@ public abstract class AppOperationMode {
                     CURRENT.finalTeardown();
                 }
                 CURRENT = null;
+                if (AppProperties.get().getRunMode() == AppRunMode.HEAP_ANALYSIS) {
+                    AppHeapAnalysis.runAfterShutdown();
+                }
             } catch (Throwable t) {
                 ErrorEventFactory.fromThrowable(t).term().handle();
-                AppOperationMode.halt(1);
+                halt(1);
             }
 
-            AppOperationMode.halt(hasError ? 1 : 0);
+            halt(hasError ? 1 : 0);
         });
         thread.start();
 
         // Use a timer to always exit after some time in case we get stuck
-        var limit = !hasError && !AppProperties.get().isDevelopmentEnvironment() ? 25000 : Integer.MAX_VALUE;
+        var limit = !hasError
+                        && !AppProperties.get().isDevelopmentEnvironment()
+                        && AppProperties.get().getRunMode() != AppRunMode.HEAP_ANALYSIS
+                ? 25000
+                : Integer.MAX_VALUE;
         var exited = thread.join(Duration.ofMillis(limit));
         if (!exited) {
             TrackEvent.info("Shutdown took too long. Halting ...");
-            AppOperationMode.halt(1);
+            halt(1);
         }
     }
 

@@ -3,7 +3,7 @@ package io.xpipe.app.prefs;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.issue.TrackEvent;
 import io.xpipe.app.process.CommandBuilder;
-import io.xpipe.app.process.CommandSupport;
+import io.xpipe.app.process.ExecutableLookup;
 import io.xpipe.app.process.LocalShell;
 import io.xpipe.app.util.FilePath;
 import io.xpipe.app.util.OsType;
@@ -90,7 +90,7 @@ public class ExternalApplicationHelper {
                         throw ErrorEventFactory.expected(new IOException("Executable " + execFile + " does not exist"));
                     }
                 } else {
-                    CommandSupport.isInPathOrThrow(sc, exec);
+                    ExecutableLookup.isInPathOrThrow(sc, exec);
                 }
             }
 

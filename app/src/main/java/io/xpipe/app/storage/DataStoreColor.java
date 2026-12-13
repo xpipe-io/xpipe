@@ -11,11 +11,15 @@ import lombok.Getter;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Locale;
 
 @Getter
 public enum DataStoreColor {
     @JsonProperty("red")
     RED("red", "\uD83D\uDD34", Color.DARKRED),
+
+    @JsonProperty("orange")
+    ORANGE("orange", "\uD83D\uDFE0", Color.web("#CC6600")),
 
     @JsonProperty("yellow")
     YELLOW("yellow", "\uD83D\uDFE1", Color.web("#999922")),
@@ -81,6 +85,6 @@ public enum DataStoreColor {
 
     public String toHexString() {
         var value = terminalColor;
-        return "#" + (format(value.getRed()) + format(value.getGreen()) + format(value.getBlue())).toUpperCase();
+        return "#" + (format(value.getRed()) + format(value.getGreen()) + format(value.getBlue())).toUpperCase(Locale.ROOT);
     }
 }

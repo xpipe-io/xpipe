@@ -1,5 +1,6 @@
 package io.xpipe.app.webtop;
 
+import io.xpipe.app.agent.AgentProxyManager;
 import io.xpipe.app.core.AppInstallation;
 import io.xpipe.app.core.AppSystemInfo;
 import io.xpipe.app.issue.ErrorEventFactory;
@@ -58,6 +59,10 @@ public class WebtopAppListManager {
             INSTANCE.showDialogIfNeeded();
         });
 
+        AppPrefs.get().agent().addListener((observable, oldValue, newValue) -> {
+            INSTANCE.showDialogIfNeeded();
+        });
+
         GlobalTimer.scheduleUntil(Duration.ofSeconds(10), false, () -> {
             try {
                 INSTANCE.refreshInstalled();
@@ -74,14 +79,21 @@ public class WebtopAppListManager {
     private final Set<WebtopApp> selected = new LinkedHashSet<>();
 
     public boolean showDialogIfNeeded(WebtopApp app) {
+        // Callers asking for a specific app should only be blocked if that app is missing, not any other required app
+        if (app != null && (installed.contains(app) || !available.contains(app))) {
+            return false;
+        }
+
         var req = queryRequired();
         var l = new ArrayList<WebtopApp>();
         l.addAll(req);
         if (app != null && !l.contains(app)) {
             l.add(app);
         }
+        // Apps that are not part of this image can't be installed with the dialog
+        l.removeIf(webtopApp -> !available.contains(webtopApp));
         if (!installed.containsAll(l)) {
-            WebtopAppListDialog.show(l);
+            WebtopAppListDialog.show(l, app != null);
             return true;
         } else {
             return false;
@@ -133,37 +145,40 @@ public class WebtopAppListManager {
 
         var pwman = p.passwordManager().getValue();
         if (pwman != null) {
-            all.add(pwman.getRequiredWebtopApp());
+            all.addAll(pwman.getRequiredWebtopApps());
         }
 
         var multiplexer = p.terminalMultiplexer().getValue();
         if (multiplexer != null) {
-            all.add(multiplexer.getRequiredWebtopApp());
+            all.addAll(multiplexer.getRequiredWebtopApps());
         }
 
         var terminal = p.terminalType().getValue();
         if (terminal != null) {
-            all.add(terminal.getRequiredWebtopApp());
+            all.addAll(terminal.getRequiredWebtopApps());
         }
 
         var editor = p.externalEditor().getValue();
         if (editor != null) {
-            all.add(editor.getRequiredWebtopApp());
+            all.addAll(editor.getRequiredWebtopApps());
+        }
+
+        var agent = p.agent().getValue();
+        if (agent != null && !AgentProxyManager.isProxyConfigured()) {
+            all.addAll(agent.getRequiredWebtopApps());
         }
 
         try {
             var fromStores = DataStorage.get().getStoreEntries().stream()
                     .filter(entry -> entry.getValidity().isUsable())
-                    .map(entry -> entry.getProvider().getRequiredWebtopApp(entry))
-                    .filter(Objects::nonNull)
+                    .flatMap(entry -> entry.getProvider().getRequiredWebtopApps(entry).stream())
                     .toList();
             all.addAll(fromStores);
         } catch (Exception e) {
             // Guard against exceptions in provider method
             ErrorEventFactory.fromThrowable(e).handle();
         }
-
-        return all.stream().filter(webtopApp -> webtopApp != null).collect(Collectors.toCollection(LinkedHashSet::new));
+        return all;
     }
 
     private void load() throws Exception {
@@ -188,13 +203,9 @@ public class WebtopAppListManager {
         refreshSelected();
     }
 
-    public void install(List<WebtopApp> toInstall) throws Exception {
-        var remaining = new ArrayList<>(toInstall);
-        remaining.removeIf(webtopApp -> !available.contains(webtopApp));
-        remaining.removeAll(installed);
-        if (remaining.isEmpty()) {
-            return;
-        }
+    public void install(List<WebtopApp> requested) throws Exception {
+        var toInstall = new ArrayList<>(requested);
+        toInstall.removeIf(webtopApp -> !available.contains(webtopApp));
 
         var selectedDir = AppSystemInfo.ofCurrent().getUserHome().resolve(".xpipe", "webtop", "installed");
         Files.createDirectories(selectedDir);
@@ -215,10 +226,16 @@ public class WebtopAppListManager {
             this.selected.remove(webtopApp);
         }
 
+        var remaining = new ArrayList<>(toInstall);
+        remaining.removeAll(installed);
+        if (remaining.isEmpty()) {
+            return;
+        }
+
         var requiresRestart = remaining.stream().anyMatch(webtopApp -> webtopApp.isRequiresRestart());
         var command = "/apps/install.sh "
                 + remaining.stream().map(webtopApp -> webtopApp.getId()).collect(Collectors.joining(" "));
-        var exec = AppInstallation.ofCurrent().getCliExecutablePath();
+        var exec = "'" + AppInstallation.ofCurrent().getCliExecutablePath() + "'";
         var endCommand =
                 requiresRestart ? " && " + exec + " daemon stop --wait && " + exec + " open" : ";" + exec + " open";
 

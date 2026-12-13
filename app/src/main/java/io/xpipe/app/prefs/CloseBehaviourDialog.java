@@ -7,7 +7,6 @@ import io.xpipe.app.comp.base.ModalOverlay;
 import io.xpipe.app.comp.base.VerticalComp;
 import io.xpipe.app.core.AppCache;
 import io.xpipe.app.core.AppI18n;
-import io.xpipe.app.core.mode.AppOperationMode;
 
 import javafx.beans.property.Property;
 import javafx.beans.property.SimpleObjectProperty;
@@ -16,18 +15,15 @@ import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.VBox;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class CloseBehaviourDialog {
 
-    public static boolean showIfNeeded() {
-        if (AppOperationMode.isInShutdown()) {
-            return false;
-        }
-
+    public static Optional<CloseBehaviour> queryBehaviour() {
         boolean set = AppCache.getBoolean("closeBehaviourSet", false);
         if (set) {
-            return false;
+            return Optional.of(AppPrefs.get().closeBehaviour().getValue());
         }
 
         Property<CloseBehaviour> prop =
@@ -66,6 +62,6 @@ public class CloseBehaviourDialog {
             oked.set(true);
         }));
         modal.showAndWait();
-        return !oked.get();
+        return oked.get() ? Optional.of(prop.getValue()) : Optional.empty();
     }
 }

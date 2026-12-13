@@ -2,6 +2,7 @@ package io.xpipe.app.webtop;
 
 import io.xpipe.app.comp.SimpleRegionBuilder;
 import io.xpipe.app.comp.base.ModalOverlay;
+import io.xpipe.app.core.AppFontSizes;
 import io.xpipe.app.core.AppI18n;
 
 import javafx.geometry.Pos;
@@ -60,6 +61,7 @@ public class WebtopModeComp extends SimpleRegionBuilder {
         hbox.setAlignment(Pos.CENTER);
 
         hbox.getStyleClass().add("webtop-mode");
+        AppFontSizes.title(hbox);
 
         return hbox;
     }

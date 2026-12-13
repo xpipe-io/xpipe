@@ -1,7 +1,6 @@
 package io.xpipe.app.prefs;
 
 import io.xpipe.app.comp.BaseRegionBuilder;
-import io.xpipe.app.comp.base.ChoiceComp;
 import io.xpipe.app.comp.base.IntFieldComp;
 import io.xpipe.app.ext.ProcModuleProvider;
 import io.xpipe.app.platform.LabelGraphic;
@@ -23,27 +22,7 @@ public class SystemCategory extends AppPrefsCategory {
     public BaseRegionBuilder<?, ?> create() {
         var prefs = AppPrefs.get();
         var builder = new OptionsBuilder();
-        builder.title("applicationBehaviour")
-                .sub(new OptionsBuilder()
-                        .pref(prefs.startupBehaviour)
-                        .addComp(ChoiceComp.ofTranslatable(
-                                        prefs.startupBehaviour,
-                                        PrefsChoiceValue.getSupported(StartupBehaviour.class),
-                                        false)
-                                .maxWidth(getCompWidth()))
-                        .pref(prefs.closeBehaviour)
-                        .addComp(ChoiceComp.ofTranslatable(
-                                        prefs.closeBehaviour,
-                                        PrefsChoiceValue.getSupported(CloseBehaviour.class),
-                                        false)
-                                .maxWidth(getCompWidth()))
-                        .pref(prefs.hibernateBehaviour)
-                        .addComp(ChoiceComp.ofTranslatable(
-                                        prefs.hibernateBehaviour,
-                                        PrefsChoiceValue.getSupported(HibernateBehaviour.class),
-                                        true)
-                                .maxWidth(getCompWidth())))
-                .title("shells")
+        builder.title("shells")
                 .sub(new OptionsBuilder()
                         .pref(prefs.localShellDialect)
                         .addComp(

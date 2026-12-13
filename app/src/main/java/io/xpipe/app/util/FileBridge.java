@@ -68,8 +68,8 @@ public class FileBridge {
 
     private synchronized void handleWatchEvent(Path changed, WatchEvent.Kind<Path> kind) {
         if (kind == StandardWatchEventKinds.ENTRY_DELETE) {
+            // Editors that save via rename produce a delete followed by a create, so keep the entry
             event("Editor entry file " + changed.toString() + " has been removed");
-            removeForFile(changed);
             return;
         }
 
@@ -124,10 +124,6 @@ public class FileBridge {
         }
     }
 
-    private synchronized void removeForFile(Path file) {
-        openEntries.removeIf(es -> es.file.equals(file));
-    }
-
     private synchronized Optional<Entry> getForKey(Object node) {
         for (var es : openEntries) {
             if (es.key.equals(node)) {
@@ -158,6 +154,8 @@ public class FileBridge {
         if (ext.isPresent()) {
             var existingFile = ext.get().file;
             try {
+                // The OS might have cleaned up the temp directory in the meantime
+                FileUtils.forceMkdirParent(existingFile.toFile());
                 var input = inputSupplier.get();
                 try (var out = Files.newOutputStream(existingFile);
                         var in = input.open()) {

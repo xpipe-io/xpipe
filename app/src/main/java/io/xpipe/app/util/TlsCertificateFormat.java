@@ -23,7 +23,7 @@ public class TlsCertificateFormat {
 
         sb.append("\n  Issued By");
         if (selfSigned) {
-            sb.append("  [!] SELF-SIGNED — not trusted by any CA");
+            sb.append("  [!] SELF-SIGNED - not trusted by any CA");
         }
         sb.append("\n");
         if (!selfSigned) {
@@ -41,7 +41,7 @@ public class TlsCertificateFormat {
 
         if (now.isBefore(notBefore)) {
             sb.append("  [!] NOT YET VALID");
-        } else if (daysLeft < 0) {
+        } else if (now.isAfter(notAfter)) {
             sb.append("  [!] EXPIRED ").append(Math.abs(daysLeft)).append(" days ago");
         } else if (daysLeft <= 30) {
             sb.append("  [!] expires in ").append(daysLeft).append(" days");
@@ -116,7 +116,7 @@ public class TlsCertificateFormat {
             if (i >= len) {
                 break;
             }
-            String type = dn.substring(typeStart, i).trim().toUpperCase();
+            String type = dn.substring(typeStart, i).trim().toUpperCase(Locale.ROOT);
 
             do {
                 i++;

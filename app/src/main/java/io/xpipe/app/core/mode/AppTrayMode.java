@@ -12,7 +12,17 @@ public class AppTrayMode extends AppOperationMode {
 
     @Override
     public boolean isSupported() {
-        return OsType.ofLocal() == OsType.WINDOWS && Desktop.isDesktopSupported() && SystemTray.isSupported();
+        if (OsType.ofLocal() != OsType.WINDOWS) {
+            return false;
+        }
+
+        try {
+            return Desktop.isDesktopSupported() && SystemTray.isSupported();
+        } catch (LinkageError e) {
+            // The awt library can be blocked, e.g. by Windows application control
+            ErrorEventFactory.fromThrowable(e).discard().handle();
+            return false;
+        }
     }
 
     @Override
@@ -47,17 +57,18 @@ public class AppTrayMode extends AppOperationMode {
         }
     }
 
+    private final ErrorHandler errorHandler = new SyncErrorHandler(event -> {
+        new LogErrorHandler().handle(event);
+        // Check if tray initialization is finished
+        if (AppTray.get() != null) {
+            AppTray.get().getErrorHandler().handle(event);
+        }
+        ErrorAction.ignore().handle(event);
+    });
+
     @Override
     public ErrorHandler getErrorHandler() {
-        var log = new LogErrorHandler();
-        return new SyncErrorHandler(event -> {
-            // Check if tray initialization is finished
-            if (AppTray.get() != null) {
-                AppTray.get().getErrorHandler().handle(event);
-            }
-            log.handle(event);
-            ErrorAction.ignore().handle(event);
-        });
+        return errorHandler;
     }
 
     @Override

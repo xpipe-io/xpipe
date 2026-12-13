@@ -30,7 +30,7 @@
 }
 
 .sidebar-comp .icon-button-comp {
-    -fx-padding: 1.1em 0.85em;
+    -fx-padding: 16 12;
 }
 
 .sidebar-comp .sidebar-button:hover .indicator {

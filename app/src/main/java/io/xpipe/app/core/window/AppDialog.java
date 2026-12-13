@@ -5,6 +5,7 @@ import io.xpipe.app.comp.RegionBuilder;
 import io.xpipe.app.comp.base.ModalButton;
 import io.xpipe.app.comp.base.ModalOverlay;
 import io.xpipe.app.core.AppI18n;
+import io.xpipe.app.issue.TrackEvent;
 import io.xpipe.app.platform.PlatformInit;
 import io.xpipe.app.platform.PlatformThread;
 import io.xpipe.app.util.ThreadHelper;
@@ -19,14 +20,14 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.text.Text;
 import javafx.util.Duration;
 
-import lombok.Getter;
-
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class AppDialog {
+
+    // Each index up to this is bound to an overlay layer, overlays beyond it are queued until a slot is free
+    public static final int MAX_SHOWN_OVERLAYS = 6;
 
     private static final ObservableList<ModalOverlay> modalOverlays = FXCollections.observableArrayList();
 
@@ -91,12 +92,45 @@ public class AppDialog {
 
                 // Never shift indices of other overlays as each index is bound to an overlay layer
                 // Only trim trailing empty slots
-                modalOverlays.set(index, null);
+                var queuedIndex = -1;
+                if (index < MAX_SHOWN_OVERLAYS) {
+                    for (int i = MAX_SHOWN_OVERLAYS; i < modalOverlays.size(); i++) {
+                        if (modalOverlays.get(i) != null) {
+                            queuedIndex = i;
+                            break;
+                        }
+                    }
+                }
+
+                // Queued overlays are not bound to a layer yet, so they can be moved into the free slot
+                if (queuedIndex != -1) {
+                    modalOverlays.set(index, modalOverlays.get(queuedIndex));
+                    modalOverlays.remove(queuedIndex);
+                } else {
+                    modalOverlays.set(index, null);
+                }
                 while (!modalOverlays.isEmpty() && modalOverlays.getLast() == null) {
                     modalOverlays.removeLast();
                 }
             }
         });
+    }
+
+    private static void addOverlay(ModalOverlay o) {
+        if (modalOverlays.contains(o)) {
+            return;
+        }
+
+        // Appending keeps a new overlay on top, an empty slot is only used if it would not be shown otherwise
+        if (modalOverlays.size() >= MAX_SHOWN_OVERLAYS) {
+            var free = modalOverlays.subList(0, MAX_SHOWN_OVERLAYS).lastIndexOf(null);
+            if (free != -1) {
+                modalOverlays.set(free, o);
+                return;
+            }
+        }
+
+        modalOverlays.add(o);
     }
 
     public static void showAndWait(ModalOverlay o) {
@@ -110,9 +144,7 @@ public class AppDialog {
         if (!Platform.isFxApplicationThread()) {
             PlatformThread.runLaterIfNeededBlocking(() -> {
                 synchronized (modalOverlays) {
-                    if (!modalOverlays.contains(o)) {
-                        modalOverlays.add(o);
-                    }
+                    addOverlay(o);
                 }
             });
             if (wait) {
@@ -121,18 +153,18 @@ public class AppDialog {
             ThreadHelper.sleep(200);
         } else {
             var key = new Object();
+            // The nested loop might not have been entered, and exiting a loop that does not exist fails
+            var inNestedLoop = new AtomicBoolean();
             PlatformThread.runLaterIfNeededBlocking(() -> {
                 synchronized (modalOverlays) {
-                    if (!modalOverlays.contains(o)) {
-                        modalOverlays.add(o);
-                    }
+                    addOverlay(o);
                     modalOverlays.addListener(new ListChangeListener<>() {
                         @Override
                         public void onChanged(Change<? extends ModalOverlay> c) {
                             if (!c.getList().contains(o)) {
                                 var transition = new PauseTransition(Duration.millis(200));
                                 transition.setOnFinished(e -> {
-                                    if (wait) {
+                                    if (inNestedLoop.get()) {
                                         PlatformThread.exitNestedEventLoop(key);
                                     }
                                 });
@@ -144,8 +176,18 @@ public class AppDialog {
                 }
             });
             if (wait) {
-                PlatformThread.enterNestedEventLoop(key);
-                waitForDialogClose(o);
+                // Busy waiting on the platform thread would block the dialog from ever closing
+                if (!Platform.canStartNestedEventLoop()) {
+                    TrackEvent.warn("Unable to wait for dialog close as no nested event loop can be started");
+                    return;
+                }
+
+                inNestedLoop.set(true);
+                try {
+                    PlatformThread.enterNestedEventLoop(key);
+                } finally {
+                    inNestedLoop.set(false);
+                }
             }
         }
     }

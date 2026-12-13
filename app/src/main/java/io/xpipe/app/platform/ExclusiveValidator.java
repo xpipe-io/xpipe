@@ -43,6 +43,11 @@ public final class ExclusiveValidator<T> implements Validator {
     }
 
     @Override
+    public List<Check> getFailedChecks() {
+        return get().getFailedChecks();
+    }
+
+    @Override
     public ObservableValue<ValidationResult> validationResultProperty() {
         var bindingMap = new LinkedHashMap<T, ObservableValue<ValidationResult>>();
         validators.forEach((k, v) -> {
@@ -77,7 +82,7 @@ public final class ExclusiveValidator<T> implements Validator {
         return Bindings.createBooleanBinding(
                 () -> {
                     var v = bindingMap.get(obs.getValue());
-                    return v != null ? v.getValue() : null;
+                    return v != null && v.get();
                 },
                 observables);
     }

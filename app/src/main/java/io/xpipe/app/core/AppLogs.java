@@ -26,6 +26,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoField;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
@@ -34,10 +35,15 @@ public class AppLogs {
 
     public static final List<String> LOG_LEVELS = List.of("error", "warn", "info", "debug", "trace");
 
-    private static final DateTimeFormatter NAME_FORMATTER =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss").withZone(ZoneId.systemDefault());
-    private static final DateTimeFormatter MESSAGE_FORMATTER =
-            DateTimeFormatter.ofPattern("HH:mm:ss:SSS").withZone(ZoneId.systemDefault());
+    // Resolving the system time zone loads the time zone database, which is slow
+    // A holder class keeps this out of the AppLogs class initialization,
+    // e.g. when the CLI only calls teardown() on exit without ever having initialized the logs
+    private static final class Formatters {
+        private static final DateTimeFormatter NAME =
+                DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss").withZone(ZoneId.systemDefault());
+        private static final DateTimeFormatter MESSAGE =
+                DateTimeFormatter.ofPattern("HH:mm:ss:SSS").withZone(ZoneId.systemDefault());
+    }
 
     private static AppLogs INSTANCE;
 
@@ -106,7 +112,7 @@ public class AppLogs {
         }
 
         var now = Instant.now();
-        var name = NAME_FORMATTER.format(now);
+        var name = Formatters.NAME.format(now);
         Path usedLogsDir = logDir.resolve(name);
 
         // When two instances are being launched within the same second, add milliseconds
@@ -237,7 +243,7 @@ public class AppLogs {
     }
 
     private synchronized void logSysOut(TrackEvent event) {
-        var time = MESSAGE_FORMATTER.format(event.getInstant());
+        var time = Formatters.MESSAGE.format(event.getInstant());
         var string =
                 new StringBuilder(time).append(" - ").append(event.getType()).append(": ");
         string.append(event);
@@ -246,7 +252,7 @@ public class AppLogs {
     }
 
     private void logToFile(TrackEvent event) {
-        var time = MESSAGE_FORMATTER.format(event.getInstant());
+        var time = Formatters.MESSAGE.format(event.getInstant());
         var string =
                 new StringBuilder(time).append(" - ").append(event.getType()).append(": ");
         string.append(event);
@@ -334,7 +340,7 @@ public class AppLogs {
                 }
             }
             TrackEvent.builder()
-                    .type(level.toString().toLowerCase())
+                    .type(level.toString().toLowerCase(Locale.ROOT))
                     .message(msg)
                     .build()
                     .handle();

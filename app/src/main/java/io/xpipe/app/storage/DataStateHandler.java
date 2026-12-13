@@ -79,9 +79,6 @@ public class DataStateHandler {
         var r = entry.get().getStoreCache().get(key);
         if (r == null) {
             r = def.get();
-
-            // TODO: Do we need to set the cache?
-            // entry.get().setStoreCache(key, r);
         }
         return c.cast(r);
     }

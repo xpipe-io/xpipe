@@ -4,6 +4,7 @@ import lombok.Getter;
 
 import java.util.Arrays;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Getter
 public class ProcessOutputException extends Exception {
@@ -37,23 +38,20 @@ public class ProcessOutputException extends Exception {
 
     @Override
     public String getMessage() {
-        if (prefix == null && suffix == null && "".equals(output)) {
-            return null;
-        }
-
-        var messagePrefix = prefix != null ? prefix + "\n\n" : "";
-        var messageSuffix = suffix != null ? "\n\n" + suffix : "";
-        var message = messagePrefix + output + messageSuffix;
-        return message;
+        // Empty parts would otherwise leave blank lines between the others
+        var parts = Stream.of(prefix, output, suffix)
+                .filter(s -> s != null && !s.isBlank())
+                .toList();
+        return parts.isEmpty() ? null : String.join("\n\n", parts);
     }
 
     public static ProcessOutputException withPrefix(String customPrefix, ProcessOutputException ex) {
-        var joined = customPrefix + (ex.prefix != null ? "\n" + ex.prefix : "");
+        var joined = customPrefix + (ex.prefix != null ? "\n\n" + ex.prefix : "");
         return new ProcessOutputException(ex.getCommand(), ex.getExitCode(), ex.getOutput(), joined, ex.suffix, ex);
     }
 
     public static ProcessOutputException withSuffix(String customSuffix, ProcessOutputException ex) {
-        var joined = (ex.suffix != null ? ex.suffix + "\n" : "") + customSuffix;
+        var joined = (ex.suffix != null ? ex.suffix + "\n\n" : "") + customSuffix;
         return new ProcessOutputException(ex.getCommand(), ex.getExitCode(), ex.getOutput(), ex.prefix, joined, ex);
     }
 

@@ -8,6 +8,7 @@ import io.xpipe.app.hub.list.StoreListChoiceComp;
 import io.xpipe.app.hub.list.StoreViewState;
 import io.xpipe.app.hub.section.StoreSection;
 import io.xpipe.app.issue.ErrorEventFactory;
+import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.OptionsBuilder;
 import io.xpipe.app.platform.OptionsChoiceBuilder;
 import io.xpipe.app.platform.Validator;
@@ -41,9 +42,9 @@ public class ScriptStoreProvider implements DataStoreProvider {
 
         EnabledStoreState initialState = sec.getWrapper().getEntry().getStorePersistentState();
         var enabled = new SimpleBooleanProperty(initialState.isEnabled());
-        sec.getWrapper().getPersistentState().subscribe((newValue) -> {
+        Listeners.subscribeWeak(enabled, sec.getWrapper().getPersistentState(), (e, ignored) -> {
             EnabledStoreState s = sec.getWrapper().getEntry().getStorePersistentState();
-            enabled.set(s.isEnabled());
+            e.set(s.isEnabled());
         });
 
         var toggle = StoreToggleComp.<StatefulDataStore<EnabledStoreState>>enableToggle(
@@ -63,14 +64,6 @@ public class ScriptStoreProvider implements DataStoreProvider {
                     }
                 });
         toggle.describe(d -> d.nameKey("toggleEnabled"));
-
-        //        var checkbox = new CheckBoxComp(enabled, null, null);
-        //        checkbox.describe(d -> d.nameKey("toggleEnabled"));
-        //        enabled.addListener((observable, oldValue, newValue) -> {
-        //            ScriptStore st = sec.getWrapper().getEntry().getStore().asNeeded();
-        //            var state = st.getState().toBuilder().enabled(newValue).build();
-        //            st.setState(state);
-        //        });
 
         return StoreEntryComp.create(sec, toggle, preferLarge);
     }
@@ -208,12 +201,12 @@ public class ScriptStoreProvider implements DataStoreProvider {
                 : null;
         var runnable = st.isRunnableScript() ? AppI18n.get("hub") : null;
         return StoreEntryInformation.of(
-                StoreEntryBadge.ofFile(st.getTextSource().toLocationSummary()),
                 StoreEntryBadge.ofSetting(shell),
                 StoreEntryBadge.ofSetting(init),
                 StoreEntryBadge.ofSetting(file),
                 StoreEntryBadge.ofSetting(runnable),
-                StoreEntryBadge.ofFile(name));
+                StoreEntryBadge.ofFile(name),
+                StoreEntryBadge.ofFile(st.getTextSource().toLocationSummary()));
     }
 
     private Optional<String> getShellSessionScriptName(StoreEntryWrapper wrapper) {

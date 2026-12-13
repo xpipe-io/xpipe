@@ -16,7 +16,7 @@ public class StoreChangeConfirmation {
         // Children are deleted as well, they might be in other categories
         var affected = entries.stream()
                 .flatMap(e -> {
-                    var all = new ArrayList<DataStoreEntry>(DataStorage.get().getDeepStoreChildren(e));
+                    var all = new ArrayList<>(DataStorage.get().getDeepStoreChildren(e));
                     all.addFirst(e);
                     return all.stream();
                 })

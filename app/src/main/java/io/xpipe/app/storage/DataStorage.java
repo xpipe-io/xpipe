@@ -51,6 +51,7 @@ public abstract class DataStorage {
     private final Map<DataStore, DataStoreEntry> identityStoreEntryMapCache = new IdentityHashMap<>();
     private final Map<DataStore, DataStoreEntry> storeEntryMapCache = new HashMap<>();
     private final Map<DataStore, DataStore> storeMoveCache = new IdentityHashMap<>();
+    private final Map<UUID, DataStoreEntry> storeEntryUuidCache = new ConcurrentHashMap<>();
     private final Map<DataStoreEntry, Collection<DataStoreEntryRef<?>>> storeDependencyCache = new HashMap<>();
 
     @Getter
@@ -89,11 +90,12 @@ public abstract class DataStorage {
             return;
         }
 
+        // Keep the instance until the end of the teardown as other components might still access it
         INSTANCE.dispose();
+    }
 
-        // We want to keep the storage for all dependent instances
-        // that might still refer to it after the reset
-        // INSTANCE = null;
+    public static void release() {
+        INSTANCE = null;
     }
 
     public static DataStorage get() {
@@ -227,7 +229,7 @@ public abstract class DataStorage {
                 var cat = DataStoreCategory.createNew(
                         ALL_IDENTITIES_CATEGORY_UUID, SYNCED_IDENTITIES_CATEGORY_UUID, "Synced");
                 cat.setDirectory(categoriesDir.resolve(SYNCED_IDENTITIES_CATEGORY_UUID.toString()));
-                cat.setConfig(cat.getConfig().withSync(true));
+                cat.setConfig(cat.getConfig().toBuilder().sync(true).build());
                 storeCategories.add(cat);
             } else {
                 sharedIdentities.get().setParentCategory(ALL_IDENTITIES_CATEGORY_UUID);
@@ -406,8 +408,13 @@ public abstract class DataStorage {
     public void updateEntry(DataStoreEntry entry, DataStoreEntry newEntry, boolean modified) {
         var state = entry.getStorePersistentState();
         var nState = newEntry.getStorePersistentState();
-        if (state != null && nState != null) {
-            var updatedState = state.mergeCopy(nState);
+        // If the store type changed, the old state is of a different class and can't be merged
+        if (state != null && nState != null && state.getClass() == nState.getClass()) {
+            // An edited entry starts out with the default state, which carries no information
+            // and would otherwise overwrite discovered values in the merge
+            var isDefault = newEntry.getStore() instanceof StatefulDataStore<?> sds
+                    && nState.equals(sds.createDefaultState());
+            var updatedState = isDefault ? state : state.mergeCopy(nState);
             newEntry.setStorePersistentState(updatedState);
         }
 
@@ -429,15 +436,6 @@ public abstract class DataStorage {
             listeners.forEach(storageListener -> storageListener.onStoreRemove(toRemove));
         }
 
-        if (entry.getStore() != null) {
-            synchronized (identityStoreEntryMapCache) {
-                identityStoreEntryMapCache.remove(entry.getStore());
-            }
-            synchronized (storeEntryMapCache) {
-                storeEntryMapCache.remove(entry.getStore());
-            }
-        }
-
         var categoryChanged = !entry.getCategoryUuid().equals(newEntry.getCategoryUuid());
 
         if (entry.getStore() != null && newEntry.getStore() != null && newEntry.getStore() != entry.getStore()) {
@@ -446,6 +444,7 @@ public abstract class DataStorage {
             }
         }
         entry.applyChanges(newEntry, modified);
+        removeFromStoreLookupCaches(entry);
 
         synchronized (storeDependencyCache) {
             storeDependencyCache.clear();
@@ -493,10 +492,10 @@ public abstract class DataStorage {
         var cat = DataStorage.get()
                 .getStoreCategoryIfPresent(entry.getCategoryUuid())
                 .orElseThrow();
-        var inSynced = DataStorage.get().getCategoryParentHierarchy(cat).stream()
+        var inLocal = DataStorage.get().getCategoryParentHierarchy(cat).stream()
                 .anyMatch(dataStoreCategory ->
                         dataStoreCategory.getUuid().equals(DataStorage.LOCAL_IDENTITIES_CATEGORY_UUID));
-        return inSynced;
+        return inLocal;
     }
 
     public boolean isInSyncedIdentities(DataStoreEntry entry) {
@@ -568,6 +567,7 @@ public abstract class DataStorage {
             }
         }
         entry.setStoreInternal(store, false);
+        removeFromStoreLookupCaches(entry);
 
         synchronized (storeDependencyCache) {
             storeDependencyCache.clear();
@@ -731,6 +731,10 @@ public abstract class DataStorage {
             return;
         }
 
+        if (getCategoryParentHierarchy(newParent).contains(cat)) {
+            return;
+        }
+
         cat.setParentCategory(newParent.getUuid());
         listeners.forEach(storageListener -> storageListener.onCategoryListUpdate());
         listeners.forEach(storageListener -> storageListener.onStoreListUpdate());
@@ -847,7 +851,8 @@ public abstract class DataStorage {
 
             DataStore merged = ((FixedChildStore) pair.getKey().getStore())
                     .merge(pair.getValue().getStore().asNeeded());
-            var mergedStoreChanged = pair.getKey().getStore() != merged;
+            var mergedStoreChanged =
+                    merged != null && !merged.equals(pair.getKey().getStore());
 
             var nameChanged =
                     shouldUpdateChildrenStoreName(pair.getKey(), pair.getValue().get());
@@ -877,7 +882,7 @@ public abstract class DataStorage {
             return false;
         }
 
-        if (!newChildren.isEmpty()) {
+        if (!newChildren.isEmpty() && (!toAdd.isEmpty() || !toRemove.isEmpty())) {
             e.setExpanded(true);
         }
         var shouldTriggerSave = new AtomicBoolean(!toRemove.isEmpty() || !toAdd.isEmpty());
@@ -994,12 +999,7 @@ public abstract class DataStorage {
         for (var td : toDelete) {
             finalizeWithDependencies(td);
             this.storeEntriesSet.remove(td);
-            synchronized (identityStoreEntryMapCache) {
-                identityStoreEntryMapCache.remove(td.getStore());
-            }
-            synchronized (storeEntryMapCache) {
-                storeEntryMapCache.remove(td.getStore());
-            }
+            removeFromStoreLookupCaches(td);
             synchronized (storeDependencyCache) {
                 storeDependencyCache.remove(td);
             }
@@ -1134,13 +1134,9 @@ public abstract class DataStorage {
             return f.get();
         }
 
-        var categoryId = related != null ? related.getCategoryUuid() : selectedCategory.getUuid();
-        var provider = DataStoreProvider.byStore(store);
-        if (provider != null) {
-            categoryId = provider.getTargetCategory(store, categoryId);
-        }
-
-        var e = DataStoreEntry.createNew(UUID.randomUUID(), categoryId, name, store);
+        var category = getTargetCategory(
+                DataStoreProvider.byStore(store), store, related != null ? related.getCategoryUuid() : null);
+        var e = DataStoreEntry.createNew(UUID.randomUUID(), category.getUuid(), name, store);
         addStoreEntryIfNotPresent(e);
         return e;
     }
@@ -1152,12 +1148,7 @@ public abstract class DataStorage {
 
         finalizeWithDependencies(entry);
         this.storeEntries.remove(entry);
-        synchronized (identityStoreEntryMapCache) {
-            identityStoreEntryMapCache.remove(entry.getStore());
-        }
-        synchronized (storeEntryMapCache) {
-            storeEntryMapCache.remove(entry.getStore());
-        }
+        removeFromStoreLookupCaches(entry);
         getDefaultDisplayParent(entry).ifPresent(p -> p.setChildrenCache(null));
         deleteStoreEntryFromDisk(entry);
         this.listeners.forEach(l -> l.onStoreRemove(entry));
@@ -1210,6 +1201,11 @@ public abstract class DataStorage {
             }
         } else {
             toDelete.add(cat);
+            for (DataStoreCategory other : getStoreCategories()) {
+                if (cat.getUuid().equals(other.getParentCategory())) {
+                    other.setParentCategory(cat.getParentCategory());
+                }
+            }
         }
 
         // Delete bottom ones first, then move up
@@ -1237,6 +1233,9 @@ public abstract class DataStorage {
             deleteStoreCategoryFromDisk(delCat);
         }
 
+        if (!deleteChildren) {
+            listeners.forEach(storageListener -> storageListener.onCategoryListUpdate());
+        }
         saveAsync();
     }
 
@@ -1512,13 +1511,13 @@ public abstract class DataStorage {
 
     public StorePath getStorePath(DataStoreEntry entry) {
         return StorePath.create(getStoreParentHierarchy(entry).stream()
-                .map(e -> e.getName().toLowerCase().replaceAll("/", "_"))
+                .map(e -> e.getName().toLowerCase(Locale.ROOT).replaceAll("/", "_"))
                 .toArray(String[]::new));
     }
 
     public StorePath getStorePath(DataStoreCategory entry) {
         return StorePath.create(getCategoryParentHierarchy(entry).stream()
-                .map(e -> e.getName().toLowerCase().replaceAll("/", "_"))
+                .map(e -> e.getName().toLowerCase(Locale.ROOT).replaceAll("/", "_"))
                 .toArray(String[]::new));
     }
 
@@ -1539,6 +1538,17 @@ public abstract class DataStorage {
         }
 
         return Optional.empty();
+    }
+
+    protected void removeFromStoreLookupCaches(DataStoreEntry entry) {
+        // Remove by value as the cached keys might be older store instances of the entry
+        synchronized (identityStoreEntryMapCache) {
+            identityStoreEntryMapCache.values().removeIf(e -> e.equals(entry));
+        }
+        synchronized (storeEntryMapCache) {
+            storeEntryMapCache.values().removeIf(e -> e.equals(entry));
+        }
+        storeEntryUuidCache.remove(entry.getUuid());
     }
 
     public Optional<DataStoreEntry> getStoreEntryIfPresent(@NonNull DataStore store, boolean identityOnly) {
@@ -1589,15 +1599,42 @@ public abstract class DataStorage {
     }
 
     public DataStoreCategory getRootCategory(DataStoreCategory category) {
-        DataStoreCategory last = category;
-        DataStoreCategory p = category;
-        while ((p = DataStorage.get()
-                        .getStoreCategoryIfPresent(p.getParentCategory())
-                        .orElse(null))
-                != null) {
-            last = p;
+        var hierarchy = getCategoryParentHierarchy(category);
+        return hierarchy.getFirst();
+    }
+
+    public DataStoreCategory getTargetCategory(DataStoreProvider provider, DataStore store, UUID baseCategory) {
+        var targetCategory = baseCategory != null ? baseCategory : selectedCategory.getUuid();
+        var rootCategory = getRootCategory(
+                getStoreCategoryIfPresent(targetCategory).orElse(getAllConnectionsCategory()));
+
+        // Don't put it in the wrong root category
+        if (provider != null
+                && provider.getCreationCategory() != null
+                && !provider.getCreationCategory().getCategory().equals(rootCategory.getUuid())) {
+            targetCategory = provider.getCreationCategory().getCategory();
         }
-        return last;
+
+        // Don't use the all connections category
+        if (targetCategory.equals(getAllConnectionsCategory().getUuid())) {
+            targetCategory = getDefaultConnectionsCategory().getUuid();
+        }
+
+        // Don't use the all scripts category
+        if (targetCategory.equals(getAllScriptsCategory().getUuid())) {
+            targetCategory = CUSTOM_SCRIPTS_CATEGORY_UUID;
+        }
+
+        // Don't use the all identities category
+        if (targetCategory.equals(getAllIdentitiesCategory().getUuid())) {
+            targetCategory = LOCAL_IDENTITIES_CATEGORY_UUID;
+        }
+
+        // Custom category stuff
+        if (provider != null) {
+            targetCategory = provider.getTargetCategory(store, targetCategory);
+        }
+        return getStoreCategoryIfPresent(targetCategory).orElseThrow();
     }
 
     public DataStoreCategory getStoreCategory(DataStoreEntry entry) {
@@ -1651,7 +1688,26 @@ public abstract class DataStorage {
     }
 
     public Optional<DataStoreEntry> getStoreEntryIfPresent(UUID id) {
-        return storeEntriesSet.stream().filter(e -> e.getUuid().equals(id)).findAny();
+        if (id == null) {
+            return Optional.empty();
+        }
+
+        // Entries are equal by uuid, so a cached entry works as a lookup key even if it was replaced or removed
+        var cached = storeEntryUuidCache.get(id);
+        if (cached != null) {
+            var current = storeEntries.get(cached);
+            if (current != null) {
+                return Optional.of(current);
+            }
+        }
+
+        var found = storeEntriesSet.stream().filter(e -> e.getUuid().equals(id)).findAny();
+        if (found.isPresent()) {
+            storeEntryUuidCache.put(id, found.get());
+        } else {
+            storeEntryUuidCache.remove(id);
+        }
+        return found;
     }
 
     public Set<DataStoreEntry> getStoreEntries() {

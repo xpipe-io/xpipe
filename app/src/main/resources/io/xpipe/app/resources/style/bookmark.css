@@ -37,9 +37,9 @@
 }
 
 .bookmarks-header {
-    -fx-min-height: 2.8em;
-    -fx-pref-height: 2.8em;
-    -fx-max-height: 2.8em;
+    -fx-min-height: 43;
+    -fx-pref-height: 43;
+    -fx-max-height: 43;
     -fx-padding: 6 6 6 4;
 }
 

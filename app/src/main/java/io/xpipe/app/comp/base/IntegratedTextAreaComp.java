@@ -28,19 +28,16 @@ import lombok.Value;
 public class IntegratedTextAreaComp extends RegionStructureBuilder<AnchorPane, IntegratedTextAreaComp.Structure> {
 
     private final Property<String> value;
-    private final boolean lazy;
     private final String identifier;
     private final ObservableValue<String> fileType;
     private final boolean fitHeight;
 
     public IntegratedTextAreaComp(
             Property<String> value,
-            boolean lazy,
             String identifier,
             ObservableValue<String> fileType,
             boolean fitHeight) {
         this.value = value;
-        this.lazy = lazy;
         this.identifier = identifier;
         this.fileType = fileType;
         this.fitHeight = fitHeight;
@@ -70,7 +67,7 @@ public class IntegratedTextAreaComp extends RegionStructureBuilder<AnchorPane, I
         string.addListener((observable, oldValue, newValue) -> {
             value.setValue(newValue != null ? new ShellScript(newValue) : null);
         });
-        var i = new IntegratedTextAreaComp(string, false, "script", fileType, fitHeight);
+        var i = new IntegratedTextAreaComp(string, "script", fileType, fitHeight);
         return i;
     }
 
@@ -92,7 +89,7 @@ public class IntegratedTextAreaComp extends RegionStructureBuilder<AnchorPane, I
 
     @Override
     public Structure createBase() {
-        var textArea = new TextAreaComp(value, lazy);
+        var textArea = new TextAreaComp(value);
         textArea.applyStructure(struc -> {
             struc.getTextArea()
                     .prefRowCountProperty()

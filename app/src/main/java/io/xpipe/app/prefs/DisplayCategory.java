@@ -2,17 +2,20 @@ package io.xpipe.app.prefs;
 
 import io.xpipe.app.comp.BaseRegionBuilder;
 import io.xpipe.app.comp.RegionBuilder;
+import io.xpipe.app.comp.base.ChoiceComp;
 import io.xpipe.app.comp.base.IntFieldComp;
 import io.xpipe.app.platform.LabelGraphic;
 import io.xpipe.app.platform.OptionsBuilder;
 import io.xpipe.app.update.AppDistributionType;
 import io.xpipe.app.util.OsType;
 
-import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.scene.control.Slider;
 
 import atlantafx.base.controls.ProgressSliderSkin;
 import atlantafx.base.theme.Styles;
+
+import java.util.List;
 
 public class DisplayCategory extends AppPrefsCategory {
 
@@ -41,7 +44,11 @@ public class DisplayCategory extends AppPrefsCategory {
                                     struc.setPromptText("100");
                                 }),
                                 prefs.uiScale)
-                        .hide(new SimpleBooleanProperty(OsType.ofLocal() == OsType.MACOS))
+                        .hide(new ReadOnlyBooleanWrapper(OsType.ofLocal() == OsType.MACOS
+                                || AppDistributionType.get() == AppDistributionType.WEBTOP))
+                        .pref(prefs.sidebarLocation)
+                        .addComp(ChoiceComp.ofTranslatable(prefs.sidebarLocation, List.of(SidebarLocation.RIGHT, SidebarLocation.LEFT), false)
+                                .maxWidth(400))
                         .pref(prefs.useSystemFont)
                         .addToggle(prefs.useSystemFont)
                         .pref(prefs.censorMode)
@@ -57,7 +64,10 @@ public class DisplayCategory extends AppPrefsCategory {
                                 RegionBuilder.of(() -> {
                                             var s = new Slider(0.3, 1.0, prefs.windowOpacity.get());
                                             s.getStyleClass().add(Styles.SMALL);
-                                            prefs.windowOpacity.bind(s.valueProperty());
+                                            // Don't bind, the prefs would retain the slider
+                                            s.valueProperty().addListener((obs, o, n) -> {
+                                                prefs.windowOpacity.set(n.doubleValue());
+                                            });
                                             s.setSkin(new ProgressSliderSkin(s));
                                             return s;
                                         })
@@ -67,6 +77,26 @@ public class DisplayCategory extends AppPrefsCategory {
                         .addToggle(prefs.saveWindowLocation)
                         .pref(prefs.focusWindowOnNotifications)
                         .addToggle(prefs.focusWindowOnNotifications))
+                .title("applicationBehaviour")
+                .sub(new OptionsBuilder()
+                        .pref(prefs.startupBehaviour)
+                        .addComp(ChoiceComp.ofTranslatable(
+                                        prefs.startupBehaviour,
+                                        PrefsChoiceValue.getSupported(StartupBehaviour.class),
+                                        false)
+                                .maxWidth(getCompWidth()))
+                        .pref(prefs.closeBehaviour)
+                        .addComp(ChoiceComp.ofTranslatable(
+                                        prefs.closeBehaviour,
+                                        PrefsChoiceValue.getSupported(CloseBehaviour.class),
+                                        false)
+                                .maxWidth(getCompWidth()))
+                        .pref(prefs.hibernateBehaviour)
+                        .addComp(ChoiceComp.ofTranslatable(
+                                        prefs.hibernateBehaviour,
+                                        PrefsChoiceValue.getSupported(HibernateBehaviour.class),
+                                        true)
+                                .maxWidth(getCompWidth())))
                 .buildComp();
     }
 }

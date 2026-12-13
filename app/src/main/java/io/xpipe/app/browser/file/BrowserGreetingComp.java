@@ -4,6 +4,7 @@ import io.xpipe.app.comp.SimpleRegionBuilder;
 import io.xpipe.app.core.AppFontSizes;
 import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.core.AppLayoutModel;
+import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.PlatformThread;
 
 import javafx.scene.control.Label;
@@ -18,9 +19,14 @@ public class BrowserGreetingComp extends SimpleRegionBuilder {
     @Override
     protected Region createSimple() {
         var r = new Label(getText());
-        AppLayoutModel.get().getSelected().addListener((observableValue, entry, t1) -> {
+        Listeners.listenWeak(r, AppLayoutModel.get().getSelected(), (label, ignored) -> {
             PlatformThread.runLaterIfNeeded(() -> {
-                r.setText(getText());
+                label.setText(getText());
+            });
+        });
+        Listeners.listenWeak(r, AppI18n.activeLanguage(), (label, ignored) -> {
+            PlatformThread.runLaterIfNeeded(() -> {
+                label.setText(getText());
             });
         });
         AppFontSizes.title(r);

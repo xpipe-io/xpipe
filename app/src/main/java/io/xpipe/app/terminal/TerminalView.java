@@ -12,6 +12,7 @@ import io.xpipe.app.util.ThreadHelper;
 import lombok.Getter;
 import lombok.Value;
 
+import java.time.Instant;
 import java.util.*;
 import java.util.function.Consumer;
 
@@ -120,7 +121,7 @@ public class TerminalView {
             return;
         }
 
-        var tv = createTerminalSession(terminal.get());
+        var tv = createTerminalSession(terminal.get(), shell.get());
         if (tv.isEmpty()) {
             return;
         }
@@ -144,7 +145,7 @@ public class TerminalView {
         copy.forEach(consumer);
     }
 
-    private Optional<TerminalSession> createTerminalSession(ProcessHandle terminalProcess) {
+    private Optional<TerminalSession> createTerminalSession(ProcessHandle terminalProcess, ProcessHandle shell) {
         var type = AppPrefs.get().terminalType().getValue();
         return switch (OsType.ofLocal()) {
             case OsType.Linux ignored -> Optional.of(new TerminalSession(terminalProcess, type));
@@ -161,7 +162,10 @@ public class TerminalView {
                 }
 
                 yield Optional.of(new ControllableTerminalSession(
-                        terminalProcess, type, new ControllableWindowsProcess(terminalProcess, controls.getFirst())));
+                        terminalProcess,
+                        type,
+                        new ControllableWindowsProcess(terminalProcess, controls.getFirst()),
+                        shell.info().startInstant().orElseGet(Instant::now)));
             }
         };
     }
@@ -274,13 +278,16 @@ public class TerminalView {
     public static class ControllableTerminalSession extends TerminalSession {
 
         private final ControllableWindowProcess controllable;
+        private final Instant shellStart;
 
         protected ControllableTerminalSession(
                 ProcessHandle terminalProcess,
                 ExternalTerminalType terminalType,
-                ControllableWindowProcess controllable) {
+                ControllableWindowProcess controllable,
+                Instant shellStart) {
             super(terminalProcess, terminalType);
             this.controllable = controllable;
+            this.shellStart = shellStart;
         }
 
         @Override

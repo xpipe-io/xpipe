@@ -1,9 +1,8 @@
 .dialog-pane:header {
-    -fx-pref-height: 2em;
+    -fx-pref-height: 28;
 }
 
 .dialog-pane .button {
-    -fx-font-size: 0.9em;
     -fx-border-width: 1px;
     -fx-border-radius: 2px;
     -fx-background-radius: 2px;
@@ -23,20 +22,15 @@
 
 .dialog-pane:header .header-panel {
     -fx-background-color: -color-bg-default;
-    -fx-padding: 1.5em;
-    -fx-font-size: 1.15em;
-}
-
-.dialog-pane:header .header-panel .graphic-container {
-    -fx-font-size: 0.5em;
+    -fx-padding: 21;
 }
 
 .dialog-pane:header > .content {
     -fx-border-width: 2px 0 0 0;
     -fx-border-color: -color-accent-fg;
     -fx-background-color: -color-bg-default;
-    -fx-border-insets: 0 1.5em 1.5em 1.5em;
-    -fx-padding: 1.5em 0 0 0;
+    -fx-border-insets: 0 21 21 21;
+    -fx-padding: 21 0 0 0;
 }
 
 .content-text {
@@ -48,13 +42,8 @@
 }
 
 .dialog-pane:header .header-panel .label {
-    -fx-font-size: 1.0em;
     -fx-wrap-text: true;
     -fx-text-fill: -color-fg-default;
-}
-
-.dialog-pane:header > *.label.content {
-    -fx-font-size: 0.8em;
 }
 
 .dialog-pane:no-header .content {

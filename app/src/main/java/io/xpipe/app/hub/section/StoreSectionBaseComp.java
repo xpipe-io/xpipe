@@ -15,7 +15,7 @@ import io.xpipe.app.storage.DataStoreColor;
 
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
-import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.beans.value.ObservableBooleanValue;
 import javafx.css.PseudoClass;
 import javafx.scene.control.Button;
@@ -55,12 +55,12 @@ public abstract class StoreSectionBaseComp extends RegionBuilder<VBox> {
                         },
                         expanded,
                         section.getShownChildren().getList())
-                : new SimpleBooleanProperty(true);
+                : new ReadOnlyBooleanWrapper(true);
     }
 
     protected void addPseudoClassListeners(VBox vbox, ObservableBooleanValue expanded) {
         var observable = effectiveExpanded(expanded);
-        BindingsHelper.preserve(this, observable);
+        BindingsHelper.preserve(vbox, observable);
         observable.subscribe(val -> {
             vbox.pseudoClassStateChanged(EXPANDED, val);
         });
@@ -112,15 +112,17 @@ public abstract class StoreSectionBaseComp extends RegionBuilder<VBox> {
 
             if (visible) {
                 if (built.get() == null) {
-                    built.set(hbox.get());
+                    var content = hbox.get();
+                    // Only supported by our JavaFX build, avoids matching all styles again when added back
+                    // The content is always added to the same pane and ancestor style class changes don't affect it
+                    content.getProperties().put("javafx.css.keepStylesOnReattach", true);
+                    built.set(content);
                 }
 
                 pane.getChildren().setAll(built.get());
             } else {
                 pane.getChildren().clear();
             }
-
-            root.setDisable(!visible);
         };
 
         root.visibleProperty().subscribe((newValue) -> {

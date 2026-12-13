@@ -10,7 +10,7 @@ application {
 }
 
 def extModules = project.allExtensions
-def extLibrariesTasks = extModules.stream().map { it.getTasksByName('createExtOutput', true)[0] }.toList()
+def extLibrariesTasks = extModules.collect { "${it.path}:createExtOutput".toString() }
 
 dependencies {
     implementation project(':app')
@@ -42,13 +42,22 @@ jlink {
             // '--strip-debug',
             '--no-header-files',
             '--no-man-pages',
-            '--compress', 'zip-0',
+            '--compress', 'zip-6',
             '--ignore-signing-information'
     ]
 
     if (os.isLinux()) {
         options.addAll('--strip-native-debug-symbols', 'exclude-debuginfo-files')
     }
+
+    // The locale data of all other languages is large and not needed
+    // Each language range also includes all regional variants, which are used for the OS format locale
+    def translationLanguages = file("$rootDir/lang/strings").list()
+            .findAll { it.startsWith('translations_') }
+            .collect { it.replaceFirst(/^translations_/, '').replaceFirst(/\.properties$/, '').replaceFirst(/-.*$/, '') }
+            .unique()
+            .sort()
+    options.add('--include-locales=' + translationLanguages.collect { "${it},${it}-*" }.join(','))
 
     if (customJavaFxJmodsPath != null) {
         addExtraModulePath(customJavaFxJmodsPath.toString())
@@ -61,19 +70,27 @@ jlink {
     }
 
     for (def extProject : extModules) {
-        def dir = "${extProject.buildDir}/libs_ext"
+        def dir = "${extProject.layout.buildDirectory.get()}/libs_ext"
         addExtraModulePath(dir)
         addOptions("--add-modules", groupName + ".ext.${extProject.name}")
     }
 
-    // We can't use jdwp with AOT
-    def excludeJdwp = bundleCds
-    if (!excludeJdwp) {
-        addOptions("--add-modules", "jdk.jdwp.agent")
+    // The agent modules are only required by the debug attach scripts
+    if (includeDebugAttach) {
+        addOptions("--add-modules", "java.instrument,jdk.management.agent")
+        // We can't use jdwp with AOT
+        if (!bundleCds) {
+            addOptions("--add-modules", "jdk.jdwp.agent")
+        }
     }
 
     if (fullVersion) {
         addOptions("--add-modules", "io.xpipe.cli")
+    }
+
+    // Provides the Windows-PRNG, which does not have to collect system entropy for seeding
+    if (os.isWindows()) {
+        addOptions("--add-modules", "jdk.crypto.mscapi")
     }
 
     launcher {
@@ -96,7 +113,7 @@ jlink {
         imageName = jpackageExecutableName
         if (os.isWindows()) {
             icon = "$rootDir/dist/logo/logo.ico"
-            appVersion = os.isWindows() ? windowsSchemaCanonicalVersion : canonicalVersionString
+            appVersion = windowsSchemaCanonicalVersion
         } else if (os.isLinux()) {
             icon = "$rootDir/dist/logo/logo.png"
             appVersion = canonicalVersionString
@@ -110,14 +127,17 @@ jlink {
     }
 }
 
-tasks.named('jlink').get().dependsOn(rootProject.getTasksByName("jar", true))
-tasks.named('jlink').get().dependsOn(extLibrariesTasks)
+tasks.named('jlink').configure {
+    dependsOn(configurations.runtimeClasspath)
+    dependsOn(extLibrariesTasks)
+}
 
 // Newer jlink versions fail if multiple modules contain the same resource directory
 // The OSGi metadata of some dependencies is not needed at runtime
 tasks.named('jlink').configure {
+    def jlinkJarsDir = "${project.layout.buildDirectory.get()}/jlinkbase/jlinkjars"
     doFirst {
-        fileTree("${project.layout.buildDirectory.get()}/jlinkbase/jlinkjars").matching { include '*.jar' }.each { jar ->
+        fileTree(jlinkJarsDir).matching { include '*.jar' }.each { jar ->
             java.nio.file.FileSystems.newFileSystem(jar.toPath()).withCloseable { fs ->
                 def dir = fs.getPath('OSGI-INF')
                 if (java.nio.file.Files.exists(dir)) {
@@ -128,38 +148,58 @@ tasks.named('jlink').configure {
             }
         }
     }
-}
 
-def outputName = os.isMacOsX() ? "${jpackageExecutableName}.app/Contents/Resources" : jpackageExecutableName
+    // The JDK tool executables are not needed, and each one would have to be signed
+    // The java launcher is still required for the jlink launcher scripts used in the AOT training
+    def imageBinDir = file("${project.layout.buildDirectory.get()}/image/bin")
+    def imageLibDir = file("${project.layout.buildDirectory.get()}/image/lib")
+    def isWindows = os.isWindows()
+    def keep = ['java', jpackageExecutableName, 'xpipe']
+    doLast {
+        imageBinDir.listFiles().each { f ->
+            if (!f.isFile()) {
+                return
+            }
+
+            def isExecutable = isWindows ? f.name.endsWith('.exe') : !f.name.contains('.')
+            if (isExecutable && !keep.contains(f.name.replaceFirst(/\.exe$/, ''))) {
+                f.delete()
+            }
+        }
+
+        // Some JDK distributions ship debug symbols for their native libraries
+        imageBinDir.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+            if (f.name.endsWith('.pdb')) {
+                f.delete()
+            }
+        }
+
+        // The JMC agent bundled by some JDK distributions is not used
+        ['agent.jar', 'agent-boot.jar'].each {
+            new File(imageLibDir, it).delete()
+        }
+    }
+}
 
 tasks.register('prepareMacOSResources', DefaultTask) {
     doLast {
-        file("${project.layout.buildDirectory.get()}/macos_resources").mkdirs()
+        file("${layout.buildDirectory.get()}/macos_resources").mkdirs()
         copy {
             from replaceVariablesInFile("$projectDir/jpackage/Info.plist",
                                         Map.of('__NAME__',
                                                productName,
+                                               // The bundle versions must only consist of numbers
                                                '__VERSION__',
-                                               versionString,
+                                               macVersion,
                                                '__BUNDLE__',
-                                               jpackageMacOsBundleName))
-            into file("${project.layout.buildDirectory.get()}/macos_resources")
+                                               jpackageMacOsBundleName,
+                                               '__COPYRIGHT__',
+                                               copyright))
+            into file("${layout.buildDirectory.get()}/macos_resources")
         }
-    }
-}
-
-tasks.register('finalizeMacOSResources', DefaultTask) {
-    doLast {
-        copy {
-            from file("$projectDir/logo/Assets.car")
-            into file("$distDir/jpackage/$outputName")
-        }
-
-        file("$distDir/jpackage/$outputName/${jpackageExecutableName}.icns").renameTo(file("$distDir/jpackage/$outputName/xpipe.icns"))
     }
 }
 
 if (os.isMacOsX()) {
-    jpackageImage.finalizedBy(finalizeMacOSResources)
     jpackageImage.dependsOn(prepareMacOSResources)
 }

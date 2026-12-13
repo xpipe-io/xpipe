@@ -1,6 +1,6 @@
 {
   "name": "read_file",
-  "description": "Reads file",
+  "description": "Reads a text file of up to 32 KB, unless the unlimited option is set",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -11,6 +11,10 @@
       "system": {
         "type": "string",
         "description": "The system identifier"
+      },
+      "unlimited": {
+        "type": "boolean",
+        "description": "Read files larger than 32 KB. Only use it if you are sure that you need the full content, as large results fill up your context and might be cut off by the client"
       }
     },
     "required": [

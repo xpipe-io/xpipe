@@ -9,7 +9,6 @@ import io.xpipe.app.hub.section.StoreSection;
 import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.util.OsType;
 
-import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.geometry.HPos;
@@ -51,7 +50,27 @@ public class StandardStoreEntryComp extends StoreEntryComp {
         var active = new StoreActiveComp(getWrapper()).build();
         var info = createInformation().build();
 
-        var grid = new GridPane();
+        var contentRegion = content != null ? content.build() : null;
+        var cr = contentRegion != null
+                ? contentRegion
+                : RegionBuilder.empty().hide(new ReadOnlyBooleanWrapper(true)).build();
+        cr.getStyleClass().add("custom-content");
+        var bb = createButtonBar();
+        var controls = new HBox(cr, bb);
+        controls.setFillHeight(true);
+        HBox.setHgrow(cr, Priority.ALWAYS);
+        controls.setAlignment(Pos.CENTER_RIGHT);
+        controls.setSpacing(10);
+
+        // The settings button is the only one that is never removed
+        var bbButton = (Region) bb.getChildrenUnmodifiable().getLast();
+        info.prefHeightProperty().bind(bbButton.heightProperty());
+        info.maxHeightProperty().bind(bbButton.heightProperty());
+
+        var infoCC = new ColumnConstraints();
+        infoCC.setHalignment(HPos.LEFT);
+
+        var grid = createGrid(infoCC, controls);
         grid.hgapProperty()
                 .bind(Bindings.createDoubleBinding(
                         () -> {
@@ -96,54 +115,7 @@ public class StandardStoreEntryComp extends StoreEntryComp {
         nameCC.setMinWidth(Region.USE_PREF_SIZE);
         grid.getColumnConstraints().addAll(nameCC);
 
-        var contentRegion = content != null ? content.build() : null;
-        var cr = contentRegion != null
-                ? contentRegion
-                : RegionBuilder.empty().hide(new ReadOnlyBooleanWrapper(true)).build();
-        cr.getStyleClass().add("custom-content");
-        var bb = createButtonBar();
-        var controls = new HBox(cr, bb);
-        controls.setFillHeight(true);
-        HBox.setHgrow(cr, Priority.ALWAYS);
-        controls.setAlignment(Pos.CENTER_RIGHT);
-        controls.setSpacing(10);
-
-        var bbButton = (Region) bb.getChildrenUnmodifiable().getFirst();
-        info.prefHeightProperty().bind(bbButton.heightProperty());
-        info.maxHeightProperty().bind(bbButton.heightProperty());
-
-        var rightWidth = Bindings.createDoubleBinding(
-                () -> {
-                    return controls.getWidth();
-                },
-                controls.widthProperty());
-
-        rightWidth.addListener((observable, oldValue, newValue) -> {
-            if (newValue.doubleValue() > 0.0) {
-                Platform.runLater(() -> {
-                    info.setVisible(true);
-                });
-            }
-        });
-        info.setVisible(false);
-
-        var infoWidth = Bindings.createDoubleBinding(
-                () -> {
-                    if (getWrapper().getShownInformation().getValue() == null) {
-                        return 0.0;
-                    }
-
-                    return INFO_WIDTH.get() - (rightWidth.get());
-                },
-                INFO_WIDTH,
-                rightWidth,
-                getWrapper().getShownInformation());
-
         grid.add(info, 3, 0, 1, 2);
-
-        var infoCC = new ColumnConstraints();
-        infoCC.prefWidthProperty().bind(infoWidth);
-        infoCC.setHalignment(HPos.LEFT);
         grid.getColumnConstraints().add(infoCC);
 
         var rightCC = new ColumnConstraints();

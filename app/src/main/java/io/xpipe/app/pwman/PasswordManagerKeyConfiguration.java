@@ -35,7 +35,7 @@ public interface PasswordManagerKeyConfiguration {
 
             @Override
             public SshIdentityKeyListStrategy getSshIdentityStrategy(String publicKey, boolean forward) {
-                return strategy.getSshIdentityStrategy(publicKey, forward);
+                return strategy != null ? strategy.getSshIdentityStrategy(publicKey, forward) : null;
             }
 
             @Override

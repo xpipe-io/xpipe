@@ -1,5 +1,6 @@
 package io.xpipe.app.fs;
 
+import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.process.ShellControl;
 import io.xpipe.app.util.FailableConsumer;
 import io.xpipe.app.util.FilePath;
@@ -10,25 +11,28 @@ import java.io.OutputStream;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 public class WrapperFileSystem implements FileSystem {
 
     private final FileSystem fs;
-    private final Supplier<Boolean> runningCheck;
 
     public WrapperFileSystem(FileSystem fs) {
         this.fs = fs;
-        this.runningCheck = () -> fs.isRunning();
     }
 
     public FileSystem getWrappedFileSystem() {
         return fs;
     }
 
+    private void checkRunning() {
+        if (!fs.isRunning()) {
+            throw ErrorEventFactory.expected(new IllegalStateException("File system connection is no longer running"));
+        }
+    }
+
     public void withFileSystem(FailableConsumer<FileSystem, Exception> consumer) throws Exception {
-        if (!runningCheck.get()) {
+        if (!fs.isRunning()) {
             return;
         }
 
@@ -43,7 +47,7 @@ public class WrapperFileSystem implements FileSystem {
     @Override
     public boolean writeInstantIfPossible(FileSystem sourceFs, FilePath sourceFile, FilePath targetFile)
             throws Exception {
-        if (!runningCheck.get()) {
+        if (!fs.isRunning()) {
             return false;
         }
 
@@ -53,7 +57,7 @@ public class WrapperFileSystem implements FileSystem {
     @Override
     public boolean readInstantIfPossible(FilePath sourceFile, FileSystem targetFs, FilePath targetFile)
             throws Exception {
-        if (!runningCheck.get()) {
+        if (!fs.isRunning()) {
             return false;
         }
 
@@ -127,34 +131,25 @@ public class WrapperFileSystem implements FileSystem {
 
     @Override
     public void chmod(FilePath path, String mode, boolean recursive) throws Exception {
-        if (!runningCheck.get()) {
-            return;
-        }
-
+        checkRunning();
         fs.chmod(path, mode, recursive);
     }
 
     @Override
     public void chown(FilePath path, String uid, boolean recursive) throws Exception {
-        if (!runningCheck.get()) {
-            return;
-        }
-
+        checkRunning();
         fs.chown(path, uid, recursive);
     }
 
     @Override
     public void chgrp(FilePath path, String gid, boolean recursive) throws Exception {
-        if (!runningCheck.get()) {
-            return;
-        }
-
+        checkRunning();
         fs.chgrp(path, gid, recursive);
     }
 
     @Override
     public void kill() {
-        if (!runningCheck.get()) {
+        if (!fs.isRunning()) {
             return;
         }
 
@@ -163,7 +158,7 @@ public class WrapperFileSystem implements FileSystem {
 
     @Override
     public void cd(FilePath dir) throws Exception {
-        if (!runningCheck.get()) {
+        if (!fs.isRunning()) {
             return;
         }
 
@@ -182,7 +177,7 @@ public class WrapperFileSystem implements FileSystem {
 
     @Override
     public String getFileSeparator() {
-        if (!runningCheck.get()) {
+        if (!fs.isRunning()) {
             return "/";
         }
 
@@ -191,7 +186,7 @@ public class WrapperFileSystem implements FileSystem {
 
     @Override
     public FilePath makeFileSystemCompatible(FilePath filePath) {
-        if (!runningCheck.get()) {
+        if (!fs.isRunning()) {
             return filePath;
         }
 
@@ -200,7 +195,7 @@ public class WrapperFileSystem implements FileSystem {
 
     @Override
     public Optional<FilePath> pwd() throws Exception {
-        if (!runningCheck.get()) {
+        if (!fs.isRunning()) {
             return Optional.empty();
         }
 
@@ -208,30 +203,14 @@ public class WrapperFileSystem implements FileSystem {
     }
 
     @Override
-    public FileSystem createTransferOptimizedFileSystem() throws Exception {
-        var optimized = fs.createTransferOptimizedFileSystem();
-        if (optimized == fs) {
-            return this;
-        }
-
-        return new WrapperFileSystem(optimized);
-    }
-
-    @Override
     public long getFileSize(FilePath file) throws Exception {
-        if (!runningCheck.get()) {
-            return 0;
-        }
-
+        checkRunning();
         return fs.getFileSize(file);
     }
 
     @Override
     public long getDirectorySize(FilePath file) throws Exception {
-        if (!runningCheck.get()) {
-            return 0;
-        }
-
+        checkRunning();
         return fs.getDirectorySize(file);
     }
 
@@ -247,25 +226,19 @@ public class WrapperFileSystem implements FileSystem {
 
     @Override
     public InputStream openInput(FilePath file) throws Exception {
-        if (!runningCheck.get()) {
-            return InputStream.nullInputStream();
-        }
-
+        checkRunning();
         return fs.openInput(file);
     }
 
     @Override
     public OutputStream openOutput(FilePath file, long totalBytes) throws Exception {
-        if (!runningCheck.get()) {
-            return OutputStream.nullOutputStream();
-        }
-
+        checkRunning();
         return fs.openOutput(file, totalBytes);
     }
 
     @Override
     public boolean fileExists(FilePath file) throws Exception {
-        if (!runningCheck.get()) {
+        if (!fs.isRunning()) {
             return false;
         }
 
@@ -274,61 +247,43 @@ public class WrapperFileSystem implements FileSystem {
 
     @Override
     public void delete(FilePath file) throws Exception {
-        if (!runningCheck.get()) {
-            return;
-        }
-
+        checkRunning();
         fs.delete(file);
     }
 
     @Override
     public void copy(FilePath file, FilePath newFile) throws Exception {
-        if (!runningCheck.get()) {
-            return;
-        }
-
+        checkRunning();
         fs.copy(file, newFile);
     }
 
     @Override
     public void move(FilePath file, FilePath newFile) throws Exception {
-        if (!runningCheck.get()) {
-            return;
-        }
-
+        checkRunning();
         fs.move(file, newFile);
     }
 
     @Override
     public void mkdirs(FilePath file) throws Exception {
-        if (!runningCheck.get()) {
-            return;
-        }
-
+        checkRunning();
         fs.mkdirs(file);
     }
 
     @Override
     public void touch(FilePath file) throws Exception {
-        if (!runningCheck.get()) {
-            return;
-        }
-
+        checkRunning();
         fs.touch(file);
     }
 
     @Override
     public void symbolicLink(FilePath linkFile, FilePath targetFile) throws Exception {
-        if (!runningCheck.get()) {
-            return;
-        }
-
+        checkRunning();
         fs.symbolicLink(linkFile, targetFile);
     }
 
     @Override
     public boolean directoryExists(FilePath file) throws Exception {
-        if (!runningCheck.get()) {
+        if (!fs.isRunning()) {
             return false;
         }
 
@@ -337,25 +292,22 @@ public class WrapperFileSystem implements FileSystem {
 
     @Override
     public void directoryAccessible(FilePath file) throws Exception {
-        if (!runningCheck.get()) {
-            return;
-        }
-
+        checkRunning();
         fs.directoryAccessible(file);
     }
 
     @Override
-    public Optional<FileEntry> getFileInfo(FilePath file) throws Exception {
-        if (!runningCheck.get()) {
+    public Optional<FileEntry> getFileInfo(FileSystem system, FilePath file) throws Exception {
+        if (!fs.isRunning()) {
             return Optional.empty();
         }
 
-        return fs.getFileInfo(file);
+        return fs.getFileInfo(system, file);
     }
 
     @Override
     public Stream<FileEntry> listFiles(FileSystem system, FilePath file) throws Exception {
-        if (!runningCheck.get()) {
+        if (!fs.isRunning()) {
             return Stream.empty();
         }
 
@@ -364,7 +316,7 @@ public class WrapperFileSystem implements FileSystem {
 
     @Override
     public List<FilePath> listRoots() throws Exception {
-        if (!runningCheck.get()) {
+        if (!fs.isRunning()) {
             return List.of();
         }
 
@@ -373,7 +325,7 @@ public class WrapperFileSystem implements FileSystem {
 
     @Override
     public List<FilePath> listCommonDirectories() throws Exception {
-        if (!runningCheck.get()) {
+        if (!fs.isRunning()) {
             return List.of();
         }
 

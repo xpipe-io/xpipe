@@ -62,7 +62,13 @@ public abstract class BrowserAction extends StoreAction<FileSystemStore> {
         model.getBusy().set(true);
 
         // Restart in case we exited
-        model.getFileSystem().reinitIfNeeded();
+        try {
+            model.getFileSystem().reinitIfNeeded();
+        } catch (Exception e) {
+            // afterExecute() is not called when this method throws
+            model.getBusy().set(false);
+            throw e;
+        }
     }
 
     @Override

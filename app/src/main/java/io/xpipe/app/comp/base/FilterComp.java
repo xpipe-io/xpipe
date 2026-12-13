@@ -5,7 +5,6 @@ import io.xpipe.app.comp.RegionDescriptor;
 import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.core.AppOpenArguments;
 import io.xpipe.app.hub.list.StoreFilter;
-import io.xpipe.app.platform.PlatformThread;
 
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
@@ -21,7 +20,6 @@ import atlantafx.base.controls.CustomTextField;
 import org.kordamp.ikonli.javafx.FontIcon;
 
 import java.util.List;
-import java.util.Objects;
 
 public class FilterComp extends RegionBuilder<CustomTextField> {
 
@@ -82,10 +80,18 @@ public class FilterComp extends RegionBuilder<CustomTextField> {
             }
         });
 
-        filterText.subscribe(val -> {
-            PlatformThread.runLaterIfNeeded(() -> {
+        clear.setVisible(filterText.getValue() != null);
+        filter.setText(filterText.getValue());
+        filterText.addListener((observable, oldValue, n) -> {
+            if (Platform.isFxApplicationThread() && TextFieldComp.isSameText(filter.getText(), n)) {
+                clear.setVisible(n != null);
+                return;
+            }
+
+            Platform.runLater(() -> {
+                var val = filterText.getValue();
                 clear.setVisible(val != null);
-                if (!Objects.equals(filter.getText(), val) && !(val == null && "".equals(filter.getText()))) {
+                if (!TextFieldComp.isSameText(filter.getText(), val)) {
                     filter.setText(val);
                 }
             });
@@ -95,7 +101,9 @@ public class FilterComp extends RegionBuilder<CustomTextField> {
             // Handle pasted xpipe URLs
             if (n != null && n.startsWith("xpipe://")) {
                 AppOpenArguments.handle(List.of(n));
-                filter.setText(null);
+                Platform.runLater(() -> {
+                    filter.setText(null);
+                });
                 return;
             }
 

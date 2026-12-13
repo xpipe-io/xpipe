@@ -25,6 +25,7 @@ import io.xpipe.app.store.ShellStore;
 import io.xpipe.app.store.SingletonSessionStore;
 import io.xpipe.app.util.HostHelper;
 import io.xpipe.app.util.LicenseProvider;
+import io.xpipe.app.util.ObservableSubscriber;
 import io.xpipe.app.util.ThreadHelper;
 
 import javafx.application.Platform;
@@ -33,7 +34,6 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 
 import lombok.Getter;
-import org.int4.fx.values.util.Trigger;
 
 import java.net.Inet4Address;
 import java.time.Instant;
@@ -78,7 +78,7 @@ public class StoreEntryWrapper {
     private final Property<StoreCategoryWrapper> lastInformationCategory = new SimpleObjectProperty<>();
     private final ObservableList<String> tags = FXCollections.observableArrayList();
     private final Property<Inet4Address> nameIpAddress = new SimpleObjectProperty<>();
-    private final Trigger<Void> renameTrigger = Trigger.of();
+    private final ObservableSubscriber renameTrigger = new ObservableSubscriber();
     private boolean effectiveBusyProviderBound = false;
     private StoreEntryActionProviderSelectionState providerSelectionState;
 
@@ -150,7 +150,55 @@ public class StoreEntryWrapper {
         });
     }
 
-    public synchronized void update() {
+    public synchronized void updateActionProviders() {
+        if (AppOperationMode.isInShutdown() || !DataStorage.get().getStoreEntries().contains(entry)) {
+            return;
+        }
+
+        updateActionProvidersIfNeeded();
+    }
+
+    public void updateParentActionProviders() {
+        if (StoreViewState.get() == null) {
+            return;
+        }
+
+        // A parent is not notified of changes to its children, which some actions depend on
+        DataStorage.get()
+                .getDefaultDisplayParent(entry)
+                .flatMap(p -> StoreViewState.get().getEntryWrapperIfPresent(p))
+                .ifPresent(StoreEntryWrapper::updateActionProviders);
+    }
+
+    private void updateActionProvidersIfNeeded() {
+        var actionRelevantState = StoreEntryActionProviderSelectionState.of(entry);
+        var actionProvidersNeedUpdate = !actionRelevantState.equals(providerSelectionState);
+        if (!actionProvidersNeedUpdate) {
+            return;
+        }
+
+        providerSelectionState = actionRelevantState;
+        try {
+            var selection = StoreEntryActionProviderSelection.of(entry, actionRelevantState);
+            this.defaultActionProvider.setValue(selection.getDefaultProvider());
+            if (!majorActionProviders.equals(selection.getMajorProviders())) {
+                majorActionProviders.setAll(selection.getMajorProviders());
+            }
+            if (!minorActionProviders.equals(selection.getMinorProviders())) {
+                minorActionProviders.setAll(selection.getMinorProviders());
+            }
+        } catch (Exception ex) {
+            ErrorEventFactory.fromThrowable(ex).omit().handle();
+        }
+    }
+
+    public void update() {
+        updateSelf();
+        // Outside the synchronized update to not hold this lock while acquiring the parent's
+        updateParentActionProviders();
+    }
+
+    private synchronized void updateSelf() {
         // We are probably in shutdown then
         if (AppOperationMode.isInShutdown() || StoreViewState.get() == null) {
             return;
@@ -273,23 +321,7 @@ public class StoreEntryWrapper {
             }
         }
 
-        var actionRelevantState = StoreEntryActionProviderSelectionState.of(entry);
-        var actionProvidersNeedUpdate = !actionRelevantState.equals(providerSelectionState);
-        if (actionProvidersNeedUpdate) {
-            providerSelectionState = actionRelevantState;
-            try {
-                var selection = StoreEntryActionProviderSelection.of(entry, actionRelevantState);
-                this.defaultActionProvider.setValue(selection.getDefaultProvider());
-                if (!majorActionProviders.equals(selection.getMajorProviders())) {
-                    majorActionProviders.setAll(selection.getMajorProviders());
-                }
-                if (!minorActionProviders.equals(selection.getMinorProviders())) {
-                    minorActionProviders.setAll(selection.getMinorProviders());
-                }
-            } catch (Exception ex) {
-                ErrorEventFactory.fromThrowable(ex).omit().handle();
-            }
-        }
+        updateActionProvidersIfNeeded();
 
         if (effectiveBusyProviderBound && !getValidity().getValue().isUsable()) {
             this.effectiveBusyProviderBound = false;
@@ -427,6 +459,12 @@ public class StoreEntryWrapper {
         l.add(summary.getValue());
         l.add(notes.getValue());
         l.addAll(tags);
+
+        var hierarchy = DataStorage.get().getStoreParentHierarchy(entry);
+        for (var parent : hierarchy.subList(0, Math.max(0, hierarchy.size() - 1))) {
+            l.add(parent.getName());
+        }
+
         return filter.matches(l);
     }
 }

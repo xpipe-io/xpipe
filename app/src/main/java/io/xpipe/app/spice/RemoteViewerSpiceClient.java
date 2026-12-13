@@ -1,24 +1,23 @@
 package io.xpipe.app.spice;
 
-import io.xpipe.app.core.AppSystemInfo;
-import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.prefs.ExternalApplicationType;
 import io.xpipe.app.process.CommandBuilder;
+import io.xpipe.app.vnc.RemoteViewerVncClient;
 
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import lombok.Builder;
 import lombok.extern.jackson.Jacksonized;
 
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
 
 public abstract class RemoteViewerSpiceClient implements ExternalSpiceClient {
 
-    protected CommandBuilder createBuilder(SpiceLaunchConfig configuration) {
-        var builder = CommandBuilder.of().addFile(configuration.getFile());
-        return builder;
+    protected abstract void launchApplication(CommandBuilder builder) throws Exception;
+
+    @Override
+    public void launch(SpiceLaunchConfig configuration) throws Exception {
+        launchApplication(CommandBuilder.of().addFile(configuration.getFile()));
     }
 
     @Override
@@ -33,7 +32,7 @@ public abstract class RemoteViewerSpiceClient implements ExternalSpiceClient {
 
         @Override
         public boolean detach() {
-            return false;
+            return true;
         }
 
         @Override
@@ -43,25 +42,11 @@ public abstract class RemoteViewerSpiceClient implements ExternalSpiceClient {
 
         @Override
         public Optional<Path> determineInstallation() {
-            try (var stream = Files.list(AppSystemInfo.ofWindows().getProgramFiles())) {
-                var l = stream.toList();
-                var found = l.stream()
-                        .filter(path -> path.toString().contains("VirtViewer"))
-                        .findFirst();
-                if (found.isEmpty()) {
-                    return Optional.empty();
-                }
-
-                return Optional.ofNullable(found.get().resolve("bin", "remote-viewer.exe"));
-            } catch (IOException e) {
-                ErrorEventFactory.fromThrowable(e).handle();
-                return Optional.empty();
-            }
+            return RemoteViewerVncClient.findWindowsInstallation();
         }
 
         @Override
-        public void launch(SpiceLaunchConfig configuration) throws Exception {
-            var builder = createBuilder(configuration);
+        protected void launchApplication(CommandBuilder builder) throws Exception {
             launch(builder);
         }
     }
@@ -72,8 +57,7 @@ public abstract class RemoteViewerSpiceClient implements ExternalSpiceClient {
     public static class Linux extends RemoteViewerSpiceClient implements ExternalApplicationType.LinuxApplication {
 
         @Override
-        public void launch(SpiceLaunchConfig configuration) throws Exception {
-            var builder = createBuilder(configuration);
+        protected void launchApplication(CommandBuilder builder) throws Exception {
             launch(builder);
         }
 
@@ -99,8 +83,7 @@ public abstract class RemoteViewerSpiceClient implements ExternalSpiceClient {
     public static class MacOs extends RemoteViewerSpiceClient implements ExternalApplicationType.PathApplication {
 
         @Override
-        public void launch(SpiceLaunchConfig configuration) throws Exception {
-            var builder = createBuilder(configuration);
+        protected void launchApplication(CommandBuilder builder) throws Exception {
             launch(builder);
         }
 

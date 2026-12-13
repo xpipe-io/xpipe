@@ -11,7 +11,6 @@ import lombok.extern.jackson.Jacksonized;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Optional;
 
 @JsonTypeName("msrdc")
 @Jacksonized
@@ -20,7 +19,7 @@ public class MsrdcRdpClient extends MicrosoftRdpClient {
 
     @SuppressWarnings("unused")
     public static MsrdcRdpClient createDefault() {
-        return MsrdcRdpClient.builder().dock(true).smartSizing(true).build();
+        return MsrdcRdpClient.builder().useSystemDisplayScale(true).build();
     }
 
     @SuppressWarnings("unused")
@@ -34,18 +33,16 @@ public class MsrdcRdpClient extends MicrosoftRdpClient {
     }
 
     @Override
-    public String getExecutable() {
-        // We don't want to use an exe in the PATH as that one might come from WSL
-        return null;
+    protected Path getActiveXLibrary() {
+        var user = AppSystemInfo.ofWindows().getLocalAppData().resolve("Apps", "Remote Desktop", "rdclientax.dll");
+        if (Files.isRegularFile(user)) {
+            return user;
+        }
+        return AppSystemInfo.ofWindows().getProgramFiles().resolve("Remote Desktop", "rdclientax.dll");
     }
 
     @Override
-    public Optional<Path> determineInstallation() {
-        var exe = AppSystemInfo.ofWindows().getLocalAppData().resolve("Apps", "Remote Desktop", "msrdc.exe");
-        if (Files.exists(exe)) {
-            return Optional.of(exe);
-        }
-
-        return Optional.empty();
+    protected boolean requestsNewOutputPresenter() {
+        return true;
     }
 }

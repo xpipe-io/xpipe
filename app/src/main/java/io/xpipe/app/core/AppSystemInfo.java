@@ -80,13 +80,29 @@ public abstract class AppSystemInfo {
         private Path downloads;
         private Path desktop;
         private Path documents;
+        private Path systemRoot;
+        private Path programFiles;
 
         public Path getSystemRoot() {
-            var root = AppSystemInfo.parsePath(System.getenv("SystemRoot"));
-            if (root == null) {
-                return Path.of("C:\\Windows");
+            if (systemRoot != null) {
+                return systemRoot;
             }
-            return root;
+
+            // Querying the environment first avoids loading JNA, which is expensive for the CLI startup
+            var env = AppSystemInfo.parsePath(System.getenv("SystemRoot"));
+            if (env != null) {
+                return (systemRoot = env);
+            }
+
+            try {
+                return (systemRoot = Path.of(Shell32Util.getKnownFolderPath(KnownFolders.FOLDERID_Windows)));
+            } catch (Throwable e) {
+                if (!(e instanceof Win32Exception)) {
+                    ErrorEventFactory.fromThrowable(e).handle();
+                }
+            }
+
+            return (systemRoot = Path.of("C:\\Windows"));
         }
 
         public Path getTemp() {
@@ -104,7 +120,7 @@ public abstract class AppSystemInfo {
             }
 
             // Don't use system temp dir
-            if (dir.startsWith(Path.of("C:\\Windows"))) {
+            if (dir.startsWith(getSystemRoot())) {
                 return (temp = getLocalAppData().resolve("Temp"));
             }
 
@@ -129,13 +145,25 @@ public abstract class AppSystemInfo {
         }
 
         public Path getProgramFiles() {
+            if (programFiles != null) {
+                return programFiles;
+            }
+
             var env = AppSystemInfo.parsePath(System.getenv("ProgramFiles"));
             if (env != null) {
-                return env;
+                return (programFiles = env);
+            }
+
+            try {
+                return (programFiles = Path.of(Shell32Util.getKnownFolderPath(KnownFolders.FOLDERID_ProgramFiles)));
+            } catch (Throwable e) {
+                if (!(e instanceof Win32Exception)) {
+                    ErrorEventFactory.fromThrowable(e).handle();
+                }
             }
 
             var def = Path.of("C:\\Program Files");
-            return def;
+            return (programFiles = def);
         }
 
         public Path getLocalAppData() {
@@ -286,29 +314,27 @@ public abstract class AppSystemInfo {
 
         @Override
         public String getUser() {
+            // USER is not reliable as su to root keeps the USER of the caller
+            // user.name can however fail and return ?
+            // See https://stackoverflow.com/questions/70010648/system-getpropertyuser-name-returns
+            var username = System.getProperty("user.name");
+            if (username != null && !username.equals("?")) {
+                return username;
+            }
+
             var env = System.getenv("USER");
             if (env != null) {
                 return env;
             }
 
-            // This can actually fail and return ?
-            // See https://stackoverflow.com/questions/70010648/system-getpropertyuser-name-returns
-            // The env variable is actually better
-            var username = System.getProperty("user.name");
-            if (username == null || username.equals("?")) {
-                username = "user";
-            }
-            return username;
+            return "user";
         }
 
         @Override
         public Path getUserHome() {
-            var env = System.getenv("HOME");
-            if (env != null) {
-                try {
-                    return Path.of(env);
-                } catch (InvalidPathException ignored) {
-                }
+            var env = AppSystemInfo.parsePath(System.getenv("HOME"));
+            if (env != null && env.isAbsolute()) {
+                return env;
             }
 
             // This can actually fail and return ?

@@ -2,6 +2,7 @@ package io.xpipe.app.update;
 
 import io.xpipe.app.comp.base.ModalButton;
 import io.xpipe.app.core.AppProperties;
+import io.xpipe.app.prefs.UpdateChannel;
 import io.xpipe.app.util.Hyperlinks;
 
 import java.time.Instant;
@@ -37,8 +38,8 @@ public class PortableUpdater extends UpdateHandler {
         return list;
     }
 
-    public synchronized AvailableRelease refreshUpdateCheckImpl(boolean first, boolean securityOnly) throws Exception {
-        var rel = AppDownloads.queryLatestVersion(first, securityOnly);
+    public synchronized AvailableRelease refreshUpdateCheckImpl(boolean first, UpdateChannel channel) throws Exception {
+        var rel = AppDownloads.queryLatestVersion(first, channel);
         event("Determined latest suitable release " + rel.getTag());
         var isUpdate = isUpdate(rel.getTag());
         lastUpdateCheckResult.setValue(new AvailableRelease(
@@ -50,7 +51,7 @@ public class PortableUpdater extends UpdateHandler {
                 null,
                 Instant.now(),
                 isUpdate,
-                securityOnly));
+                channel));
         return lastUpdateCheckResult.getValue();
     }
 }

@@ -4,7 +4,6 @@ import io.xpipe.app.comp.BaseRegionBuilder;
 import io.xpipe.app.comp.RegionBuilder;
 import io.xpipe.app.comp.base.*;
 import io.xpipe.app.core.AppI18n;
-import io.xpipe.app.platform.MenuHelper;
 
 import javafx.application.Platform;
 import javafx.beans.property.ObjectProperty;
@@ -83,9 +82,14 @@ public class HostAddressChoiceComp extends RegionBuilder<HBox> {
             if (mutable) {
                 currentAddress.setValue(newValue);
                 // Update list as well
-                var index = allAddresses.indexOf(oldValue);
-                if (!adding.get() && index != -1) {
+                if (!adding.get()) {
                     Platform.runLater(() -> {
+                        // Resolve the index here as the list might have changed in the meantime
+                        var index = allAddresses.indexOf(oldValue);
+                        if (index == -1) {
+                            return;
+                        }
+
                         if (newValue != null) {
                             if (!allAddresses.contains(newValue)) {
                                 allAddresses.set(index, newValue);
@@ -113,7 +117,9 @@ public class HostAddressChoiceComp extends RegionBuilder<HBox> {
                 @Override
                 protected void updateItem(String item, boolean empty) {
                     super.updateItem(item, empty);
-                    if (empty) {
+                    if (empty || item == null) {
+                        setGraphic(null);
+                        setText(null);
                         return;
                     }
 
@@ -135,10 +141,7 @@ public class HostAddressChoiceComp extends RegionBuilder<HBox> {
         });
         combo.setPrompt(AppI18n.observable("hostAddressPrompt"));
         combo.apply(struc -> {
-            var skin = new ComboBoxListViewSkin<>(struc);
-            MenuHelper.fixComboBoxSkin(skin);
-            struc.setSkin(skin);
-            skin.setHideOnClick(false);
+            ((ComboBoxListViewSkin<?>) struc.getSkin()).setHideOnClick(false);
 
             // The focus seems to break on selection from the popup
             struc.selectionModelProperty()

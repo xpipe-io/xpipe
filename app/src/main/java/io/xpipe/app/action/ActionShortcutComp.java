@@ -87,7 +87,10 @@ public class ActionShortcutComp extends SimpleRegionBuilder {
                         + s + "\""
                         + (!defaultDataDir ? " -d \"" + AppProperties.get().getDataDir() + "\"" : "");
                 Platform.runLater(() -> {
-                    command.set(c);
+                    // Ignore results of outdated runs that finished late
+                    if (action.getValue() == v) {
+                        command.set(c);
+                    }
                 });
             });
         });
@@ -105,7 +108,6 @@ public class ActionShortcutComp extends SimpleRegionBuilder {
     }
 
     private BaseRegionBuilder<?, ?> createDesktopComp() {
-        var url = BindingsHelper.map(action, abstractAction -> ActionUrls.toUrl(abstractAction));
         var name = new SimpleStringProperty();
         action.subscribe((v) -> {
             var s = v.getShortcutName();
@@ -114,10 +116,13 @@ public class ActionShortcutComp extends SimpleRegionBuilder {
             });
         });
         var copyButton = new ButtonComp(null, new FontIcon("mdi2f-file-move-outline"), () -> {
+                    var currentName = name.getValue();
+                    var currentAction = action.getValue();
                     ThreadHelper.runFailableAsync(() -> {
+                        var url = ActionUrls.toUrl(currentAction);
                         var file = DesktopShortcuts.createOpen(
-                                name.getValue(),
-                                "open \"" + url.getValue() + "\" -d \""
+                                currentName,
+                                "open \"" + url + "\" -d \""
                                         + AppProperties.get().getDataDir() + "\"",
                                 null);
                         DesktopHelper.browseFileInDirectory(file);
@@ -143,7 +148,7 @@ public class ActionShortcutComp extends SimpleRegionBuilder {
                     }
                 })
                 .describe(d -> d.nameKey("copyBody"));
-        var field = new TextFieldComp(prop, true);
+        var field = new TextFieldComp(prop);
         field.apply(struc -> struc.setEditable(false));
         var group = new InputGroupComp(List.of(field, copyButton));
         group.setMainReference(field);

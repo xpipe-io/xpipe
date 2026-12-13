@@ -12,24 +12,24 @@ import io.xpipe.app.util.FilePath;
 
 import java.nio.file.Path;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class TerminalLauncherManager {
 
     private static final SequencedMap<UUID, TerminalLaunchRequest> entries = new LinkedHashMap<>();
+    private static final Set<UUID> quickLaunchDisabledStores = ConcurrentHashMap.newKeySet();
 
     public static void init() {
         TerminalView.get().addListener(new TerminalView.Listener() {
             @Override
             public void onSessionClosed(TerminalView.ShellSession session) {
                 synchronized (entries) {
-                    var affectedEntry = entries.values().stream().filter(terminalLaunchRequest -> {
-                        return terminalLaunchRequest.getRequest().equals(session.getRequest());
-                    }).findFirst();
-                    if (affectedEntry.isEmpty()) {
+                    var affectedEntry = entries.remove(session.getRequest());
+                    if (affectedEntry == null) {
                         return;
                     }
 
-                    affectedEntry.get().abort();
+                    affectedEntry.abort();
                 }
             }
         });
@@ -46,8 +46,15 @@ public class TerminalLauncherManager {
                 req.setResult(null);
             }
 
-            req.setupRequestAsync();
+            var allowQuickLaunch = getSourceStoreId(processControl)
+                    .map(id -> !quickLaunchDisabledStores.contains(id))
+                    .orElse(true);
+            req.setupRequestAsync(allowQuickLaunch);
         }
+    }
+
+    private static Optional<UUID> getSourceStoreId(ProcessControl processControl) {
+        return processControl instanceof ShellControl sc ? sc.getSourceStoreId() : Optional.empty();
     }
 
     public static Path sshLaunchExchange() throws BeaconClientException, BeaconServerException {
@@ -82,7 +89,9 @@ public class TerminalLauncherManager {
         if (byPid.isEmpty()) {
             throw new BeaconClientException("Unable to find terminal child process " + pid);
         }
-        var shell = byPid.get().parent().orElseThrow();
+        var shell = byPid.get()
+                .parent()
+                .orElseThrow(() -> new BeaconClientException("Unable to find parent shell process of " + pid));
         if (req.getShellPid() != -1 && shell.pid() != req.getShellPid()) {
             throw new BeaconClientException("Wrong launch context");
         }
@@ -106,6 +115,24 @@ public class TerminalLauncherManager {
         throw new BeaconClientException("Wrong launch context");
     }
 
+    public static void exitExchange(UUID request, int exitCode) {
+        TerminalLaunchRequest req;
+        synchronized (entries) {
+            req = entries.get(request);
+        }
+        if (req == null) {
+            return;
+        }
+
+        var storeId = getSourceStoreId(req.getProcessControl());
+        if (exitCode == 0) {
+            storeId.ifPresent(quickLaunchDisabledStores::remove);
+        } else {
+            // A quick launch only connects within the terminal, where we can't handle any connection errors
+            storeId.ifPresent(quickLaunchDisabledStores::add);
+        }
+    }
+
     public static void waitExchange(UUID request) throws BeaconServerException {
         TerminalLaunchRequest req;
         synchronized (entries) {
@@ -120,6 +147,7 @@ public class TerminalLauncherManager {
         }
         try {
             req.waitForCompletion();
+            getSourceStoreId(req.getProcessControl()).ifPresent(quickLaunchDisabledStores::remove);
         } finally {
             req.setSetupCompleted(true);
         }
@@ -189,7 +217,7 @@ public class TerminalLauncherManager {
             control = session;
         }
 
-        var config = new TerminalInitScriptConfig(ref.get().getName(), false, TerminalInitFunction.none());
+        var config = new TerminalInitScriptConfig(ref.get().getName(), false, TerminalInitFunction.none(), true);
         submitAsync(request, control, config, null);
         waitExchange(request);
         var script = launchExchange(request, null);

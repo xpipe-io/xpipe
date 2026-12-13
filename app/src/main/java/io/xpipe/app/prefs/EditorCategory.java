@@ -3,17 +3,19 @@ package io.xpipe.app.prefs;
 import io.xpipe.app.comp.BaseRegionBuilder;
 import io.xpipe.app.comp.base.*;
 import io.xpipe.app.core.AppI18n;
+import io.xpipe.app.editor.ExternalEditorType;
 import io.xpipe.app.platform.LabelGraphic;
 import io.xpipe.app.platform.OptionsBuilder;
+import io.xpipe.app.platform.OptionsChoiceBuilder;
 import io.xpipe.app.util.*;
 
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 
 import org.kordamp.ikonli.javafx.FontIcon;
-
-import java.util.List;
 
 public class EditorCategory extends AppPrefsCategory {
 
@@ -30,37 +32,36 @@ public class EditorCategory extends AppPrefsCategory {
                 .padding(new Insets(6, 11, 6, 5))
                 .apply(struc -> struc.setAlignment(Pos.CENTER_LEFT));
 
-        var choice = ChoiceComp.ofTranslatable(
-                prefs.externalEditor, PrefsChoiceValue.getSupported(ExternalEditorType.class), false);
+        var choiceBuilder = OptionsChoiceBuilder.builder()
+                .property(prefs.externalEditor)
+                .available(ExternalEditorType.getClasses())
+                .allowNull(false)
+                .transformer(entryComboBox -> {
+                    var visit = new ButtonComp(AppI18n.observable("website"), new FontIcon("mdi2w-web"), () -> {
+                                var t = prefs.externalEditor().getValue();
+                                if (t == null || t.getWebsite() == null) {
+                                    return;
+                                }
 
-        var visit = new ButtonComp(AppI18n.observable("website"), new FontIcon("mdi2w-web"), () -> {
-                    var t = prefs.externalEditor().getValue();
-                    if (t == null || t.getWebsite() == null) {
-                        return;
-                    }
+                                Hyperlinks.open(t.getWebsite());
+                            })
+                            .minWidth(Region.USE_PREF_SIZE);
 
-                    Hyperlinks.open(t.getWebsite());
+                    var hbox = new HBox(entryComboBox, visit.build());
+                    hbox.setAlignment(Pos.CENTER_LEFT);
+                    hbox.setSpacing(10);
+                    hbox.setMaxWidth(600);
+                    HBox.setHgrow(entryComboBox, Priority.ALWAYS);
+                    return hbox;
                 })
-                .minWidth(Region.USE_PREF_SIZE);
+                .build();
+        var choice = choiceBuilder.build().buildComp();
+        choice.maxWidth(600);
 
-        var h = new HorizontalComp(List.of(choice.hgrow(), visit)).apply(struc -> {
-            struc.setAlignment(Pos.CENTER_LEFT);
-            struc.setSpacing(10);
-        });
-        h.maxWidth(600);
-
-        var builder = new OptionsBuilder()
+        return new OptionsBuilder()
                 .nameAndDescription("editorProgram")
-                .addComp(h)
-                .nameAndDescription("customEditorCommand")
-                .addComp(new TextFieldComp(prefs.customEditorCommand, true)
-                        .apply(struc -> struc.setPromptText("myeditor $FILE")))
-                .hide(prefs.externalEditor.isNotEqualTo(ExternalEditorType.CUSTOM))
-                .addComp(editorTest)
-                .nameAndDescription("customEditorCommandInTerminal")
-                .addToggle(prefs.customEditorCommandInTerminal)
-                .hide(prefs.externalEditor.isNotEqualTo(ExternalEditorType.CUSTOM));
-        return builder;
+                .addComp(choice, prefs.externalEditor)
+                .addComp(editorTest);
     }
 
     @Override

@@ -24,6 +24,7 @@ import static com.sun.jna.win32.W32APIOptions.DEFAULT_OPTIONS;
 public class NativeWinWindowControl {
 
     private static final int WS_EX_APPWINDOW = 0x00040000;
+    private static final int WS_EX_TOOLWINDOW = 0x00000080;
 
     public static NativeWinWindowControl MAIN_WINDOW;
     private final WinDef.HWND windowHandle;
@@ -82,6 +83,10 @@ public class NativeWinWindowControl {
 
         var style = User32.INSTANCE.GetWindowLong(windowHandle, User32.GWL_STYLE);
         var mod = style & ~(User32.WS_CAPTION | User32.WS_THICKFRAME | User32.WS_MAXIMIZEBOX);
+        // The resize below forces a repaint, so skip it if the borders are already gone
+        if (mod == style) {
+            return;
+        }
         User32.INSTANCE.SetWindowLong(windowHandle, User32.GWL_STYLE, mod);
 
         User32.INSTANCE.SetWindowPos(
@@ -134,13 +139,23 @@ public class NativeWinWindowControl {
 
     public void removeIcon() {
         var style = User32.INSTANCE.GetWindowLong(windowHandle, User32.GWL_EXSTYLE);
-        var mod = style & ~(WS_EX_APPWINDOW);
-        User32.INSTANCE.SetWindowLong(windowHandle, User32.GWL_EXSTYLE, mod);
+        // Docked windows are disowned while in the background, so clearing WS_EX_APPWINDOW alone
+        // would still give them a taskbar button and an Alt+Tab entry
+        var mod = (style & ~WS_EX_APPWINDOW) | WS_EX_TOOLWINDOW;
+        applyTaskbarStyle(style, mod);
     }
 
     public void restoreIcon() {
         var style = User32.INSTANCE.GetWindowLong(windowHandle, User32.GWL_EXSTYLE);
-        var mod = style | WS_EX_APPWINDOW;
+        var mod = (style | WS_EX_APPWINDOW) & ~WS_EX_TOOLWINDOW;
+        applyTaskbarStyle(style, mod);
+    }
+
+    private void applyTaskbarStyle(int style, int mod) {
+        if (mod == style) {
+            return;
+        }
+
         User32.INSTANCE.SetWindowLong(windowHandle, User32.GWL_EXSTYLE, mod);
     }
 

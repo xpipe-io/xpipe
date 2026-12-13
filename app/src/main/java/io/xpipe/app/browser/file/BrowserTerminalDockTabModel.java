@@ -8,7 +8,6 @@ import io.xpipe.app.comp.base.ModalOverlay;
 import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.core.AppLayoutModel;
 import io.xpipe.app.core.window.AppDialog;
-import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.storage.DataStoreColor;
 import io.xpipe.app.terminal.*;
@@ -23,7 +22,6 @@ import javafx.beans.value.ObservableBooleanValue;
 import javafx.beans.value.ObservableValue;
 import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
-import javafx.util.Subscription;
 
 import java.time.Duration;
 import java.util.UUID;
@@ -35,6 +33,7 @@ public final class BrowserTerminalDockTabModel extends BrowserSessionTab {
     private final TerminalDockView dockModel = new TerminalDockView(UnaryOperator.identity());
     private final BooleanProperty opened = new SimpleBooleanProperty();
     private TerminalView.Listener listener;
+    private ListChangeListener<ModalOverlay> overlayListener;
     private final ObservableBooleanValue viewActive;
     private volatile boolean closed;
 
@@ -143,8 +142,7 @@ public final class BrowserTerminalDockTabModel extends BrowserSessionTab {
                 });
             });
         });
-        AppDialog.getModalOverlaysRaw().addListener((ListChangeListener<? super ModalOverlay>) c -> {
-            // This can in theory be called if this session is closed but not gced yet
+        overlayListener = c -> {
             if (closed) {
                 return;
             }
@@ -160,7 +158,8 @@ public final class BrowserTerminalDockTabModel extends BrowserSessionTab {
                     }
                 }
             });
-        });
+        };
+        AppDialog.getModalOverlaysRaw().addListener(overlayListener);
 
         GlobalTimer.scheduleUntil(Duration.ofMillis(300), false, () -> {
             if (viewActive.get()) {
@@ -174,6 +173,9 @@ public final class BrowserTerminalDockTabModel extends BrowserSessionTab {
     public void close() {
         if (listener != null) {
             TerminalView.get().removeListener(listener);
+        }
+        if (overlayListener != null) {
+            AppDialog.getModalOverlaysRaw().removeListener(overlayListener);
         }
         ThreadHelper.runAsync(() -> {
             dockModel.onClose();

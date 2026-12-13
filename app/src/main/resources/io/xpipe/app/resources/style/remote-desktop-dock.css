@@ -35,7 +35,7 @@
     -fx-border-radius: 0;
 }
 
-.remote-desktop-dock .tab-button:hover, .root:key-navigation .remote-desktop-dock .tab-button:focused {
+.remote-desktop-dock .tab-button:hover, .root .remote-desktop-dock .tab-button:focused:key-focused {
     -fx-background-color: -color-bg-default-transparent;
 }
 
@@ -48,7 +48,7 @@
 }
 
 .remote-desktop-dock .dock {
-    -fx-background-color: -color-bg-default-transparent;
+    -fx-background-color: black;
 }
 
 .remote-desktop-dock .close-button {

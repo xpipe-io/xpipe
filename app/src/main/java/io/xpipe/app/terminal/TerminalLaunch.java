@@ -21,7 +21,7 @@ import java.util.List;
 import java.util.UUID;
 
 @Value
-@Builder
+@Builder(toBuilder = true)
 public class TerminalLaunch {
 
     DataStoreEntry entry;
@@ -41,9 +41,13 @@ public class TerminalLaunch {
     ExternalTerminalType terminal;
 
     public String getFullTitle() {
-        return entry != null
-                ? (title != null ? title + " - " : "") + DataStorage.get().getStoreEntryDisplayName(entry)
-                : title != null ? title : "";
+        if (entry == null) {
+            return title != null ? title : "";
+        }
+
+        // The entry name comes first as long tab titles are usually cut off at the end
+        var name = DataStorage.get().getStoreEntryDisplayName(entry);
+        return title != null ? name + " - " + title : name;
     }
 
     public void launch() throws Exception {
@@ -62,7 +66,11 @@ public class TerminalLaunch {
             return;
         }
 
-        var pane = new TerminalLauncher.Config(
+        TerminalLauncher.open(List.of(toPane()), preferTabs, type);
+    }
+
+    public TerminalLauncher.Config toPane() {
+        return new TerminalLauncher.Config(
                 entry,
                 getFullTitle(),
                 directory,
@@ -70,7 +78,6 @@ public class TerminalLaunch {
                 logIfEnabled,
                 exitBehavior != null ? exitBehavior : TerminalExitBehavior.ofPrefs(),
                 command);
-        TerminalLauncher.open(List.of(pane), preferTabs, type);
     }
 
     public static class TerminalLaunchBuilder {

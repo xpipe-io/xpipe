@@ -10,7 +10,7 @@ import io.xpipe.app.fs.FileKind;
 import io.xpipe.app.platform.ClipboardHelper;
 import io.xpipe.app.platform.LabelGraphic;
 
-import javafx.beans.property.SimpleObjectProperty;
+import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.value.ObservableValue;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCodeCombination;
@@ -68,7 +68,7 @@ public class CopyPathMenuProvider implements BrowserMenuBranchProvider {
                     public ObservableValue<String> getName(
                             BrowserFileSystemTabModel model, List<BrowserEntry> entries) {
                         if (entries.size() == 1) {
-                            return new SimpleObjectProperty<>(centerEllipsis(
+                            return new ReadOnlyObjectWrapper<>(centerEllipsis(
                                     entries.getFirst()
                                             .getRawFileEntry()
                                             .getPath()
@@ -97,7 +97,7 @@ public class CopyPathMenuProvider implements BrowserMenuBranchProvider {
                     public ObservableValue<String> getName(
                             BrowserFileSystemTabModel model, List<BrowserEntry> entries) {
                         if (entries.size() == 1) {
-                            return new SimpleObjectProperty<>(centerEllipsis(
+                            return new ReadOnlyObjectWrapper<>(centerEllipsis(
                                     entries.getFirst()
                                             .getRawFileEntry()
                                             .getPath()
@@ -128,7 +128,7 @@ public class CopyPathMenuProvider implements BrowserMenuBranchProvider {
                     public ObservableValue<String> getName(
                             BrowserFileSystemTabModel model, List<BrowserEntry> entries) {
                         if (entries.size() == 1) {
-                            return new SimpleObjectProperty<>("\""
+                            return new ReadOnlyObjectWrapper<>("\""
                                     + centerEllipsis(
                                             entries.getFirst()
                                                     .getRawFileEntry()
@@ -167,7 +167,7 @@ public class CopyPathMenuProvider implements BrowserMenuBranchProvider {
                     public ObservableValue<String> getName(
                             BrowserFileSystemTabModel model, List<BrowserEntry> entries) {
                         if (entries.size() == 1) {
-                            return new SimpleObjectProperty<>(centerEllipsis(
+                            return new ReadOnlyObjectWrapper<>(centerEllipsis(
                                     entries.getFirst()
                                             .getRawFileEntry()
                                             .getPath()
@@ -196,7 +196,7 @@ public class CopyPathMenuProvider implements BrowserMenuBranchProvider {
                     public ObservableValue<String> getName(
                             BrowserFileSystemTabModel model, List<BrowserEntry> entries) {
                         if (entries.size() == 1) {
-                            return new SimpleObjectProperty<>(centerEllipsis(
+                            return new ReadOnlyObjectWrapper<>(centerEllipsis(
                                     entries.getFirst()
                                             .getRawFileEntry()
                                             .getPath()
@@ -234,7 +234,7 @@ public class CopyPathMenuProvider implements BrowserMenuBranchProvider {
                     public ObservableValue<String> getName(
                             BrowserFileSystemTabModel model, List<BrowserEntry> entries) {
                         if (entries.size() == 1) {
-                            return new SimpleObjectProperty<>("\""
+                            return new ReadOnlyObjectWrapper<>("\""
                                     + centerEllipsis(
                                             entries.getFirst()
                                                     .getRawFileEntry()

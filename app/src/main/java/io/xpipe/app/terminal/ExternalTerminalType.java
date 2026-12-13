@@ -1,544 +1,94 @@
 package io.xpipe.app.terminal;
 
+import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.issue.ErrorEventFactory;
-import io.xpipe.app.prefs.AppPrefs;
-import io.xpipe.app.prefs.ExternalApplicationType;
-import io.xpipe.app.prefs.PrefsChoiceValue;
+import io.xpipe.app.platform.OptionsChoiceBuilder;
+import io.xpipe.app.prefs.*;
 import io.xpipe.app.process.*;
 import io.xpipe.app.update.AppDistributionType;
+import io.xpipe.app.util.LombokHelper;
 import io.xpipe.app.util.OsType;
+import io.xpipe.app.util.Translatable;
 import io.xpipe.app.webtop.WebtopApp;
 
+import javafx.beans.value.ObservableValue;
+
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import lombok.Getter;
 
 import java.util.*;
 
-public interface ExternalTerminalType extends PrefsChoiceValue {
-
-    //    ExternalTerminalType PUTTY = new WindowsType("app.putty","putty") {
-    //
-    //        @Override
-    //        public Optional<Path> determineInstallation() {
-    //            try {
-    //                var r = WindowsRegistry.local().readValue(WindowsRegistry.HKEY_LOCAL_MACHINE,
-    //                        "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\Xshell.exe");
-    //                return r.map(Path::of);
-    //            }  catch (Exception e) {
-    //                ErrorEvent.fromThrowable(e).omit().handle();
-    //                return Optional.empty();
-    //            }
-    //        }
-    //
-    //        @Override
-    //        public boolean supportsTabs() {
-    //            return true;
-    //        }
-    //
-    //        @Override
-    //        public boolean isRecommended() {
-    //            return false;
-    //        }
-    //
-    //        @Override
-    //        public boolean supportsColoredTitle() {
-    //            return false;
-    //        }
-    //
-    //        @Override
-    //        protected void execute(Path file, LaunchConfiguration configuration) throws Exception {
-    //            try (var sc = LocalShell.getShell()) {
-    //                SshLocalBridge.init();
-    //                var b = SshLocalBridge.get();
-    //                var command = CommandBuilder.of().addFile(file.toString()).add("-ssh", "localhost",
-    // "-l").addQuoted(b.getUser())
-    //                        .add("-i").addFile(b.getIdentityKey().toString()).add("-P", "" +
-    // b.getPort()).add("-hostkey").addFile(b.getPubHostKey().toString());
-    //                sc.executeSimpleCommand(command);
-    //            }
-    //        }
-    //    };
-
-    ExternalTerminalType XSHELL = new XShellTerminalType();
-    ExternalTerminalType SECURECRT = new SecureCrtTerminalType();
-    ExternalTerminalType MOBAXTERM = new MobaXTermTerminalType();
-    ExternalTerminalType TERMIUS = new TermiusTerminalType();
-    ExternalTerminalType CMD = new CmdTerminalType();
-    ExternalTerminalType POWERSHELL = new PowerShellTerminalType();
-    ExternalTerminalType PWSH = new PwshTerminalType();
-    ExternalTerminalType GNOME_TERMINAL = new GnomeTerminalType();
-    ExternalTerminalType GNOME_CONSOLE = new GnomeConsoleType();
-    ExternalTerminalType PTYXIS = new PtyxisTerminalType();
-    ExternalTerminalType YAKUAKE = new YakuakeTerminalType();
-    ExternalTerminalType KONSOLE = new KonsoleTerminalType();
-
-    ExternalTerminalType COOL_RETRO_TERM = new SimplePathType("app.coolRetroTerm", "cool-retro-term", true) {
-
-        @Override
-        public TerminalOpenFormat getOpenFormat() {
-            return TerminalOpenFormat.NEW_WINDOW;
-        }
-
-        @Override
-        public boolean isRecommended() {
-            return false;
-        }
-
-        @Override
-        public boolean useColoredTitle() {
-            return false;
-        }
-
-        @Override
-        protected CommandBuilder toCommand(TerminalLaunchConfiguration configuration) {
-            return CommandBuilder.of()
-                    .add("-T")
-                    .addLiteral(configuration.getCleanTitle())
-                    .add("-e")
-                    .add(configuration.single().getDialectLaunchCommand());
-        }
-    };
-
-    ExternalTerminalType XFCE = new SimplePathType("app.xfce", "xfce4-terminal", true) {
-        @Override
-        public TerminalOpenFormat getOpenFormat() {
-            return TerminalOpenFormat.NEW_WINDOW_OR_TABBED;
-        }
-
-        @Override
-        public String getWebsite() {
-            return "https://docs.xfce.org/apps/terminal/start";
-        }
-
-        @Override
-        public boolean isRecommended() {
-            return true;
-        }
-
-        @Override
-        public boolean useColoredTitle() {
-            return true;
-        }
-
-        @Override
-        protected CommandBuilder toCommand(TerminalLaunchConfiguration configuration) {
-            return CommandBuilder.of()
-                    .addIf(configuration.isPreferTabs(), "--tab")
-                    .add("--title")
-                    .addLiteral(configuration.getColoredTitle())
-                    .add("--command")
-                    .addFile(configuration.single().getScriptFile());
-        }
-    };
-    ExternalTerminalType LXTERMINAL = new SimplePathType("app.lxterminal", "lxterminal", true) {
-        @Override
-        public TerminalOpenFormat getOpenFormat() {
-            return TerminalOpenFormat.NEW_WINDOW;
-        }
-
-        @Override
-        public String getWebsite() {
-            return "https://github.com/lxde/lxterminal";
-        }
-
-        @Override
-        public boolean isRecommended() {
-            return false;
-        }
-
-        @Override
-        public boolean useColoredTitle() {
-            return false;
-        }
-
-        @Override
-        protected CommandBuilder toCommand(TerminalLaunchConfiguration configuration) {
-            return CommandBuilder.of()
-                    .add("-t")
-                    .addLiteral(configuration.getColoredTitle())
-                    .add("-e")
-                    .addFile(configuration.single().getScriptFile());
-        }
-    };
-    ExternalTerminalType FOOT = new FootTerminalType();
-    ExternalTerminalType ELEMENTARY = new SimplePathType("app.elementaryTerminal", "io.elementary.terminal", true) {
-
-        @Override
-        public TerminalOpenFormat getOpenFormat() {
-            return TerminalOpenFormat.NEW_WINDOW_OR_TABBED;
-        }
-
-        @Override
-        public String getWebsite() {
-            return "https://github.com/elementary/terminal";
-        }
-
-        @Override
-        public boolean isRecommended() {
-            return true;
-        }
-
-        @Override
-        public boolean useColoredTitle() {
-            return true;
-        }
-
-        @Override
-        protected CommandBuilder toCommand(TerminalLaunchConfiguration configuration) {
-            return CommandBuilder.of()
-                    .addIf(configuration.isPreferTabs(), "--new-tab")
-                    .add("-e")
-                    .addFile(configuration.single().getScriptFile());
-        }
-    };
-    ExternalTerminalType TILIX = new SimplePathType("app.tilix", "tilix", true) {
-        @Override
-        public TerminalOpenFormat getOpenFormat() {
-            return TerminalOpenFormat.NEW_WINDOW;
-        }
-
-        @Override
-        public String getWebsite() {
-            return "https://gnunn1.github.io/tilix-web/";
-        }
-
-        @Override
-        public boolean isRecommended() {
-            return false;
-        }
-
-        @Override
-        public boolean useColoredTitle() {
-            return true;
-        }
-
-        @Override
-        protected CommandBuilder toCommand(TerminalLaunchConfiguration configuration) {
-            return CommandBuilder.of()
-                    .add("-t")
-                    .addLiteral(configuration.getColoredTitle())
-                    .add("-e")
-                    .addFile(configuration.single().getScriptFile());
-        }
-    };
-    ExternalTerminalType TERMINATOR = new SimplePathType("app.terminator", "terminator", true) {
-        @Override
-        public TerminalOpenFormat getOpenFormat() {
-            return TerminalOpenFormat.NEW_WINDOW_OR_TABBED;
-        }
-
-        @Override
-        public String getWebsite() {
-            return "https://gnome-terminator.org/";
-        }
-
-        @Override
-        public boolean isRecommended() {
-            return true;
-        }
-
-        @Override
-        public boolean useColoredTitle() {
-            return true;
-        }
-
-        @Override
-        protected CommandBuilder toCommand(TerminalLaunchConfiguration configuration) {
-            return CommandBuilder.of()
-                    .add("-e")
-                    .addFile(configuration.single().getScriptFile())
-                    .add("-T")
-                    .addLiteral(configuration.getColoredTitle())
-                    .addIf(configuration.isPreferTabs(), "--new-tab");
-        }
-    };
-    ExternalTerminalType TERMINOLOGY = new SimplePathType("app.terminology", "terminology", true) {
-        @Override
-        public TerminalOpenFormat getOpenFormat() {
-            return TerminalOpenFormat.NEW_WINDOW_OR_TABBED;
-        }
-
-        @Override
-        public String getWebsite() {
-            return "https://github.com/borisfaure/terminology";
-        }
-
-        @Override
-        public boolean isRecommended() {
-            return true;
-        }
-
-        @Override
-        public boolean useColoredTitle() {
-            return true;
-        }
-
-        @Override
-        protected CommandBuilder toCommand(TerminalLaunchConfiguration configuration) {
-            return CommandBuilder.of()
-                    .addIf(!configuration.isPreferTabs(), "-s")
-                    .add("-T")
-                    .addLiteral(configuration.getColoredTitle())
-                    .add("-2")
-                    .add("-e")
-                    .addFile(configuration.single().getScriptFile());
-        }
-    };
-    ExternalTerminalType GUAKE = new SimplePathType("app.guake", "guake", true) {
-
-        @Override
-        public int getProcessHierarchyOffset() {
-            return 1;
-        }
-
-        @Override
-        public TerminalOpenFormat getOpenFormat() {
-            return TerminalOpenFormat.TABBED;
-        }
-
-        @Override
-        public String getWebsite() {
-            return "https://github.com/Guake/guake";
-        }
-
-        @Override
-        public boolean isRecommended() {
-            return true;
-        }
-
-        @Override
-        public boolean useColoredTitle() {
-            return true;
-        }
-
-        @Override
-        protected CommandBuilder toCommand(TerminalLaunchConfiguration configuration) {
-            return CommandBuilder.of()
-                    .add("-n", "~")
-                    .add("-r")
-                    .addLiteral(configuration.getColoredTitle())
-                    .add("-e")
-                    .addFile(configuration.single().getScriptFile());
-        }
-    };
-    ExternalTerminalType TILDA = new SimplePathType("app.tilda", "tilda", true) {
-        @Override
-        public TerminalOpenFormat getOpenFormat() {
-            return TerminalOpenFormat.TABBED;
-        }
-
-        @Override
-        public String getWebsite() {
-            return "https://github.com/lanoxx/tilda";
-        }
-
-        @Override
-        public boolean isRecommended() {
-            return true;
-        }
-
-        @Override
-        public boolean useColoredTitle() {
-            return true;
-        }
-
-        @Override
-        protected CommandBuilder toCommand(TerminalLaunchConfiguration configuration) {
-            return CommandBuilder.of().add("-c").addFile(configuration.single().getScriptFile());
-        }
-    };
-    ExternalTerminalType COSMIC_TERM = new SimplePathType("app.cosmicTerm", "cosmic-term", true) {
-        @Override
-        public TerminalOpenFormat getOpenFormat() {
-            return TerminalOpenFormat.NEW_WINDOW;
-        }
-
-        @Override
-        public String getWebsite() {
-            return "https://github.com/pop-os/cosmic-term";
-        }
-
-        @Override
-        public boolean isRecommended() {
-            return AppPrefs.get().terminalMultiplexer().getValue() != null;
-        }
-
-        @Override
-        public boolean useColoredTitle() {
-            return true;
-        }
-
-        @Override
-        protected CommandBuilder toCommand(TerminalLaunchConfiguration configuration) {
-            return CommandBuilder.of().add("-e").addFile(configuration.single().getScriptFile());
-        }
-    };
-    ExternalTerminalType XTERM = new MultiPathType("app.xterm", true, List.of("uxterm", "xterm")) {
-        @Override
-        public TerminalOpenFormat getOpenFormat() {
-            return TerminalOpenFormat.NEW_WINDOW;
-        }
-
-        @Override
-        public String getWebsite() {
-            return "https://invisible-island.net/xterm/";
-        }
-
-        @Override
-        public boolean isRecommended() {
-            return false;
-        }
-
-        @Override
-        public boolean useColoredTitle() {
-            return false;
-        }
-
-        @Override
-        public boolean supportsUnicode() {
-            return false;
-        }
-
-        @Override
-        protected CommandBuilder toCommand(TerminalLaunchConfiguration configuration) {
-            return CommandBuilder.of()
-                    .add("-title")
-                    .addLiteral(configuration.getColoredTitle())
-                    .add("-e")
-                    .addFile(configuration.single().getScriptFile());
-        }
-    };
-    ExternalTerminalType DEEPIN_TERMINAL = new SimplePathType("app.deepinTerminal", "deepin-terminal", true) {
-
-        @Override
-        public int getProcessHierarchyOffset() {
-            return 1;
-        }
-
-        @Override
-        public TerminalOpenFormat getOpenFormat() {
-            return TerminalOpenFormat.NEW_WINDOW;
-        }
-
-        @Override
-        public String getWebsite() {
-            return "https://www.deepin.org/en/original/deepin-terminal/";
-        }
-
-        @Override
-        public boolean isRecommended() {
-            return AppPrefs.get().terminalMultiplexer().getValue() != null;
-        }
-
-        @Override
-        public boolean useColoredTitle() {
-            return true;
-        }
-
-        @Override
-        protected CommandBuilder toCommand(TerminalLaunchConfiguration configuration) {
-            return CommandBuilder.of().add("-C").addFile(configuration.single().getScriptFile());
-        }
-    };
-    ExternalTerminalType Q_TERMINAL = new SimplePathType("app.qTerminal", "qterminal", true) {
-
-        @Override
-        public int getProcessHierarchyOffset() {
-            return LocalShell.getDialect() == ShellDialects.BASH ? 0 : 1;
-        }
-
-        @Override
-        public TerminalOpenFormat getOpenFormat() {
-            return TerminalOpenFormat.NEW_WINDOW;
-        }
-
-        @Override
-        public String getWebsite() {
-            return "https://github.com/lxqt/qterminal";
-        }
-
-        @Override
-        public boolean isRecommended() {
-            return AppPrefs.get().terminalMultiplexer().getValue() != null;
-        }
-
-        @Override
-        public boolean useColoredTitle() {
-            return true;
-        }
-
-        @Override
-        protected CommandBuilder toCommand(TerminalLaunchConfiguration configuration) {
-            return CommandBuilder.of().add("-e").add(configuration.single().getDialectLaunchCommand());
-        }
-    };
-    ExternalTerminalType MACOS_TERMINAL = new MacOsTerminalType();
-    ExternalTerminalType ITERM2 = new ITerm2TerminalType();
-    ExternalTerminalType CUSTOM = new CustomTerminalType();
-    List<ExternalTerminalType> WINDOWS_TERMINALS = List.of(
-            WindowsTerminalType.WINDOWS_TERMINAL_CANARY,
-            WindowsTerminalType.WINDOWS_TERMINAL_PREVIEW,
-            WindowsTerminalType.WINDOWS_TERMINAL,
-            AlacrittyTerminalType.ALACRITTY_WINDOWS,
-            WezTerminalType.WEZTERM_WINDOWS,
-            WarpTerminalType.WINDOWS,
-            CMD,
-            PWSH,
-            POWERSHELL,
-            TabbyTerminalType.TABBY_WINDOWS,
-            WindowsTerminalType.WINDOWS_INTELLIGENT_TERMINAL,
-            MOBAXTERM,
-            SECURECRT,
-            TERMIUS,
-            XSHELL,
-            WaveTerminalType.WAVE_WINDOWS);
-    List<ExternalTerminalType> LINUX_TERMINALS = List.of(
-            AlacrittyTerminalType.ALACRITTY_LINUX,
-            WezTerminalType.WEZTERM_LINUX,
-            KittyTerminalType.KITTY_LINUX,
-            GNOME_CONSOLE,
-            PTYXIS,
-            TERMINATOR,
-            TERMINOLOGY,
-            XFCE,
-            ELEMENTARY,
-            KONSOLE,
-            GNOME_TERMINAL,
-            GhosttyTerminalType.GHOSTTY_LINUX,
-            YAKUAKE,
-            TILIX,
-            GUAKE,
-            TILDA,
-            COSMIC_TERM,
-            XTERM,
-            DEEPIN_TERMINAL,
-            FOOT,
-            LXTERMINAL,
-            Q_TERMINAL,
-            WarpTerminalType.LINUX,
-            COOL_RETRO_TERM,
-            TERMIUS,
-            WaveTerminalType.WAVE_LINUX);
-    List<ExternalTerminalType> MACOS_TERMINALS = List.of(
-            ITERM2,
-            KittyTerminalType.KITTY_MACOS,
-            TabbyTerminalType.TABBY_MAC_OS,
-            AlacrittyTerminalType.ALACRITTY_MAC_OS,
-            WezTerminalType.WEZTERM_MAC_OS,
-            GhosttyTerminalType.GHOSTTY_MACOS,
-            WarpTerminalType.MACOS,
-            MACOS_TERMINAL,
-            TERMIUS,
-            WaveTerminalType.WAVE_MAC_OS);
-    List<ExternalTerminalType> ALL = getTypes(OsType.ofLocal(), true);
-    List<ExternalTerminalType> ALL_ON_ALL_PLATFORMS = getTypes(null, true);
+@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
+public interface ExternalTerminalType extends PrefsValue, Translatable, PrefsCapabilityProvider {
+
+    static List<Class<?>> getClasses() {
+        var l = new ArrayList<Class<?>>();
+        switch (OsType.ofLocal()) {
+            case OsType.Windows ignored -> {
+                l.add(WindowsTerminalType.class);
+                l.add(WezTerminalType.Windows.class);
+                l.add(WarpTerminalType.Windows.class);
+                l.add(AlacrittyTerminalType.Windows.class);
+                l.add(CmdTerminalType.class);
+                l.add(PwshTerminalType.class);
+                l.add(PowerShellTerminalType.class);
+                l.add(TabbyTerminalType.Windows.class);
+                l.add(MobaXTermTerminalType.class);
+                l.add(SecureCrtTerminalType.class);
+                l.add(XShellTerminalType.class);
+                l.add(WaveTerminalType.Windows.class);
+            }
+            case OsType.Linux ignored -> {
+                l.add(WezTerminalType.Linux.class);
+                l.add(KittyTerminalType.Linux.class);
+                l.add(GnomeConsoleType.class);
+                l.add(PtyxisTerminalType.class);
+                l.add(TerminatorTerminalType.class);
+                l.add(TerminologyTerminalType.class);
+                l.add(XfceTerminalType.class);
+                l.add(ElementaryTerminalType.class);
+                l.add(KonsoleTerminalType.class);
+                l.add(GuakeTerminalType.class);
+                l.add(TildaTerminalType.class);
+                l.add(WarpTerminalType.Linux.class);
+                l.add(AlacrittyTerminalType.Linux.class);
+                l.add(GnomeTerminalType.class);
+                l.add(GhosttyTerminalType.Linux.class);
+                l.add(YakuakeTerminalType.class);
+                l.add(TilixTerminalType.class);
+                l.add(CosmicTermTerminalType.class);
+                l.add(XTermTerminalType.class);
+                l.add(DeepinTerminalType.class);
+                l.add(FootTerminalType.class);
+                l.add(LxTerminalType.class);
+                l.add(QTerminalType.class);
+                l.add(CoolRetroTermTerminalType.class);
+                l.add(WaveTerminalType.Linux.class);
+            }
+            case OsType.MacOs ignored -> {
+                l.add(ITerm2TerminalType.class);
+                l.add(KittyTerminalType.MacOs.class);
+                l.add(TabbyTerminalType.MacOs.class);
+                l.add(WezTerminalType.MacOs.class);
+                l.add(GhosttyTerminalType.MacOs.class);
+                l.add(WarpTerminalType.MacOs.class);
+                l.add(RexTerminalType.class);
+                l.add(AlacrittyTerminalType.MacOs.class);
+                l.add(MacOsTerminalType.class);
+                l.add(WaveTerminalType.MacOs.class);
+            }
+        }
+        l.add(CustomTerminalType.class);
+        return l;
+    }
 
     static ExternalTerminalType determineFallbackTerminalToOpen(ExternalTerminalType type, boolean force) {
         if (!force
                 && type != null
-                && type != XSHELL
-                && type != MOBAXTERM
-                && type != SECURECRT
-                && type != TERMIUS
+                && !(type instanceof XShellTerminalType)
+                && !(type instanceof MobaXTermTerminalType)
+                && !(type instanceof SecureCrtTerminalType)
                 && !(type instanceof WaveTerminalType)) {
             return type;
         }
@@ -546,43 +96,26 @@ public interface ExternalTerminalType extends PrefsChoiceValue {
         // Fallback to an available default
         switch (OsType.ofLocal()) {
             case OsType.Linux ignored -> {
-                // This should not be termius or wave as all others take precedence
+                // This should not be wave as all others take precedence
                 var def = determineDefault(null);
                 // If there's no other terminal available, use a fallback which won't work
-                return def != TERMIUS && def != WaveTerminalType.WAVE_LINUX ? def : XTERM;
+                return def instanceof WaveTerminalType ? new XTermTerminalType() : def;
             }
             case OsType.MacOs ignored -> {
-                return MACOS_TERMINAL;
+                return new MacOsTerminalType();
             }
             case OsType.Windows ignored -> {
-                return LocalShell.getDialect() == ShellDialects.CMD ? CMD : POWERSHELL;
+                return LocalShell.getDialect() == ShellDialects.CMD
+                        ? new CmdTerminalType()
+                        : new PowerShellTerminalType();
             }
         }
-    }
-
-    static List<ExternalTerminalType> getTypes(OsType.Local osType, boolean custom) {
-        var all = new ArrayList<ExternalTerminalType>();
-        if (osType == null || osType == OsType.WINDOWS) {
-            all.addAll(WINDOWS_TERMINALS);
-        }
-        if (osType == null || osType == OsType.LINUX) {
-            all.addAll(LINUX_TERMINALS);
-        }
-        if (osType == null || osType == OsType.MACOS) {
-            all.addAll(MACOS_TERMINALS);
-        }
-        // Prefer recommended
-        all.sort(Comparator.comparingInt(o -> (o.isRecommended() ? -1 : 0)));
-        if (custom) {
-            all.add(CUSTOM);
-        }
-        return all;
     }
 
     static ExternalTerminalType determineDefault(ExternalTerminalType existing) {
         // Check for incompatibility with fallback shell
-        if (ExternalTerminalType.CMD.equals(existing) && LocalShell.getDialect() != ShellDialects.CMD) {
-            return ExternalTerminalType.POWERSHELL;
+        if (existing instanceof CmdTerminalType && LocalShell.getDialect() != ShellDialects.CMD) {
+            return new PowerShellTerminalType();
         }
 
         // Verify that our selection is still valid
@@ -591,26 +124,42 @@ public interface ExternalTerminalType extends PrefsChoiceValue {
         }
 
         if (existing == null && AppDistributionType.get() == AppDistributionType.WEBTOP) {
-            return ExternalTerminalType.KONSOLE;
+            return new KonsoleTerminalType();
         }
 
-        var r = ALL.stream()
-                .filter(externalTerminalType -> !externalTerminalType.equals(CUSTOM))
-                .filter(terminalType -> terminalType.isAvailable())
-                .findFirst()
-                .orElse(null);
+        ExternalTerminalType r = null;
+        for (var c : getClasses()) {
+            if (c == CustomTerminalType.class) {
+                continue;
+            }
+
+            var terminalType = (ExternalTerminalType) OptionsChoiceBuilder.createDefaultInstanceForClass(c);
+            if (terminalType != null && terminalType.isAvailable()) {
+                r = terminalType;
+                break;
+            }
+        }
 
         // Check if detection failed for some reason
         if (r == null) {
             var def = OsType.ofLocal() == OsType.WINDOWS
                     ? (LocalShell.getDialect() == ShellDialects.CMD
-                            ? ExternalTerminalType.CMD
-                            : ExternalTerminalType.POWERSHELL)
-                    : OsType.ofLocal() == OsType.MACOS ? ExternalTerminalType.MACOS_TERMINAL : null;
+                            ? new CmdTerminalType()
+                            : new PowerShellTerminalType())
+                    : OsType.ofLocal() == OsType.MACOS ? new MacOsTerminalType() : null;
             r = def;
         }
 
         return r;
+    }
+
+    default String getId() {
+        return LombokHelper.getJsonTypeId(getClass());
+    }
+
+    @Override
+    default ObservableValue<String> toTranslatedString() {
+        return AppI18n.observable(getId());
     }
 
     default TerminalInitFunction additionalInitCommands() {
@@ -623,17 +172,36 @@ public interface ExternalTerminalType extends PrefsChoiceValue {
         return null;
     }
 
-    default WebtopApp getRequiredWebtopApp() {
-        return null;
+    default List<WebtopApp> getRequiredWebtopApps() {
+        return List.of();
     }
 
     default boolean supportsSplitView() {
         return false;
     }
 
-    boolean isRecommended();
-
     boolean useColoredTitle();
+
+    @Override
+    default PrefsCapabilities getCapabilities() {
+        var docking = this instanceof TrackableTerminalType ttt && ttt.getDockMode() != TerminalDockMode.UNSUPPORTED;
+        var multiplexer = AppPrefs.get().terminalMultiplexer().getValue();
+        var usesMultiplexer = multiplexer != null
+                && this instanceof TrackableTerminalType
+                && AppPrefs.get().preferTerminalTabs().get();
+        var tabs = usesMultiplexer || getOpenFormat() != TerminalOpenFormat.NEW_WINDOW;
+        var splitPanes = usesMultiplexer ? multiplexer.supportsSplitView() : supportsSplitView();
+        return PrefsCapabilities.of(
+                OsType.ofLocal() == OsType.WINDOWS ? PrefsCapability.of("terminalCapabilityDocking", PrefsCapability.Type.of(docking)) : null,
+                !tabs && this instanceof TrackableTerminalType
+                        ? PrefsCapability.of(
+                                "terminalCapabilityTabs",
+                                "terminalCapabilityTabsMultiplexerDescription",
+                                PrefsCapability.Type.UNSUPPORTED)
+                        : PrefsCapability.of("terminalCapabilityTabs", PrefsCapability.Type.of(tabs)),
+                PrefsCapability.of("terminalCapabilitySplitView", PrefsCapability.Type.of(splitPanes))
+        );
+    }
 
     default boolean supportsEscapes() {
         return true;
@@ -652,15 +220,13 @@ public interface ExternalTerminalType extends PrefsChoiceValue {
     abstract class SimplePathType implements ExternalApplicationType.PathApplication, TrackableTerminalType {
 
         @Getter
-        private final String id;
-
-        @Getter
+        @JsonIgnore
         private final String executable;
 
+        @JsonIgnore
         private final boolean async;
 
-        public SimplePathType(String id, String executable, boolean async) {
-            this.id = id;
+        public SimplePathType(String executable, boolean async) {
             this.executable = executable;
             this.async = async;
         }
@@ -682,17 +248,16 @@ public interface ExternalTerminalType extends PrefsChoiceValue {
     abstract class MultiPathType implements ExternalApplicationType.PathApplication, TrackableTerminalType {
 
         @Getter
-        private final String id;
-
-        @Getter
+        @JsonIgnore
         private final List<String> executables;
 
+        @JsonIgnore
         private final boolean async;
 
+        @JsonIgnore
         private String executable;
 
-        public MultiPathType(String id, boolean async, List<String> executables) {
-            this.id = id;
+        public MultiPathType(boolean async, List<String> executables) {
             this.executables = executables;
             this.async = async;
         }

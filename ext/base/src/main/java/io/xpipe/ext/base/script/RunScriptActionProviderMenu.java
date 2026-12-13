@@ -37,6 +37,10 @@ public class RunScriptActionProviderMenu implements HubBranchProvider<ShellStore
 
     @Override
     public boolean isApplicable(DataStoreEntryRef<ShellStore> o) {
+        if (HubAgentMode.isActive()) {
+            return false;
+        }
+
         var state = o.get().getStorePersistentState();
         if (state instanceof SystemState systemState) {
             return (systemState.getShellDialect() == null
@@ -115,33 +119,23 @@ public class RunScriptActionProviderMenu implements HubBranchProvider<ShellStore
             return List.of(new ScriptsDisabledActionProvider());
         }
 
-        var stateMissing = batch.stream().anyMatch(ref -> {
-            var state = ref.get().getStorePersistentState();
-            if (state instanceof SystemState systemState) {
-                if (systemState.getShellDialect() == null) {
-                    return true;
-                }
-
-                if (systemState.getTtyState() == null || systemState.getTtyState() != ShellTtyState.NONE) {
-                    return true;
-                }
-            }
-            return false;
-        });
-
+        var states = batch.stream()
+                .map(ref -> ProcModuleProvider.get().replace(ref).get().getStorePersistentState())
+                .toList();
+        var stateMissing = states.stream()
+                .anyMatch(state -> !(state instanceof SystemState systemState)
+                        || systemState.getShellDialect() == null
+                        || (systemState.getTtyState() != null && systemState.getTtyState() != ShellTtyState.NONE));
         if (stateMissing) {
             return List.of(new NoStateActionProvider());
         }
 
+        var dialects = states.stream()
+                .map(state -> ((SystemState) state).getShellDialect())
+                .distinct()
+                .toList();
         var hierarchy = ScriptHierarchy.buildEnabledHierarchy(scriptRef -> {
-            var compatible = batch.stream().allMatch(ref -> {
-                var state = ref.get().getStorePersistentState();
-                if (state instanceof SystemState systemState) {
-                    return scriptRef.getStore().isCompatible(systemState.getShellDialect());
-                } else {
-                    return false;
-                }
-            });
+            var compatible = dialects.stream().allMatch(d -> scriptRef.getStore().isCompatible(d));
             if (!compatible) {
                 return false;
             }

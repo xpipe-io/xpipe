@@ -129,7 +129,6 @@ public class ScriptStore implements SelfReferentialStore, StatefulDataStore<Enab
         if (scripts != null) {
             Validators.contentNonNull(scripts);
             for (DataStoreEntryRef<ScriptStore> script : scripts) {
-                Validators.nonNull(script);
                 Validators.isType(script, ScriptStore.class);
             }
         }

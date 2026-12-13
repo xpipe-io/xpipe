@@ -18,6 +18,29 @@
       "path"
     ]
   },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "entries": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The paths of the entries, directories end with a slash"
+      },
+      "omitted": {
+        "type": "integer",
+        "description": "The number of entries that were left out to keep the result small, if any"
+      },
+      "note": {
+        "type": "string",
+        "description": "How to get the omitted entries, if any were left out"
+      }
+    },
+    "required": [
+      "entries"
+    ]
+  },
   "annotations": {
     "readOnlyHint": true,
     "destructiveHint": false,

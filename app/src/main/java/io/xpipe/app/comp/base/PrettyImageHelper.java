@@ -7,7 +7,6 @@ import io.xpipe.app.platform.BindingsHelper;
 import io.xpipe.app.util.FilePath;
 
 import javafx.beans.property.ReadOnlyStringWrapper;
-import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.value.ObservableValue;
 
 import java.util.Optional;
@@ -42,7 +41,7 @@ public class PrettyImageHelper {
             return rasterizedImageIfExists(img, height).orElse(null);
         }
 
-        var scale = AppDisplayScale.getEffectiveDisplayScale();
+        var scale = AppDisplayScale.getUiScale();
         var mult = Math.round(scale * height);
         var base = FilePath.of(img).getBaseName();
         var available = IntStream.of(availableSizes)
@@ -61,12 +60,12 @@ public class PrettyImageHelper {
     }
 
     public static BaseRegionBuilder<?, ?> ofFixedSize(String img, int w, int h) {
-        return ofFixedSize(new SimpleStringProperty(img), w, h);
+        return ofFixedSize(new ReadOnlyStringWrapper(img), w, h);
     }
 
     public static BaseRegionBuilder<?, ?> ofFixedSize(ObservableValue<String> img, int w, int h) {
         if (img == null) {
-            return new PrettyImageComp(new SimpleStringProperty(null), w, h);
+            return new PrettyImageComp(new ReadOnlyStringWrapper(null), w, h);
         }
 
         var binding = BindingsHelper.map(img, s -> {

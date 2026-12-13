@@ -3,6 +3,13 @@ package io.xpipe.app.terminal;
 import io.xpipe.app.prefs.ExternalApplicationType;
 import io.xpipe.app.process.CommandBuilder;
 
+import com.fasterxml.jackson.annotation.JsonTypeName;
+import lombok.Builder;
+import lombok.extern.jackson.Jacksonized;
+
+@JsonTypeName("gnomeConsole")
+@Builder
+@Jacksonized
 public class GnomeConsoleType implements ExternalApplicationType.PathApplication, TrackableTerminalType {
 
     @Override
@@ -13,11 +20,6 @@ public class GnomeConsoleType implements ExternalApplicationType.PathApplication
     @Override
     public String getWebsite() {
         return "https://apps.gnome.org/en-GB/Console/";
-    }
-
-    @Override
-    public boolean isRecommended() {
-        return true;
     }
 
     @Override
@@ -42,10 +44,5 @@ public class GnomeConsoleType implements ExternalApplicationType.PathApplication
     @Override
     public boolean detach() {
         return true;
-    }
-
-    @Override
-    public String getId() {
-        return "app.gnomeConsole";
     }
 }

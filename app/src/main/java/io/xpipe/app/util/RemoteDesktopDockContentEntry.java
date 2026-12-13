@@ -17,5 +17,7 @@ public abstract class RemoteDesktopDockContentEntry {
 
     public abstract void init() throws Exception;
 
+    public abstract boolean isRunning();
+
     public abstract void close();
 }

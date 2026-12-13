@@ -31,12 +31,17 @@ public interface StatefulDataStore<T extends DataStoreState> extends DataStore {
     default Class<T> getStateClass() {
         var found = Arrays.stream(getClass().getDeclaredClasses())
                 .filter(aClass -> DataStoreState.class.isAssignableFrom(aClass))
-                .findAny();
+                .toList();
         if (found.isEmpty()) {
             throw new IllegalArgumentException(
                     "Store class " + getClass().getSimpleName() + " does not have a state class set");
         }
 
-        return (Class<T>) found.get();
+        if (found.size() > 1) {
+            throw new IllegalArgumentException("Store class " + getClass().getSimpleName()
+                    + " has multiple nested state classes, override getStateClass()");
+        }
+
+        return (Class<T>) found.getFirst();
     }
 }

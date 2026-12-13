@@ -1,4 +1,4 @@
-.third-party-dependency-list-comp .titled-pane .content * {
+.third-party-dependency-list-comp .titled-pane .content .text-area {
     -fx-background-color: transparent;
 }
 

@@ -1,9 +1,9 @@
 .store-header-bar {
-    -fx-padding: 0.8em 0.9em 0.8em 0.9em;
+    -fx-padding: 11 13 11 13;
 }
 
 .store-filter-bar {
-    -fx-padding: 0.5em 0.9em 0.5em 0.9em;
+    -fx-padding: 7 13 7 13;
 }
 
 .bar {
@@ -15,7 +15,7 @@
 }
 
 .store-header-bar {
-    -fx-spacing: 0.45em;
+    -fx-spacing: 6;
 }
 
 .root:nord .store-header-bar {
@@ -29,11 +29,11 @@
 }
 
 .bar .filter-bar .text-field {
-    -fx-padding: 0.25em;
+    -fx-padding: 4;
     -fx-text-fill: -color-fg-default;
 }
 
-.store-header-bar .menu-button {
+.store-header-bar .creation-menu {
     -fx-background-radius: 3px;
     -fx-border-radius: 3px;
     -fx-border-width: 1px;
@@ -41,60 +41,60 @@
     -fx-border-color: transparent;
 }
 
-.root:nord .store-header-bar .menu-button {
+.root:nord .store-header-bar .creation-menu {
     -fx-background-radius: 0;
     -fx-border-radius: 0;
 }
 
-.root:macos .store-header-bar .menu-button {
+.root:macos .store-header-bar .creation-menu {
     -fx-padding: -3 0 -3 0;
 }
 
-.store-header-bar .menu-button {
+.store-header-bar .creation-menu {
     -fx-padding: -5 -2 -5 -2;
 }
 
-.root:primer:macos .store-header-bar .menu-button, .root:nord:macos .store-header-bar .menu-button, .root:dracula:macos .store-header-bar .menu-button, .root:mocha:macos .store-header-bar .menu-button {
+.root:primer:macos .store-header-bar .creation-menu, .root:nord:macos .store-header-bar .creation-menu, .root:dracula:macos .store-header-bar .creation-menu, .root:mocha:macos .store-header-bar .creation-menu {
     -fx-padding: -5 -2 -5 -2;
 }
 
-.root:light .store-header-bar .menu-button {
+.root:light .store-header-bar .creation-menu {
     -fx-background-color: linear-gradient(from 100% 0% to 0% 100%, rgb(12, 11, 11) 40%, rgb(32, 32, 40) 50%, rgb(35, 29, 29) 100%);
 }
 
-.store-header-bar .menu-button > * {
-    -fx-text-fill: -color-bg-default-transparent;
+.store-header-bar .creation-menu > * {
+    -fx-text-fill: -color-bg-default;
 }
 
-.store-header-bar .menu-button > * > .ikonli-font-icon {
-    -fx-icon-color: -color-bg-default-transparent;
+.store-header-bar .creation-menu > * > .ikonli-font-icon {
+    -fx-icon-color: -color-bg-default;
 }
 
-.store-header-bar .menu-button .arrow {
-    -fx-border-color: -color-bg-default-transparent;
+.store-header-bar .creation-menu .arrow {
+    -fx-border-color: -color-bg-default;
     -fx-border-width: 4;
 }
 
-.root .store-header-bar .menu-button:hover, .root:key-navigation .store-header-bar .menu-button:focused {
+.root .store-header-bar .creation-menu:hover, .root .store-header-bar .creation-menu:focused:key-focused {
     -fx-background-color: -color-bg-default-transparent;
     -fx-border-color: -color-fg-default;
 }
 
-.root .store-header-bar .menu-button:hover > *, .root:key-navigation .store-header-bar .menu-button:focused > * {
+.root .store-header-bar .creation-menu:hover > *, .root .store-header-bar .creation-menu:focused:key-focused > * {
     -fx-text-fill: -color-fg-default;
 }
 
-.root .store-header-bar .menu-button:hover > * > .ikonli-font-icon, .root:key-navigation .store-header-bar .menu-button:focused > * > .ikonli-font-icon {
+.root .store-header-bar .creation-menu:hover > * > .ikonli-font-icon, .root .store-header-bar .creation-menu:focused:key-focused > * > .ikonli-font-icon {
     -fx-icon-color: -color-fg-default;
 }
 
-.root .store-header-bar .menu-button:hover .arrow, .root:key-navigation .store-header-bar .menu-button:focused .arrow {
+.root .store-header-bar .creation-menu:hover .arrow, .root .store-header-bar .creation-menu:focused:key-focused .arrow {
     -fx-border-color: -color-fg-default;
     -fx-border-width: 4;
 }
 
 .store-category-bar > .viewport > .view > .scroll-comp-content {
-    -fx-padding: 0.5em 0.0em 0.2em 0.5em;
+    -fx-padding: 7 0 3 7;
 }
 
 .store-category-bar {
@@ -114,6 +114,19 @@
 .filler-bar {
 }
 
+.store-sync-status-bar {
+    -fx-padding: 3 6 3 3;
+    -fx-spacing: 2;
+}
+
+.store-sync-status-bar .button-comp {
+    -fx-text-fill: -color-fg-default;
+}
+
+.store-sync-status-bar .button-comp .ikonli-font-icon, .store-sync-status-bar .icon-button-comp .ikonli-font-icon {
+    -fx-icon-color: -color-fg-default;
+}
+
 .sidebar {
     -fx-padding: 4 0 4 4;
     -fx-spacing: 4;
@@ -121,7 +134,7 @@
 }
 
 .store-header-bar .button-comp {
-    -fx-padding: 0.2em 0em 0.2em 0em;
+    -fx-padding: 3 0 3 0;
 }
 
 .store-header-bar .icon-button-comp {
@@ -135,8 +148,16 @@
 
 .store-header-bar .count-comp {
     -fx-font-weight: BOLD;
-    -fx-padding: 0.0em 0em 0.0em 0.4em;
+    -fx-padding: 0 0 0 7;
     -fx-text-fill: -color-fg-muted;
+}
+
+.store-header-bar .identity-mode {
+    -fx-text-fill: -color-fg-default;
+}
+
+.store-header-bar .identity-mode .ikonli-font-icon {
+    -fx-icon-color: -color-fg-default;
 }
 
 .store-header-bar .filter-bar .text-field {

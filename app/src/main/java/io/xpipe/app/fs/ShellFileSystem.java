@@ -4,7 +4,6 @@ import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.process.OsFileSystem;
 import io.xpipe.app.process.ShellControl;
-import io.xpipe.app.process.ShellDialects;
 import io.xpipe.app.storage.DataStorage;
 import io.xpipe.app.util.DocumentationLink;
 import io.xpipe.app.util.FilePath;
@@ -15,6 +14,7 @@ import lombok.Getter;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
@@ -188,37 +188,17 @@ public class ShellFileSystem implements FileSystem {
     }
 
     @Override
-    public FileSystem createTransferOptimizedFileSystem() throws Exception {
-        // For local, we have our optimized streams regardless
-        if (!shellControl.isLocal() && shellControl.getShellDialect() == ShellDialects.CMD) {
-            var pwsh = shellControl
-                    .view()
-                    .findProgram(ShellDialects.POWERSHELL_CORE.getExecutableName())
-                    .isPresent();
-            if (pwsh) {
-                return new ShellFileSystem(
-                        shellControl.subShell(ShellDialects.POWERSHELL_CORE).start());
-            }
-
-            var powershell = shellControl
-                    .view()
-                    .findProgram(ShellDialects.POWERSHELL.getExecutableName())
-                    .isPresent();
-            if (powershell) {
-                return new ShellFileSystem(
-                        shellControl.subShell(ShellDialects.POWERSHELL).start());
-            }
-        }
-
-        return this;
-    }
-
-    @Override
     public long getFileSize(FilePath file) throws Exception {
-        return Long.parseLong(shellControl
+        var out = shellControl
                 .getShellDialect()
                 .queryFileSize(shellControl, file.toString())
-                .readStdoutOrThrow());
+                .readStdoutOrThrow()
+                .strip();
+        // Commands in a pipe can fail without a failing exit code
+        if (out.isEmpty()) {
+            throw ErrorEventFactory.expected(new IOException("Unable to determine size of file " + file));
+        }
+        return Long.parseLong(out);
     }
 
     @Override
@@ -243,6 +223,8 @@ public class ShellFileSystem implements FileSystem {
             } catch (Exception e) {
                 throw ErrorEventFactory.expected(e);
             }
+            throw ErrorEventFactory.expected(new UnsupportedOperationException(
+                    "Shell does not support any interaction and can not be used for file system operations."));
         }
 
         if (!shellControl.getTtyState().isPreservesOutput()
@@ -255,7 +237,12 @@ public class ShellFileSystem implements FileSystem {
             throw ex;
         }
 
-        shellControl.checkLicenseOrThrow();
+        try {
+            shellControl.checkLicenseOrThrow();
+        } catch (Exception e) {
+            shellControl.close();
+            throw e;
+        }
 
         return this;
     }
@@ -355,10 +342,7 @@ public class ShellFileSystem implements FileSystem {
 
     @Override
     public boolean directoryExists(FilePath file) throws Exception {
-        return shellControl
-                .getShellDialect()
-                .directoryExists(shellControl, file.toString())
-                .executeAndCheck();
+        return shellControl.view().directoryExists(file);
     }
 
     @Override
@@ -374,8 +358,8 @@ public class ShellFileSystem implements FileSystem {
     }
 
     @Override
-    public Optional<FileEntry> getFileInfo(FilePath file) throws Exception {
-        try (var stream = shellControl.getShellDialect().listFiles(this, shellControl, file.toString(), false)) {
+    public Optional<FileEntry> getFileInfo(FileSystem system, FilePath file) throws Exception {
+        try (var stream = shellControl.getShellDialect().listFiles(system, shellControl, file.toString(), false)) {
             var l = stream.toList();
             return l.stream().findFirst();
         }

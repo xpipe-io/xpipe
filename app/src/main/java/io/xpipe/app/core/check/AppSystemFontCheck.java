@@ -16,11 +16,7 @@ public class AppSystemFontCheck {
         }
 
         System.setProperty(
-                "prism.fontdir",
-                AppInstallation.ofCurrent()
-                        .getBaseInstallationPath()
-                        .resolve("fonts")
-                        .toString());
+                "prism.fontdir", AppInstallation.ofCurrent().getFontsPath().toString());
         System.setProperty("prism.embeddedfonts", "true");
     }
 

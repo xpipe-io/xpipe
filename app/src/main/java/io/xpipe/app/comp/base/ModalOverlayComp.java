@@ -11,10 +11,12 @@ import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.Property;
+import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleDoubleProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.value.ObservableDoubleValue;
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.input.KeyCode;
@@ -36,7 +38,6 @@ import net.synedra.validatorfx.GraphicDecorationStackPane;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 public class ModalOverlayComp extends RegionBuilder<Region> {
@@ -209,6 +210,19 @@ public class ModalOverlayComp extends RegionBuilder<Region> {
     }
 
     private Region toBox(ModalPane pane, ModalOverlay newValue, Map<ModalButton, Button> buttonMap) {
+        if (newValue.getContent() instanceof ModalOverlayContentComp mocc) {
+            var busy = mocc.busy();
+            if (busy != null) {
+                var loading = new LoadingOverlayComp(
+                        RegionBuilder.of(() -> createModalBox(pane, newValue, buttonMap)), busy, true);
+                return loading.build();
+            }
+        }
+
+        return createModalBox(pane, newValue, buttonMap);
+    }
+
+    private ModalBox createModalBox(ModalPane pane, ModalOverlay newValue, Map<ModalButton, Button> buttonMap) {
         Region r = newValue.getContent().build();
         var validatorPane = new GraphicDecorationStackPane();
         validatorPane.getChildren().add(r);
@@ -225,7 +239,7 @@ public class ModalOverlayComp extends RegionBuilder<Region> {
         if (newValue.getTitle() != null) {
             var l = new LabelComp(
                     newValue.getTitle(),
-                    new SimpleObjectProperty<>(newValue.getGraphic() != null ? newValue.getGraphic() : null));
+                    new ReadOnlyObjectWrapper<>(newValue.getGraphic()));
             l.style("title");
             l.apply(struc -> {
                 struc.setGraphicTextGap(8);
@@ -281,21 +295,30 @@ public class ModalOverlayComp extends RegionBuilder<Region> {
                 buttonBar.getChildren().add(node);
             }
             content.getChildren().add(buttonBar);
-            AppFontSizes.apply(buttonBar, sizes -> {
-                if (sizes.getBase().equals("10.5")) {
-                    return sizes.getBase();
-                } else {
-                    return sizes.getSm();
-                }
-            });
+            VBox.setMargin(buttonBar, new Insets(4, 0, 0, 0));
+            AppFontSizes.base(buttonBar);
         }
 
         var modalBox = new ModalBox(pane, content) {
 
             @Override
             protected void setCloseButtonPosition() {
-                setTopAnchor(closeButton, 10d);
-                setRightAnchor(closeButton, 19d);
+                setTopAnchor(closeButton, 17d);
+                if (OsType.ofLocal() == OsType.MACOS) {
+                    setLeftAnchor(closeButton, 19d);
+                } else {
+                    setRightAnchor(closeButton, 19d);
+                }
+            }
+
+            @Override
+            protected void setMinimizeButtonPosition() {
+                setTopAnchor(minimizeButton, 17d);
+                if (OsType.ofLocal() == OsType.MACOS) {
+                    setLeftAnchor(minimizeButton, 45d);
+                } else {
+                    setRightAnchor(minimizeButton, 45d);
+                }
             }
         };
         modalBox.setClearOnClose(true);
@@ -322,14 +345,6 @@ public class ModalOverlayComp extends RegionBuilder<Region> {
                 content.requestFocus();
             }
         });
-
-        if (newValue.getContent() instanceof ModalOverlayContentComp mocc) {
-            var busy = mocc.busy();
-            if (busy != null) {
-                var loading = new LoadingOverlayComp(RegionBuilder.of(() -> modalBox), busy, true);
-                return loading.build();
-            }
-        }
 
         return modalBox;
     }

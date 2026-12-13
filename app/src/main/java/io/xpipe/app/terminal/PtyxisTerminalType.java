@@ -4,6 +4,13 @@ import io.xpipe.app.prefs.ExternalApplicationType;
 import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.util.FlatpakCache;
 
+import com.fasterxml.jackson.annotation.JsonTypeName;
+import lombok.Builder;
+import lombok.extern.jackson.Jacksonized;
+
+@JsonTypeName("ptyxis")
+@Builder
+@Jacksonized
 public class PtyxisTerminalType implements ExternalApplicationType.LinuxApplication, TrackableTerminalType {
 
     @Override
@@ -14,11 +21,6 @@ public class PtyxisTerminalType implements ExternalApplicationType.LinuxApplicat
     @Override
     public String getWebsite() {
         return "https://gitlab.gnome.org/chergert/ptyxis";
-    }
-
-    @Override
-    public boolean isRecommended() {
-        return true;
     }
 
     @Override
@@ -46,11 +48,6 @@ public class PtyxisTerminalType implements ExternalApplicationType.LinuxApplicat
     @Override
     public boolean detach() {
         return true;
-    }
-
-    @Override
-    public String getId() {
-        return "app.ptyxis";
     }
 
     @Override

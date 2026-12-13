@@ -6,16 +6,12 @@ import io.xpipe.app.hub.action.HubLeafProvider;
 import io.xpipe.app.hub.action.StoreAction;
 import io.xpipe.app.hub.action.StoreActionCategory;
 import io.xpipe.app.platform.LabelGraphic;
-import io.xpipe.app.storage.DataStorage;
 import io.xpipe.app.storage.DataStoreEntryRef;
 
 import javafx.beans.value.ObservableValue;
 
 import lombok.experimental.SuperBuilder;
 import lombok.extern.jackson.Jacksonized;
-
-import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
 
 public class MultiIdentityConvertHubLeafProvider implements HubLeafProvider<MultiIdentityStore> {
 
@@ -31,10 +27,7 @@ public class MultiIdentityConvertHubLeafProvider implements HubLeafProvider<Mult
 
     @Override
     public boolean isApplicable(DataStoreEntryRef<MultiIdentityStore> o) {
-        return DataStorage.get().syncEnabled()
-                && o.getStore().areAnyChildrenLocal()
-                && o.getStore().areAllIdentitiesAccessible()
-                && !o.getStore().hasNestedMultiIdentities();
+        return IdentityConvert.canSyncGroup(o);
     }
 
     @Override
@@ -68,47 +61,7 @@ public class MultiIdentityConvertHubLeafProvider implements HubLeafProvider<Mult
 
         @Override
         public void executeImpl() {
-            var counter = new AtomicInteger(0);
-            var l = ref.getStore().getAvailableIdentities();
-            syncLocal(counter, l);
-        }
-
-        private void syncLocal(AtomicInteger counter, List<DataStoreEntryRef<IdentityStore>> list) {
-            var current = list.get(counter.get());
-            if (current.getStore() instanceof LocalIdentityStore) {
-                IdentityConvert.syncLocal(current.asNeeded(), true, ignored -> {
-                    var next = counter.incrementAndGet();
-                    if (next < list.size()) {
-                        syncLocal(counter, list);
-                    } else {
-                        syncMulti();
-                    }
-                });
-            } else {
-                var next = counter.incrementAndGet();
-                if (next < list.size()) {
-                    syncLocal(counter, list);
-                } else {
-                    syncMulti();
-                }
-            }
-        }
-
-        private void syncMulti() {
-            var cat = DataStorage.get()
-                    .getStoreCategoryIfPresent(ref.get().getCategoryUuid())
-                    .orElseThrow();
-            var inSynced = DataStorage.get().getCategoryParentHierarchy(cat).stream()
-                    .anyMatch(dataStoreCategory ->
-                            dataStoreCategory.getUuid().equals(DataStorage.SYNCED_IDENTITIES_CATEGORY_UUID));
-            if (!inSynced) {
-                DataStorage.get()
-                        .moveEntryToCategory(
-                                ref.get(),
-                                DataStorage.get()
-                                        .getStoreCategoryIfPresent(DataStorage.SYNCED_IDENTITIES_CATEGORY_UUID)
-                                        .orElseThrow());
-            }
+            IdentityConvert.syncGroup(ref);
         }
     }
 }

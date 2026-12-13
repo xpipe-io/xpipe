@@ -6,12 +6,10 @@
     "properties": {
       "filter": {
         "type": "string",
-        "description": "The system name filter, also supports globs"
+        "description": "Optional system name or path filter, supports globs. Omit to list all systems"
       }
     },
-    "required": [
-      "filter"
-    ]
+    "required": []
   },
   "outputSchema": {
     "type": "object",
@@ -25,6 +23,10 @@
             "name": {
               "type": "string",
               "description": "The name of the system"
+            },
+            "id": {
+              "type": "string",
+              "description": "The unique id of the system, can be used as the system identifier for other tools"
             },
             "path": {
               "type": "string",
@@ -41,12 +43,15 @@
           },
           "required": [
             "name",
+            "id",
             "path"
           ]
         }
       }
     },
-    "required": ["found"]
+    "required": [
+      "found"
+    ]
   },
   "annotations": {
     "readOnlyHint": true,

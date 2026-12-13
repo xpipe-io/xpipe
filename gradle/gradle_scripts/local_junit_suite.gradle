@@ -1,10 +1,9 @@
 apply from: "$rootDir/gradle/gradle_scripts/junit.gradle"
+apply from: "$rootDir/gradle/gradle_scripts/extension_jars.gradle"
 
 testing {
     suites {
         localTest(JvmTestSuite) {
-            useJUnitJupiter()
-
             dependencies {
                 implementation project(':app')
                 implementation project(':base')
@@ -18,13 +17,11 @@ testing {
 
                         jvmArgs += daemonJvmRunArgs
 
-                        def exts = files(project.allExtensions.stream().map(p -> p.getTasksByName('jar', true)[0].outputs.files.singleFile).toList())
-                        classpath += exts
-                        dependsOn(project.allExtensions.stream().map(p -> p.getTasksByName('jar', true)[0]).toList())
+                        classpath += configurations.extensionJars
 
                         systemProperty propertyName('fullVersion'), "true"
                         systemProperty propertyName('useVirtualThreads'), "false"
-                        systemProperty propertyName("beacon", "port"), "21723"
+                        systemProperty propertyName("beaconPort"), "21723"
                         systemProperty propertyName("dataDir"), "$projectDir/local/"
                         systemProperty propertyName("logLevel"), "trace"
                         systemProperty propertyName("writeSysOut"), "true"

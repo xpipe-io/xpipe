@@ -50,7 +50,8 @@ public class ShellDialectChoiceComp extends SimpleRegionBuilder {
         cb.setCellFactory(param -> supplier.get());
         cb.setButtonCell(supplier.get());
         cb.setValue(selected.getValue());
-        selected.bind(cb.valueProperty());
+        // Don't bind, the selected property might outlive the combo box
+        cb.valueProperty().addListener((obs, o, n) -> selected.setValue(n));
 
         cb.setOnKeyPressed(event -> {
             if (!event.getCode().equals(KeyCode.ENTER)) {

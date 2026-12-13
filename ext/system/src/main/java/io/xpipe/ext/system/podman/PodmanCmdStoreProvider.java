@@ -1,5 +1,6 @@
 package io.xpipe.ext.system.podman;
 
+import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.hub.entry.*;
 import io.xpipe.app.hub.section.StoreSection;
 import io.xpipe.app.storage.DataStoreEntry;
@@ -42,11 +43,14 @@ public class PodmanCmdStoreProvider implements DataStoreProvider {
     public StoreEntryInformation buildInformation(StoreSection section) {
         var st = (PodmanCmdStore) section.getEntry().getStore().asNeeded();
         var state = st.getState();
-        var v = state.isRunning()
+        if (Boolean.FALSE.equals(state.getRunning())) {
+            return StoreEntryInformation.of(StoreEntryBadge.ofFailure(AppI18n.get("notRunning")));
+        }
+
+        var v = Boolean.TRUE.equals(state.getRunning())
                 ? (state.getServerName() != null ? state.getServerName() : "Podman") + " v" + state.getVersion()
                 : null;
-        return StoreEntryInformation.of(
-                state.isRunning() ? StoreEntryBadge.ofSuccess(v) : StoreEntryBadge.ofFailure(v));
+        return StoreEntryInformation.of(StoreEntryBadge.ofSuccess(v));
     }
 
     @Override

@@ -40,7 +40,7 @@ public class BrowserFileDuplicates {
             }
         }
 
-        if (target.isDotFile()) {
+        if (dir || target.isDotFile()) {
             return FilePath.of(target.removeTrailingSlash() + "_" + 1);
         }
 

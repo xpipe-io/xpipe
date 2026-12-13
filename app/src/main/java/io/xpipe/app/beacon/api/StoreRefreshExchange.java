@@ -30,7 +30,7 @@ public class StoreRefreshExchange extends BeaconInterface<StoreRefreshExchange.R
     public Object handle(HttpExchange exchange, Request msg) throws Throwable {
         var e = DataStorage.get()
                 .getStoreEntryIfPresent(msg.getStore())
-                .orElseThrow(() -> new BeaconClientException("Unknown  store: " + msg.getStore()));
+                .orElseThrow(() -> new BeaconClientException("Unknown store: " + msg.getStore()));
         if (e.getStore() instanceof FixedHierarchyStore) {
             DataStorage.get().refreshChildren(e, true);
         } else {

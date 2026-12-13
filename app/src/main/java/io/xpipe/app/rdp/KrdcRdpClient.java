@@ -1,14 +1,20 @@
 package io.xpipe.app.rdp;
 
+import io.xpipe.app.issue.ErrorEventFactory;
+import io.xpipe.app.platform.ClipboardHelper;
 import io.xpipe.app.prefs.ExternalApplicationType;
 import io.xpipe.app.process.CommandBuilder;
-import io.xpipe.app.util.LocalFileTracker;
 import io.xpipe.app.util.RdpConfig;
+import io.xpipe.app.util.ThreadHelper;
 
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import lombok.Builder;
 import lombok.Value;
 import lombok.extern.jackson.Jacksonized;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.Map;
 
 @JsonTypeName("krdc")
 @Value
@@ -28,14 +34,41 @@ public class KrdcRdpClient implements ExternalApplicationType.LinuxApplication, 
         }
 
         RdpConfig c = configuration.getConfig();
-        var file = writeRdpConfigFile(configuration.getTitle(), c);
+        // Krdc reads a plaintext password entry from .rdp files and adds it to the connection url.
+        // Its parser splits each line at every ':' and keeps only the third part,
+        // and the url decodes '%' escapes, so passwords containing these can't be passed this way
+        var password = configuration.getPassword();
+        var hasPassword = password != null
+                && !password.getSecretValue().contains(":")
+                && !password.getSecretValue().contains("%");
+        if (password != null && !hasPassword) {
+            ClipboardHelper.copyPassword(password, false);
+        }
+        if (hasPassword) {
+            c = c.overlay(Map.of(
+                    "password", new RdpConfig.TypedValue("s", configuration.getPassword().getSecretValue())));
+        }
+
+        var file = writeRdpConfigFile(c);
         launch(CommandBuilder.of().addFile(file.toString()));
-        LocalFileTracker.deleteOnExit(file);
+
+        // Krdc is detached, so we don't know when it has read the file.
+        // Don't keep the plaintext password around longer than necessary
+        if (hasPassword) {
+            ThreadHelper.runAsync(() -> {
+                ThreadHelper.sleep(10000);
+                try {
+                    Files.deleteIfExists(file);
+                } catch (IOException e) {
+                    ErrorEventFactory.fromThrowable(e).omit().handle();
+                }
+            });
+        }
     }
 
     @Override
     public boolean supportsPasswordPassing() {
-        return false;
+        return true;
     }
 
     @Override
@@ -46,6 +79,11 @@ public class KrdcRdpClient implements ExternalApplicationType.LinuxApplication, 
     @Override
     public String getExecutable() {
         return "krdc";
+    }
+
+    @Override
+    public boolean supportsAdditionalRdpOptions() {
+        return true;
     }
 
     @Override

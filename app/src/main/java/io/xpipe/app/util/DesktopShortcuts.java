@@ -10,6 +10,7 @@ import io.xpipe.app.update.AppDistributionType;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
 
 public class DesktopShortcuts {
 
@@ -34,8 +35,8 @@ public class DesktopShortcuts {
                                     $S.TargetPath="$TARGET"
                                     $S.Arguments=%s
                                     $S.Save()
-                                    """, d.fileArgument(executable), d.fileArgument(shortcutPath.toString()),
-                d.fileArgument(icon.toString()), d.literalArgument(args)).replace("\n", ";");
+                                    """, d.cmdletFileArgument(executable), d.cmdletFileArgument(shortcutPath.toString()),
+                d.cmdletFileArgument(icon.toString()), d.cmdletLiteralArgument(args)).replace("\n", ";");
         shell.get().command(content).execute();
         return shortcutPath;
     }
@@ -70,11 +71,11 @@ public class DesktopShortcuts {
                                     Icon=%s
                                     Terminal=false
                                     Categories=Utility;Development;
-                                    """, fixedName, executable, args, icon);
+                                    """, fixedName, executable.replace("%", "%%"), args.replace("%", "%%"), icon);
 
         var osFile = Path.of("/etc/os-release");
         var ubuntu =
-                Files.exists(osFile) && Files.readString(osFile).toLowerCase().contains("ubuntu");
+                Files.exists(osFile) && Files.readString(osFile).toLowerCase(Locale.ROOT).contains("ubuntu");
         var file = ubuntu
                 ? AppSystemInfo.ofCurrent().getDesktop().resolve(name + ".desktop")
                 : AppSystemInfo.ofCurrent().getUserHome().resolve(".local", "share", "applications", name + ".desktop");

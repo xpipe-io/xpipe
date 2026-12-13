@@ -118,7 +118,7 @@ public class StoreIconChoiceComp extends ModalOverlayContentComp {
             col.setCellValueFactory(cb -> {
                 var row = cb.getValue();
                 var item = row.size() > colIndex ? row.get(colIndex) : null;
-                return new SimpleObjectProperty<>(item);
+                return new ReadOnlyObjectWrapper<>(item);
             });
             col.setCellFactory(cb -> new IconCell());
             col.getStyleClass().add(Tweaks.ALIGN_CENTER);
@@ -135,7 +135,7 @@ public class StoreIconChoiceComp extends ModalOverlayContentComp {
                         AppI18n.activeLanguage(),
                         empty,
                         busy),
-                new SimpleObjectProperty<>(new LabelGraphic.IconGraphic("mdi2r-refresh")),
+                new ReadOnlyObjectWrapper<>(new LabelGraphic.IconGraphic("mdi2r-refresh")),
                 () -> {
                     ThreadHelper.runFailableAsync(() -> {
                         BooleanScope.executeExclusive(busy, () -> {

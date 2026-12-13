@@ -191,26 +191,7 @@ public class ScriptStoreSetup {
                         scriptStoreDataStoreEntryRef.get().getValidity().isUsable())
                 .forEach(scriptStoreDataStoreEntryRef ->
                         scriptStoreDataStoreEntryRef.getStore().queryFlattenedScripts(seen));
-
-        var dependencies = new HashMap<DataStoreEntryRef<? extends ScriptStore>, Set<DataStoreEntryRef<ScriptStore>>>();
-        seen.forEach(ref -> {
-            var f = new HashSet<>(ref.getStore().queryFlattenedScripts());
-            f.remove(ref);
-            dependencies.put(ref, f);
-        });
-
-        var sorted = new ArrayList<>(seen);
-        sorted.sort((o1, o2) -> {
-            if (dependencies.get(o1).contains(o2)) {
-                return 1;
-            }
-
-            if (dependencies.get(o2).contains(o1)) {
-                return -1;
-            }
-
-            return 0;
-        });
-        return sorted;
+        // The traversal already places every dependency before its dependents
+        return new ArrayList<>(seen);
     }
 }

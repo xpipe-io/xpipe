@@ -1,10 +1,10 @@
 package io.xpipe.app.comp.base;
 
 import io.xpipe.app.comp.RegionBuilder;
-import io.xpipe.app.platform.PlatformThread;
+import io.xpipe.app.platform.Listeners;
 
+import javafx.application.Platform;
 import javafx.beans.property.Property;
-import javafx.beans.property.SimpleStringProperty;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 
@@ -12,61 +12,47 @@ import java.util.Objects;
 
 public class TextFieldComp extends RegionBuilder<TextField> {
 
-    private final Property<String> lastAppliedValue;
-    private final Property<String> currentValue;
-    private final boolean lazy;
+    private final Property<String> value;
 
     public TextFieldComp(Property<String> value) {
-        this(value, false);
+        this.value = value;
     }
 
-    public TextFieldComp(Property<String> value, boolean lazy) {
-        this.lastAppliedValue = value;
-        this.currentValue = new SimpleStringProperty(value.getValue());
-        this.lazy = lazy;
-        if (!lazy) {
-            currentValue.subscribe(val -> {
-                if (!Objects.equals(val, value.getValue())) {
-                    value.setValue(val);
-                }
-            });
-        }
-        lastAppliedValue.addListener((c, o, n) -> {
-            currentValue.setValue(n);
-        });
+    static boolean isSameText(String text, String value) {
+        return Objects.equals(text, value) || (value == null && (text == null || text.isEmpty()));
     }
 
     @Override
     public TextField createSimple() {
-        var text = new TextField(currentValue.getValue() != null ? currentValue.getValue() : "");
+        var text = new TextField(value.getValue() != null ? value.getValue() : "");
         text.textProperty().addListener((c, o, n) -> {
-            currentValue.setValue(n != null && n.length() > 0 ? n : null);
+            var val = n != null && n.length() > 0 ? n : null;
+            if (!Objects.equals(val, value.getValue())) {
+                value.setValue(val);
+            }
         });
-        lastAppliedValue.addListener((c, o, n) -> {
-            PlatformThread.runLaterIfNeeded(() -> {
+        var value = this.value;
+        Listeners.listenWeak(text, value, (t, n) -> {
+            if (Platform.isFxApplicationThread() && isSameText(t.getText(), n)) {
+                return;
+            }
+
+            // Always defer, as this might be called from within a text change of the field itself
+            // Modifying the text during that throws exceptions in JavaFX
+            Platform.runLater(() -> {
+                var current = value.getValue();
                 // Check if control value is the same. Then don't set it as that might cause bugs
-                if (Objects.equals(text.getText(), n)
-                        || (n == null && text.getText().isEmpty())) {
+                if (isSameText(t.getText(), current)) {
                     return;
                 }
 
-                text.setText(n);
+                t.setText(current);
             });
         });
 
         text.setOnKeyPressed(ke -> {
             if (ke.getCode().equals(KeyCode.ENTER)) {
                 text.getScene().getRoot().requestFocus();
-            }
-
-            if (lazy && ke.getCode().equals(KeyCode.ENTER)) {
-                lastAppliedValue.setValue(currentValue.getValue());
-            }
-        });
-
-        text.focusedProperty().addListener((observable, oldValue, newValue) -> {
-            if (!newValue && lazy) {
-                lastAppliedValue.setValue(currentValue.getValue());
             }
         });
 

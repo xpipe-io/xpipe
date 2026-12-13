@@ -102,10 +102,11 @@ public class PodmanContainerStore
         var entry = getSelfEntry();
         var view = commandView(getCmd().getStore().getHost().getStore().getOrStartSession());
         var out = view.port(containerName);
+        // IPv6 host addresses contain colons themselves, so the port is after the last one
+        var pattern = Pattern.compile("(\\d+)/\\w+\\s*->\\s*.+:(\\d+)");
         return out.lines()
                 .map(l -> {
-                    var matcher = Pattern.compile("(\\d+)/\\w+\\s*->\\s*[^:]+?:(\\d+)")
-                            .matcher(l);
+                    var matcher = pattern.matcher(l);
                     if (!matcher.matches()) {
                         return (MappedServiceStore) null;
                     }
@@ -120,6 +121,8 @@ public class PodmanContainerStore
                             .build();
                 })
                 .filter(dockerServiceStore -> dockerServiceStore != null)
+                // The same port can be published on both an IPv4 and an IPv6 address
+                .distinct()
                 .toList();
     }
 
@@ -185,7 +188,7 @@ public class PodmanContainerStore
         };
     }
 
-    private boolean refreshContainerState(ShellControl sc) throws Exception {
+    private void refreshContainerState(ShellControl sc) throws Exception {
         var state = getState();
         var view = new PodmanCommandView(sc).container();
         var displayState = view.queryState(containerName);
@@ -193,7 +196,7 @@ public class PodmanContainerStore
             var newState =
                     state.toBuilder().containerState("Removed").running(false).build();
             setState(newState);
-            return false;
+            return;
         }
 
         var running = displayState.startsWith("Up");
@@ -205,7 +208,6 @@ public class PodmanContainerStore
                     .health(inspection.getHealth());
         }
         setState(builder.build());
-        return true;
     }
 
     @Override

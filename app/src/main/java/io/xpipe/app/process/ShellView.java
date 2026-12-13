@@ -120,7 +120,12 @@ public class ShellView {
         try (var out = getDialect()
                 .createStreamFileWriteCommand(shellControl, path.toString(), size)
                 .startExternalStdin()) {
-            inputStream.transferTo(out);
+            // Larger chunks than transferTo are noticeably faster when piping through shells
+            var buffer = new byte[131072];
+            int read;
+            while ((read = inputStream.read(buffer)) > 0) {
+                out.write(buffer, 0, read);
+            }
         }
     }
 
@@ -145,6 +150,10 @@ public class ShellView {
     }
 
     public String getRecognizedArch() throws Exception {
+        if (recognized != null) {
+            return recognized;
+        }
+
         if (shellControl.getOsType() == OsType.WINDOWS) {
             var env = getEnvironmentVariable("PROCESSOR_ARCHITECTURE").orElse(null);
             var effective = "ARM64".equals(env) ? "arm64" : "x86_64";
@@ -219,8 +228,8 @@ public class ShellView {
             return root;
         }
 
-        var isRoot = shellControl.executeSimpleBooleanCommand("test \"${EUID:-$(id -u)}\" -eq 0");
-        return (root = isRoot);
+        var uid = shellControl.command("id -u").readStdoutIfPossible();
+        return (root = uid.map(String::strip).filter(s -> s.equals("0")).isPresent());
     }
 
     public Optional<FilePath> findProgram(String name) throws Exception {
@@ -297,16 +306,11 @@ public class ShellView {
     }
 
     public void setEnvironmentVariable(String name, String value) throws Exception {
-        shellControl
-                .command(shellControl.getShellDialect().getSetEnvironmentVariableCommand(name, value))
-                .execute();
+        getDialect().setEnvironmentVariable(shellControl, name, value, false);
     }
 
     public void setSensitiveEnvironmentVariable(String name, String value) throws Exception {
-        var command =
-                shellControl.command(shellControl.getShellDialect().getSetEnvironmentVariableCommand(name, value));
-        command.sensitive();
-        command.execute();
+        getDialect().setEnvironmentVariable(shellControl, name, value, true);
     }
 
     public synchronized boolean isAdministrator() throws Exception {

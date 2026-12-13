@@ -15,8 +15,6 @@ import io.xpipe.app.util.GuiDialog;
 import javafx.beans.property.Property;
 import javafx.beans.property.SimpleObjectProperty;
 
-import lombok.SneakyThrows;
-
 import java.util.List;
 
 public class AbstractHostStoreProvider implements CountGroupStoreProvider {
@@ -33,7 +31,7 @@ public class AbstractHostStoreProvider implements CountGroupStoreProvider {
 
     @Override
     public DataStoreCreationCategory getCreationCategory() {
-        return DataStoreCreationCategory.HOST;
+        return DataStoreCreationCategory.NETWORK;
     }
 
     @Override
@@ -41,7 +39,6 @@ public class AbstractHostStoreProvider implements CountGroupStoreProvider {
         return DataStoreUsageCategory.GROUP;
     }
 
-    @SneakyThrows
     @Override
     public GuiDialog guiDialog(StoreCreationModel model, Property<DataStore> store) {
         AbstractHostStore st = store.getValue().asNeeded();
@@ -50,9 +47,13 @@ public class AbstractHostStoreProvider implements CountGroupStoreProvider {
         var gateway = new SimpleObjectProperty<>(st.getTunnelGateway());
 
         return new OptionsBuilder()
-                .nameAndDescription("abstractHostAddress")
-                .addString(host)
-                .nonNull()
+                .sub(HostAddressChoice.builder()
+                        .nameKey("abstractHostAddress")
+                        .addressProperty(host)
+                        .allowMutation(true)
+                        .allowMultiple(true)
+                        .build()
+                        .build())
                 .nameAndDescription("abstractHostGateway")
                 .addComp(
                         new StoreChoiceComp<>(
@@ -77,7 +78,7 @@ public class AbstractHostStoreProvider implements CountGroupStoreProvider {
     @Override
     public StoreEntryInformation buildInformation(StoreSection section) {
         var st = (AbstractHostStore) section.getEntry().getStore();
-        return StoreEntryInformation.of(StoreEntryBadge.ofStaticAddress(st.getHost()));
+        return StoreEntryInformation.of(StoreEntryBadge.ofStaticAddress(st.getHost() != null ? st.getHost().get() : null));
     }
 
     @Override

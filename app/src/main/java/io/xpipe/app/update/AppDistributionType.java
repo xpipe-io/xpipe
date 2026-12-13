@@ -147,7 +147,6 @@ public enum AppDistributionType implements Translatable {
 
         return type;
     }
-
     public static AppDistributionType determine() {
         var base = AppInstallation.ofCurrent().getBaseInstallationPath();
         if (OsType.ofLocal() == OsType.MACOS) {
@@ -216,10 +215,16 @@ public enum AppDistributionType implements Translatable {
         }
 
         if (OsType.ofLocal() == OsType.WINDOWS && !AppProperties.get().isStaging()) {
-            var chocoOut = LocalExec.readStdoutIfPossible("choco", "list", "xpipe");
+            var chocoOut = LocalExec.readStdoutIfPossible("choco", "list", "xpipe", "--exact", "--limit-output");
             if (chocoOut.isPresent()) {
-                if (chocoOut.get().contains("xpipe")
-                        && chocoOut.get().contains(AppProperties.get().getVersion())) {
+                var version = AppProperties.get().getVersion();
+                // Choco normalizes versions to at least three parts
+                if (chocoOut.get().lines().anyMatch(s -> {
+                    var split = s.strip().split("\\|");
+                    return split.length == 2
+                            && split[0].equals("xpipe")
+                            && (split[1].equals(version) || split[1].equals(version + ".0"));
+                })) {
                     return CHOCO;
                 }
             }

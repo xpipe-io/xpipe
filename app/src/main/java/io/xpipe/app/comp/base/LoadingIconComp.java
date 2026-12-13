@@ -1,6 +1,7 @@
 package io.xpipe.app.comp.base;
 
 import io.xpipe.app.comp.SimpleRegionBuilder;
+import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.PlatformThread;
 
 import javafx.animation.AnimationTimer;
@@ -55,15 +56,25 @@ public class LoadingIconComp extends SimpleRegionBuilder {
             }
         };
 
-        show.subscribe(val -> {
+        label.setVisible(show.getValue());
+        Listeners.attachWithScene(label, show, val -> {
             PlatformThread.runLaterIfNeeded(() -> {
                 label.setVisible(val);
-                if (val) {
+                if (val && label.getScene() != null) {
                     timer.start();
                 } else {
                     timer.stop();
                 }
             });
+        });
+        // A running AnimationTimer is referenced by the toolkit and would retain the label
+        label.sceneProperty().subscribe(scene -> {
+            if (scene == null) {
+                timer.stop();
+            } else if (show.getValue()) {
+                // attachWithScene skips its consumer when re-added to the same scene with an unchanged value
+                timer.start();
+            }
         });
 
         return label;

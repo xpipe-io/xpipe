@@ -4,22 +4,11 @@
 
 .root:macos { -color-bg-default-transparent: #FFFFFFAF; }
 
-.root .button, .root .toggle-button {
-    -fx-effect: NONE;
-}
-
 .root .table-view {
     -color-cell-bg-odd: derive(-color-bg-subtle, 35%);
 }
 
-.root:dark {
-    -color-foreground-base: derive(-color-bg-default-transparent, 13%);
-}
-
-.root:light {
+.root {
     -color-foreground-base: derive(-color-bg-default-transparent, -3%);
-}
-
-.root:light, .root:dark {
     -color-fg-default: #24292f;
 }

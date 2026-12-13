@@ -10,7 +10,8 @@ import io.xpipe.app.platform.LabelGraphic;
 import io.xpipe.app.platform.OptionsBuilder;
 
 import javafx.beans.binding.Bindings;
-import javafx.beans.property.SimpleStringProperty;
+import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.value.ObservableValue;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
@@ -35,12 +36,22 @@ public class McpCategory extends AppPrefsCategory {
                     return format.formatted(
                                     AppNames.ofCurrent().getKebapName(),
                                     AppBeaconServer.get().getPort(),
-                                    prefs.apiKey().get() != null
-                                            ? prefs.apiKey().get()
-                                            : "?")
+                                    prefs.apiKeyString() != null ? prefs.apiKeyString() : "?")
                             .strip();
                 },
                 prefs.apiKey());
+    }
+
+    private Tab createTab(String nameKey, ObservableValue<String> template) {
+        var textArea = new TextArea();
+        textArea.setEditable(false);
+        textArea.textProperty().bind(template);
+        textArea.setPrefRowCount(12);
+        var tab = new Tab();
+        tab.textProperty().bind(AppI18n.observable(nameKey));
+        tab.setContent(textArea);
+        tab.setClosable(false);
+        return tab;
     }
 
     @Override
@@ -86,15 +97,7 @@ public class McpCategory extends AppPrefsCategory {
                }
                """);
 
-        var claudeCodeTemplate = createMcpConfig("""
-               # This will add the MCP server for the current directory only
-               claude mcp add %s --transport http "http://localhost:%s/mcp" --header "Authorization: Bearer %s"
-               
-               # This will make the MCP server available in all directories
-               claude mcp add --scope user %s --transport http "http://localhost:%s/mcp" --header "Authorization: Bearer %s"
-               """);
-
-        var geminiTemplate = createMcpConfig("""
+        var serverUrlTemplate = createMcpConfig("""
                {
                  "mcpServers": {
                    "%s": {
@@ -107,79 +110,72 @@ public class McpCategory extends AppPrefsCategory {
                }
                """);
 
+        var zedTemplate = createMcpConfig("""
+               {
+                 "context_servers": {
+                   "%s": {
+                     "url": "http://localhost:%s/mcp",
+                     "headers": {
+                       "Authorization": "Bearer %s"
+                     }
+                   }
+                 }
+               }
+               """);
+
+        var urlHeadersTemplate = createMcpConfig("""
+               {
+                 "mcpServers": {
+                   "%s": {
+                     "url": "http://localhost:%s/mcp",
+                     "headers": {
+                       "Authorization": "Bearer %s"
+                     }
+                   }
+                 }
+               }
+               """);
+
         var tabComp = RegionBuilder.of(() -> {
-            var vsCode = new TextArea();
-            vsCode.setEditable(false);
-            vsCode.textProperty().bind(vsCodeTemplate);
-            vsCode.setPrefRowCount(12);
-            var vsCodeTab = new Tab();
-            vsCodeTab.textProperty().bind(AppI18n.observable("vscode"));
-            vsCodeTab.setContent(vsCode);
-            vsCodeTab.setClosable(false);
-
-            var cursor = new TextArea();
-            cursor.setEditable(false);
-            cursor.textProperty().bind(cursorTemplate);
-            cursor.setPrefRowCount(12);
-            var cursorTab = new Tab();
-            cursorTab.textProperty().bind(AppI18n.observable("cursor"));
-            cursorTab.setContent(cursor);
-            cursorTab.setClosable(false);
-
-            var warp = new TextArea();
-            warp.setEditable(false);
-            warp.textProperty().bind(warpTemplate);
-            warp.setPrefRowCount(12);
-            var warpTab = new Tab();
-            warpTab.textProperty().bind(AppI18n.observable("warp"));
-            warpTab.setContent(warp);
-            warpTab.setClosable(false);
-
-            var claude = new TextArea();
-            claude.setEditable(false);
-            claude.textProperty().bind(claudeCodeTemplate);
-            claude.setPrefRowCount(12);
-            var claudeTab = new Tab();
-            claudeTab.textProperty().bind(AppI18n.observable("claudeCode"));
-            claudeTab.setContent(claude);
-            claudeTab.setClosable(false);
-
-            var gemini = new TextArea();
-            gemini.setEditable(false);
-            gemini.textProperty().bind(geminiTemplate);
-            gemini.setPrefRowCount(12);
-            var geminiTab = new Tab();
-            geminiTab.textProperty().bind(AppI18n.observable("gemini"));
-            geminiTab.setContent(gemini);
-            geminiTab.setClosable(false);
-
             var tabPane = new TabPane();
-            tabPane.getTabs().addAll(vsCodeTab, cursorTab, warpTab, claudeTab, geminiTab);
+            tabPane.getTabs()
+                    .addAll(
+                            createTab("vscode", vsCodeTemplate),
+                            createTab("visualStudio", vsCodeTemplate),
+                            createTab("cursor", cursorTemplate),
+                            createTab("windsurf", serverUrlTemplate),
+                            createTab("zed", zedTemplate),
+                            createTab("jetBrainsIdes", urlHeadersTemplate),
+                            createTab("lmStudio", urlHeadersTemplate),
+                            createTab("warp", warpTemplate),
+                            createTab("antigravity", serverUrlTemplate));
             return tabPane;
-        });
-
-        prefs.enableMcpServer.addListener((observable, oldValue, newValue) -> {
-            if (newValue) {
-                prefs.enableHttpApi.set(true);
-            }
         });
 
         return new OptionsBuilder()
                 .title("mcpServer")
                 .sub(new OptionsBuilder()
+                        // Agent sessions always have access, this only shows that state
+                        .nameAndDescription("basicMcpServer")
+                        .addToggle(new SimpleBooleanProperty(true))
+                        .disable()
+                        .hide(Bindings.createBooleanBinding(() -> prefs.agent.getValue() == null, prefs.agent))
                         .pref(prefs.enableMcpServer)
                         .addToggle(prefs.enableMcpServer)
+                        .nameAndDescription("mcpClientConfigurationDetails")
+                        .addComp(tabComp)
+                        .hide(prefs.enableMcpServer.not())
                         .pref(prefs.allowExternalApiRequests)
                         .addToggle(prefs.allowExternalApiRequests)
                         .hide("true".equalsIgnoreCase(System.getenv("XPIPE_API_SERVER")))
-                        .nameAndDescription("mcpClientConfigurationDetails")
-                        .addComp(tabComp.maxWidth(getCompWidth()))
+                )
+                .title("agentContext")
+                .sub(new OptionsBuilder()
                         .pref(prefs.mcpAdditionalContext)
                         .addComp(new IntegratedTextAreaComp(
                                         prefs.mcpAdditionalContext,
-                                        false,
                                         "prompt",
-                                        new SimpleStringProperty("txt"),
+                                        new ReadOnlyStringWrapper("txt"),
                                         true)
                                 .applyStructure(structure -> {
                                     structure
@@ -187,8 +183,7 @@ public class McpCategory extends AppPrefsCategory {
                                             .promptTextProperty()
                                             .bind(AppI18n.observable("mcpAdditionalContextSample"));
                                 })
-                                .maxWidth(getCompWidth()))
-                        .hide(prefs.enableMcpServer.not()))
+                                .maxWidth(getCompWidth())))
                 .buildComp();
     }
 }

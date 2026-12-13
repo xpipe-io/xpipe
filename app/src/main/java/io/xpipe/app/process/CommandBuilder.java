@@ -178,6 +178,21 @@ public class CommandBuilder {
         return this;
     }
 
+    public CommandBuilder addCmdletQuoted(String s) {
+        elements.add(sc -> {
+            if (s == null) {
+                return null;
+            }
+
+            if (sc == null) {
+                return "\"" + s + "\"";
+            }
+
+            return sc.getShellDialect().cmdletQuoteArgument(s);
+        });
+        return this;
+    }
+
     public CommandBuilder addQuoted(int index, String s) {
         elements.add(index, sc -> {
             if (s == null) {
@@ -194,6 +209,7 @@ public class CommandBuilder {
     }
 
     public CommandBuilder add(CommandBuilder sub) {
+        checkNoSetup(sub);
         elements.addAll(sub.elements);
         environmentVariables.putAll(sub.environmentVariables);
         sensitive |= sub.sensitive;
@@ -201,10 +217,18 @@ public class CommandBuilder {
     }
 
     public CommandBuilder add(int index, CommandBuilder sub) {
+        checkNoSetup(sub);
         elements.addAll(index, sub.elements);
         environmentVariables.putAll(sub.environmentVariables);
         sensitive |= sub.sensitive;
         return this;
+    }
+
+    // Setup hooks mutate their own builder and use its uuid and countdown, so they can't be carried over
+    private static void checkNoSetup(CommandBuilder sub) {
+        if (!sub.setup.isEmpty()) {
+            throw new IllegalArgumentException("Can't embed a command builder that has setup hooks");
+        }
     }
 
     public CommandBuilder add(Element e) {
@@ -258,6 +282,25 @@ public class CommandBuilder {
         return addFile(s != null ? s.toString() : null);
     }
 
+    public CommandBuilder addCmdletFile(String s) {
+        elements.add(sc -> {
+            if (s == null) {
+                return null;
+            }
+
+            if (sc == null) {
+                return "\"" + s + "\"";
+            }
+
+            return sc.getShellDialect().cmdletFileArgument(s);
+        });
+        return this;
+    }
+
+    public CommandBuilder addCmdletFile(FilePath s) {
+        return addCmdletFile(s != null ? s.toString() : null);
+    }
+
     public CommandBuilder addFile(Path s) {
         return addFile(s != null ? s.toString() : null);
     }
@@ -273,6 +316,21 @@ public class CommandBuilder {
             }
 
             return sc.getShellDialect().literalArgument(s);
+        });
+        return this;
+    }
+
+    public CommandBuilder addCmdletLiteral(String s) {
+        elements.add(sc -> {
+            if (s == null) {
+                return null;
+            }
+
+            if (sc == null) {
+                return "\"" + s + "\"";
+            }
+
+            return sc.getShellDialect().cmdletLiteralArgument(s);
         });
         return this;
     }

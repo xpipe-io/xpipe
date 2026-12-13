@@ -8,21 +8,20 @@ import io.xpipe.app.util.HostAddress;
 import io.xpipe.app.util.Validators;
 
 import com.fasterxml.jackson.annotation.JsonTypeName;
-import lombok.ToString;
 import lombok.Value;
 import lombok.experimental.SuperBuilder;
 import lombok.extern.jackson.Jacksonized;
 
 import java.util.List;
+import java.util.Optional;
 
 @Value
-@ToString(callSuper = true)
-@SuperBuilder
+@SuperBuilder(toBuilder = true)
 @Jacksonized
 @JsonTypeName("abstractHost")
-public class AbstractHostStore implements DataStore, io.xpipe.app.store.HostAddressStore, HostAddressGatewayStore {
+public class AbstractHostStore implements DataStore, HostAddressSwitchStore, HostAddressGatewayStore {
 
-    String host;
+    HostAddress host;
     DataStoreEntryRef<NetworkTunnelStore> gateway;
 
     @Override
@@ -37,7 +36,12 @@ public class AbstractHostStore implements DataStore, io.xpipe.app.store.HostAddr
 
     @Override
     public HostAddress getHostAddress() {
-        return host != null && !host.isBlank() ? HostAddress.of(host) : HostAddress.empty();
+        return host != null ? host : HostAddress.empty();
+    }
+
+    @Override
+    public Optional<HostAddressSwitchStore> withAddress(String address) {
+        return Optional.of(toBuilder().host(getHostAddress().withValue(address)).build());
     }
 
     @Override

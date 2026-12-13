@@ -4,8 +4,8 @@ import io.xpipe.app.action.ActionProvider;
 import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.hub.action.HubLeafProvider;
 import io.xpipe.app.platform.ClipboardHelper;
+import io.xpipe.app.platform.JfxHelper;
 import io.xpipe.app.platform.LabelGraphic;
-import io.xpipe.app.platform.MenuHelper;
 import io.xpipe.app.platform.PlatformThread;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.storage.DataStoreEntry;
@@ -23,7 +23,6 @@ import javafx.scene.control.MenuItem;
 import org.kordamp.ikonli.javafx.FontIcon;
 
 import java.util.*;
-import java.util.concurrent.atomic.AtomicReference;
 
 public interface StoreEntryBadge {
 
@@ -194,6 +193,14 @@ public interface StoreEntryBadge {
         return of("mdi2s-server-network-outline", s).withCopyAction();
     }
 
+    static StoreEntryBadge ofStaticAddress(String s, String display) {
+        if (s == null) {
+            return null;
+        }
+
+        return of("mdi2s-server-network-outline", s).withCopyAction(display);
+    }
+
     static StoreEntryBadge ofDynamicAddress(HostAddress addr) {
         if (addr == null) {
             return null;
@@ -266,6 +273,10 @@ public interface StoreEntryBadge {
                         }
 
                         Platform.runLater(() -> {
+                            if (!JfxHelper.isInFocusedWindow(b)) {
+                                return;
+                            }
+
                             var cm = new ContextMenuWrapper(() -> {
                                 return buildContextMenu(refreshed);
                             });
@@ -412,7 +423,7 @@ public interface StoreEntryBadge {
             return null;
         }
 
-        return switch (health.toLowerCase()) {
+        return switch (health.toLowerCase(Locale.ROOT)) {
             case "healthy" -> ofSuccess("Healthy");
             case "unhealthy" -> ofFailure("Unhealthy");
             case "starting" -> ofIndeterminant("Starting");

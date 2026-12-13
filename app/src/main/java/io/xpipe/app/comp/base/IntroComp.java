@@ -78,7 +78,7 @@ public class IntroComp extends SimpleRegionBuilder {
 
         v.setSpacing(20);
         v.getStyleClass().add("intro");
-        v.setPadding(new Insets(40, 20, 40, 20));
+        v.setPadding(new Insets(40, 50, 40, 50));
         return v;
     }
 }

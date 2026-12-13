@@ -3,8 +3,10 @@ package io.xpipe.app.secret;
 import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.process.SecretReference;
 import io.xpipe.app.util.AskpassAlert;
+import io.xpipe.app.util.SecretValue;
 
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Optional;
 
 public interface SecretQuery {
@@ -15,6 +17,17 @@ public interface SecretQuery {
         }
 
         return confirmElevation(original);
+    }
+
+    private static boolean isSameSecret(SecretValue a, SecretValue b) {
+        var aChars = a.getSecret();
+        var bChars = b.getSecret();
+        try {
+            return Arrays.equals(aChars, bChars);
+        } finally {
+            Arrays.fill(aChars, (char) 0);
+            Arrays.fill(bChars, (char) 0);
+        }
     }
 
     static SecretQuery confirmElevation(SecretQuery original) {
@@ -33,8 +46,14 @@ public interface SecretQuery {
                 }
 
                 var inPlace = found.get().getSecret().inPlace();
-                var r = AskpassAlert.queryRaw(prompt, inPlace, true);
-                return r.getState() != SecretQueryState.NORMAL ? Optional.of(r) : found;
+                var confirmed = AskpassAlert.queryRaw(prompt, inPlace, true);
+                // Results from the cache are not cached again, so a corrected secret would otherwise be forgotten
+                if (confirmed.getState() == SecretQueryState.NORMAL
+                        && confirmed.getSecret() != null
+                        && !isSameSecret(found.get().getSecret(), confirmed.getSecret())) {
+                    SecretManager.cache(reference, confirmed.getSecret(), cacheDuration());
+                }
+                return Optional.of(confirmed);
             }
 
             @Override

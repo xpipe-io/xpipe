@@ -8,7 +8,6 @@ import io.xpipe.app.fs.FileKind;
 import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.process.LocalShell;
 import io.xpipe.app.process.ShellControl;
-import io.xpipe.app.util.FilePath;
 import io.xpipe.app.util.OsType;
 
 import lombok.experimental.SuperBuilder;
@@ -56,10 +55,10 @@ public class OpenFileNativeDetailsActionProvider implements BrowserActionProvide
                         var content = parent != null
                                 ? String.format(
                                         "$shell = New-Object -ComObject Shell.Application; $shell.NameSpace(%s).ParseName(%s).InvokeVerb('Properties')",
-                                        d.fileArgument(parent), d.fileArgument(localFile.getFileName()))
+                                        d.cmdletFileArgument(parent), d.cmdletFileArgument(localFile.getFileName()))
                                 : String.format(
                                         "$shell = New-Object -ComObject Shell.Application; $shell.NameSpace(%s).Self.InvokeVerb('Properties')",
-                                        d.fileArgument(localFile));
+                                        d.cmdletFileArgument(localFile));
 
                         // The Windows shell invoke verb functionality behaves kinda weirdly and only shows the window
                         // as

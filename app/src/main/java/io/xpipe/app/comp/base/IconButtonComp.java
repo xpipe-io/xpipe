@@ -4,7 +4,7 @@ import io.xpipe.app.comp.RegionBuilder;
 import io.xpipe.app.platform.LabelGraphic;
 import io.xpipe.app.platform.PlatformThread;
 
-import javafx.beans.property.SimpleObjectProperty;
+import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.value.ObservableValue;
 import javafx.css.Size;
 import javafx.css.SizeUnits;
@@ -19,11 +19,11 @@ public class IconButtonComp extends RegionBuilder<Button> {
     private final Runnable listener;
 
     public IconButtonComp(String defaultVal) {
-        this(new SimpleObjectProperty<>(new LabelGraphic.IconGraphic(defaultVal)), null);
+        this(new ReadOnlyObjectWrapper<>(new LabelGraphic.IconGraphic(defaultVal)), null);
     }
 
     public IconButtonComp(String defaultVal, Runnable listener) {
-        this(new SimpleObjectProperty<>(new LabelGraphic.IconGraphic(defaultVal)), listener);
+        this(new ReadOnlyObjectWrapper<>(new LabelGraphic.IconGraphic(defaultVal)), listener);
     }
 
     public IconButtonComp(ObservableValue<? extends LabelGraphic> icon) {
@@ -32,7 +32,7 @@ public class IconButtonComp extends RegionBuilder<Button> {
     }
 
     public IconButtonComp(LabelGraphic defaultVal, Runnable listener) {
-        this(new SimpleObjectProperty<>(defaultVal), listener);
+        this(new ReadOnlyObjectWrapper<>(defaultVal), listener);
     }
 
     public IconButtonComp(ObservableValue<? extends LabelGraphic> icon, Runnable listener) {

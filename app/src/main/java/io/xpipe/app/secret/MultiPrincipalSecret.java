@@ -60,7 +60,7 @@ public class MultiPrincipalSecret {
     }
 
     public int getMaxIteration() {
-        return entries.stream().mapToInt(Entry::getIteration).max().orElseThrow();
+        return entries.stream().mapToInt(Entry::getIteration).max().orElse(0);
     }
 
     public Set<EncryptionPrincipal> getEncryptionPrincipals() {
@@ -76,9 +76,25 @@ public class MultiPrincipalSecret {
     }
 
     public boolean isScopeValid() {
+        var currentIteration = getCurrentIteration();
         return entries.stream()
-                .allMatch(entry ->
-                        !entry.getPrincipal().isAccessible() || entry.getToken().matches(entry.getPrincipal()));
+                .allMatch(entry -> !entry.getPrincipal().isAccessible()
+                        || (entry.getToken().matches(entry.getPrincipal()) && !isOutdated(entry, currentIteration)));
+    }
+
+    // The iteration of the secret we decrypted, which is the newest one that is accessible
+    private int getCurrentIteration() {
+        return entries.stream()
+                .filter(entry -> entry.getPrincipal().isAccessible())
+                .mapToInt(Entry::getIteration)
+                .max()
+                .orElse(0);
+    }
+
+    // When someone without access to a principal changes the secret, the entry of that principal keeps the old secret.
+    // Anyone with access to it should encrypt the current secret for it again
+    private boolean isOutdated(Entry entry, int currentIteration) {
+        return secret != null && entry.getPrincipal().isAccessible() && entry.getIteration() < currentIteration;
     }
 
     public boolean supportsScopeEncryption(DataStoreAccessScope scope) {
@@ -181,12 +197,16 @@ public class MultiPrincipalSecret {
             throw new IllegalArgumentException("Scope " + scope + " is not supported");
         }
 
-        var secretUnchanged = secret == null || Arrays.equals(secret.getSecret(), this.secret.getSecret());
+        var secretUnchanged = secret == null
+                || (this.secret != null && Arrays.equals(secret.getSecret(), this.secret.getSecret()));
         if (secretUnchanged && getScope().equals(scope) && isScopeValid()) {
             return this;
         }
 
-        var iteration = getMaxIteration();
+        var currentIteration = getCurrentIteration();
+        // An unchanged secret keeps the iteration of the current secret, so that it does not win over a newer secret
+        // that someone else might have set in an entry we can't access
+        var newIteration = secretUnchanged ? currentIteration : getMaxIteration() + 1;
         var l = new ArrayList<Entry>();
         for (EncryptionPrincipal principal : scope.getPrincipals()) {
             var existingEntry = entries.stream()
@@ -203,6 +223,16 @@ public class MultiPrincipalSecret {
 
             if (existingEntry.isPresent()) {
                 var principalUnchanged = existingEntry.get().getToken().matches(principal);
+                if (secretUnchanged && principalUnchanged && isOutdated(existingEntry.get(), currentIteration)) {
+                    l.add(new Entry(
+                            principal,
+                            AesSecretValue.encrypt(this.secret.getSecret(), principal.getSecretKey())
+                                    .getEncryptedValue(),
+                            newIteration,
+                            existingEntry.get().getToken()));
+                    continue;
+                }
+
                 var keep = secretUnchanged && principalUnchanged;
 
                 if (!keep && secret == null) {
@@ -215,7 +245,7 @@ public class MultiPrincipalSecret {
                                 ? existingEntry.get().getEncrypted()
                                 : AesSecretValue.encrypt(secret.getSecret(), principal.getSecretKey())
                                         .getEncryptedValue(),
-                        keep ? iteration : iteration + 1,
+                        keep ? existingEntry.get().getIteration() : newIteration,
                         keep ? existingEntry.get().getToken() : EncryptionToken.of(principal)));
             } else {
                 if (secret == null) {
@@ -223,12 +253,14 @@ public class MultiPrincipalSecret {
                 }
 
                 var enc = AesSecretValue.encrypt(secret.getSecret(), principal.getSecretKey());
-                l.add(new Entry(principal, enc.getEncryptedValue(), iteration + 1, EncryptionToken.of(principal)));
+                l.add(new Entry(principal, enc.getEncryptedValue(), newIteration, EncryptionToken.of(principal)));
             }
         }
 
+        // Without a new secret, the accessible entries still contain the current one
+        var effectiveSecret = secret != null ? secret : this.secret;
         var accessible = l.stream().anyMatch(entry -> entry.getPrincipal().isAccessible());
-        return new MultiPrincipalSecret(l, accessible ? secret : null);
+        return new MultiPrincipalSecret(l, accessible ? effectiveSecret : null);
     }
 
     public JsonNode serialize() {

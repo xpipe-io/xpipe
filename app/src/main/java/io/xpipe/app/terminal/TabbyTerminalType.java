@@ -1,19 +1,29 @@
 package io.xpipe.app.terminal;
 
 import io.xpipe.app.prefs.ExternalApplicationType;
+import io.xpipe.app.prefs.PrefsCapabilities;
+import io.xpipe.app.prefs.PrefsCapability;
 import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.process.LocalShell;
 import io.xpipe.app.process.ShellDialects;
 import io.xpipe.app.process.TerminalInitFunction;
 import io.xpipe.app.util.WindowsRegistry;
 
+import com.fasterxml.jackson.annotation.JsonTypeName;
+import lombok.Builder;
+import lombok.extern.jackson.Jacksonized;
+
 import java.nio.file.Path;
 import java.util.Optional;
 
-public interface TabbyTerminalType extends ExternalTerminalType, TrackableTerminalType {
+public interface TabbyTerminalType extends TrackableTerminalType {
 
-    ExternalTerminalType TABBY_WINDOWS = new Windows();
-    ExternalTerminalType TABBY_MAC_OS = new MacOs();
+    @Override
+    default PrefsCapabilities getCapabilities() {
+        var caps = TrackableTerminalType.super.getCapabilities();
+        var warn = PrefsCapability.of("prefsCapabilityBrokenWarning", PrefsCapability.Type.WARNING);
+        return PrefsCapabilities.of(warn).append(caps);
+    }
 
     @Override
     default TerminalInitFunction additionalInitCommands() {
@@ -51,12 +61,9 @@ public interface TabbyTerminalType extends ExternalTerminalType, TrackableTermin
         return true;
     }
 
-    @Override
-    default boolean isRecommended() {
-        // It's basically broken and issues are not getting fixed
-        return false;
-    }
-
+    @JsonTypeName("tabby")
+    @Builder
+    @Jacksonized
     class Windows implements ExternalApplicationType.WindowsType, TabbyTerminalType {
 
         @Override
@@ -115,19 +122,12 @@ public interface TabbyTerminalType extends ExternalTerminalType, TrackableTermin
                     .map(Path::of);
             return systemWide;
         }
-
-        @Override
-        public String getId() {
-            return "app.tabby";
-        }
     }
 
+    @JsonTypeName("tabby")
+    @Builder
+    @Jacksonized
     class MacOs implements ExternalApplicationType.MacApplication, TabbyTerminalType {
-
-        @Override
-        public boolean isRecommended() {
-            return true;
-        }
 
         @Override
         public void launch(TerminalLaunchConfiguration configuration) throws Exception {
@@ -142,11 +142,6 @@ public interface TabbyTerminalType extends ExternalTerminalType, TrackableTermin
         @Override
         public String getApplicationName() {
             return "Tabby";
-        }
-
-        @Override
-        public String getId() {
-            return "app.tabby";
         }
     }
 }

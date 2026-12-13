@@ -110,7 +110,7 @@ It currently supports:
 - Comes with support for all commonly used terminal emulators across all operating systems
 - Supports opening custom terminal emulators as well via a custom command-line spec
 - Works with all command shells such as bash, zsh, fish, cmd, PowerShell, and more, locally and remote
-- Integrates with multiplexers like tmux and zellij, plus prompts like starship and oh-my-zsh
+- Integrates with multiplexers like tmux, zellij, and herdr, plus prompts like starship and oh-my-zsh
 - Supports opening multiple sessions in split terminal pane views
 - Connects to a system while the terminal is still starting up, allowing for faster connections than otherwise possible
 

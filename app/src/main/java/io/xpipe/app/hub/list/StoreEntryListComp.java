@@ -10,7 +10,7 @@ import io.xpipe.app.core.AppLayoutModel;
 import io.xpipe.app.hub.creation.StoreCreationMenu;
 import io.xpipe.app.hub.section.StoreSection;
 import io.xpipe.app.hub.section.StoreSectionComp;
-import io.xpipe.app.platform.MenuHelper;
+import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.prefs.AppPrefs;
 
 import io.xpipe.app.util.ContextMenuWrapper;
@@ -54,7 +54,9 @@ public class StoreEntryListComp extends SimpleRegionBuilder {
                 true);
         content.setVisibilityControl(true);
         content.setFixScrollReset(true);
-        content.apply(struc -> {
+        content.applyStructure(s -> {
+            s.getContent().getStyleClass().add("store-list-content");
+            var struc = s.getScrollPane();
             // Reset scroll
             StoreViewState.get().getActiveCategory().addListener((observable, oldValue, newValue) -> {
                 struc.setVvalue(0);
@@ -75,8 +77,8 @@ public class StoreEntryListComp extends SimpleRegionBuilder {
                 struc.setVvalue(0);
             });
 
-            AppPrefs.get().condenseConnectionDisplay().subscribe(dense -> {
-                struc.pseudoClassStateChanged(PseudoClass.getPseudoClass("dense"), dense);
+            Listeners.subscribeWeak(struc, AppPrefs.get().condenseConnectionDisplay(), (sp, dense) -> {
+                sp.pseudoClassStateChanged(PseudoClass.getPseudoClass("dense"), dense);
             });
         });
         content.style("store-list-comp");
@@ -89,8 +91,8 @@ public class StoreEntryListComp extends SimpleRegionBuilder {
         });
         content.apply(struc -> cm.installOnMouseClick(struc, mouseEvent -> mouseEvent.getButton() == MouseButton.SECONDARY, true));
 
-        content.apply(s -> {
-            setupBorderScroll(s);
+        content.applyStructure(s -> {
+            setupBorderScroll(s.getScrollPane());
         });
 
         var expanded = new SimpleBooleanProperty();
@@ -238,11 +240,16 @@ public class StoreEntryListComp extends SimpleRegionBuilder {
 
                     return false;
                 },
-                StoreViewState.get().getAllEntries().getList(),
+                StoreViewState.get().getScriptSourcesCategory().getAllContainedEntriesCount(),
                 StoreViewState.get().getActiveCategory());
         var showList = Bindings.createBooleanBinding(
                 () -> {
-                    if (StoreViewState.get()
+                    var scriptSourcesActive = StoreViewState.get()
+                            .getActiveCategory()
+                            .getValue()
+                            .equals(StoreViewState.get().getScriptSourcesCategory());
+                    if (!scriptSourcesActive
+                            && StoreViewState.get()
                             .getActiveCategory()
                             .getValue()
                             .getRoot()
@@ -284,7 +291,12 @@ public class StoreEntryListComp extends SimpleRegionBuilder {
                                 .getShownChildren()
                                 .getList())));
         map.put(createList(), showList);
-        map.put(new StoreIntroComp(), showIntro);
+        map.put(
+                new StoreIntroComp().apply(s -> {
+                    // The intro is shown on top of the list, so it has to stay below the single listed entry
+                    s.setPadding(new Insets(80, 0, 0, 0));
+                }),
+                showIntro);
         map.put(new StoreScriptsIntroComp(scriptsIntroShowing), showScriptsIntro);
         map.put(new StoreScriptSourcesIntroComp(), showScriptSourcesIntro);
         map.put(new StoreIdentitiesIntroComp(), showIdentitiesIntro);

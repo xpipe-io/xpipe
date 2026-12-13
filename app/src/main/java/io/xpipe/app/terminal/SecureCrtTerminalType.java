@@ -5,10 +5,17 @@ import io.xpipe.app.prefs.ExternalApplicationType;
 import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.util.SshLocalBridge;
 
+import com.fasterxml.jackson.annotation.JsonTypeName;
+import lombok.Builder;
+import lombok.extern.jackson.Jacksonized;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
 
+@JsonTypeName("secureCrt")
+@Builder
+@Jacksonized
 public class SecureCrtTerminalType implements ExternalApplicationType.WindowsType, ExternalTerminalType {
 
     @Override
@@ -19,11 +26,6 @@ public class SecureCrtTerminalType implements ExternalApplicationType.WindowsTyp
     @Override
     public String getWebsite() {
         return "https://www.vandyke.com/products/securecrt/";
-    }
-
-    @Override
-    public boolean isRecommended() {
-        return false;
     }
 
     @Override
@@ -64,10 +66,5 @@ public class SecureCrtTerminalType implements ExternalApplicationType.WindowsTyp
         }
 
         return Optional.of(file);
-    }
-
-    @Override
-    public String getId() {
-        return "app.secureCrt";
     }
 }

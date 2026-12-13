@@ -51,9 +51,14 @@ public class ErrorEvent {
     }
 
     public List<Throwable> getThrowableChain() {
+        return getThrowableChain(throwable);
+    }
+
+    static List<Throwable> getThrowableChain(Throwable throwable) {
         var list = new ArrayList<Throwable>();
-        Throwable t = getThrowable();
-        while (t != null) {
+        var visited = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>());
+        var t = throwable;
+        while (t != null && visited.add(t)) {
             list.addFirst(t);
             t = t.getCause();
         }
@@ -161,7 +166,7 @@ public class ErrorEvent {
         public void expectedIfContains(String... s) {
             var contains = throwable != null
                     && throwable.getMessage() != null
-                    && Arrays.stream(s).map(String::toLowerCase).anyMatch(string -> throwable
+                    && Arrays.stream(s).map(string -> string.toLowerCase(Locale.ROOT)).anyMatch(string -> throwable
                             .getMessage()
                             .toLowerCase(Locale.ROOT)
                             .contains(string));

@@ -5,6 +5,7 @@ import io.xpipe.app.storage.DataStoreEntry;
 import io.xpipe.app.store.DataStore;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -18,12 +19,20 @@ public interface QuickConnectProvider extends ActionProvider {
     }
 
     static Optional<QuickConnectProvider> find(String input) {
+        var lower = input.toLowerCase(Locale.ROOT);
         return ActionProvider.ALL.stream()
-                .filter(actionProvider -> actionProvider instanceof QuickConnectProvider qcp
-                        && (input.length() <= qcp.getName().length()
-                                        && input.toLowerCase()
-                                                .startsWith(qcp.getName().toLowerCase())
-                                || input.toLowerCase().startsWith(qcp.getName().toLowerCase())))
+                .filter(actionProvider -> {
+                    if (!(actionProvider instanceof QuickConnectProvider qcp)) {
+                        return false;
+                    }
+
+                    var name = qcp.getName().toLowerCase(Locale.ROOT);
+                    if (!lower.startsWith(name)) {
+                        return false;
+                    }
+
+                    return lower.length() == name.length() || Character.isWhitespace(lower.charAt(name.length()));
+                })
                 .findFirst()
                 .map(qcp -> (QuickConnectProvider) qcp);
     }

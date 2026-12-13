@@ -41,11 +41,7 @@ public class IntComboFieldComp extends RegionBuilder<ComboBox<String>> {
 
         value.addListener((ChangeListener<Number>) (observableValue, oldValue, newValue) -> {
             PlatformThread.runLaterIfNeeded(() -> {
-                if (newValue == null) {
-                    text.setValue("");
-                } else {
-                    text.setValue(newValue.toString());
-                }
+                text.setValue(newValue != null ? newValue.toString() : null);
             });
         });
 
@@ -65,13 +61,17 @@ public class IntComboFieldComp extends RegionBuilder<ComboBox<String>> {
             if (newValue == null
                     || newValue.isEmpty()
                     || (allowNegative && "-".equals(newValue))
-                    || !newValue.matches("-?\\d+")) {
+                    || !newValue.matches(allowNegative ? "-?\\d+" : "\\d+")) {
                 value.setValue(null);
                 return;
             }
 
-            int intValue = Integer.parseInt(newValue);
-            value.setValue(intValue);
+            try {
+                value.setValue(Integer.parseInt(newValue));
+            } catch (NumberFormatException e) {
+                // Out of int range
+                value.setValue(null);
+            }
         });
 
         return text;

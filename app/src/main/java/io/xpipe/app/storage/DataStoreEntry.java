@@ -21,6 +21,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.*;
@@ -316,6 +317,7 @@ public class DataStoreEntry extends DataStorageElement {
 
         DataStoreEntryNode<String> notesNode = null;
         if (Files.exists(normalNotesFile)) {
+            // Replace invalid UTF-8 instead of failing, broken notes should not make the whole entry unreadable
             notesNode = DataStoreEntryNode.ofWritten(Files.readString(normalNotesFile));
         } else if (Files.exists(encryptedNotesFile)) {
             notesNode = DataStoreEntryNode.parse(encryptedNotesFile, String.class);
@@ -411,6 +413,11 @@ public class DataStoreEntry extends DataStorageElement {
     }
 
     public DataStoreAccessScope getAccessScope() {
+        return getAccessScope(new HashSet<>());
+    }
+
+    private DataStoreAccessScope getAccessScope(Set<DataStoreEntry> visited) {
+        visited.add(this);
         if (storeNode != null && !storeNode.isAccessible()) {
             var enc = storeNode.getEncryptedValue();
             var secret = enc.getSecret();
@@ -424,9 +431,10 @@ public class DataStoreEntry extends DataStorageElement {
         } catch (Exception ignored) {
         }
 
+        // Parent cycles are possible with broken or synced data
         var defParent = DataStorage.get().getDefaultDisplayParent(this);
-        if (defParent.isPresent()) {
-            return defParent.get().getAccessScope();
+        if (defParent.isPresent() && !visited.contains(defParent.get())) {
+            return defParent.get().getAccessScope(visited);
         }
 
         return DataStoreAccessScope.encryption();
@@ -668,7 +676,6 @@ public class DataStoreEntry extends DataStorageElement {
     public void applyChanges(DataStoreEntry e, boolean modified) {
         name = e.getName();
         storeNode = e.storeNode;
-        validity = e.validity;
         provider = e.provider;
         childrenCache = null;
         storeCache.clear();

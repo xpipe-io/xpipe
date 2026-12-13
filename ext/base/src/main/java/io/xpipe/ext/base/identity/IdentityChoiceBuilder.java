@@ -29,15 +29,11 @@ import javafx.beans.property.*;
 import javafx.beans.value.ObservableBooleanValue;
 import javafx.beans.value.ObservableValue;
 
-import lombok.AllArgsConstructor;
-import lombok.Builder;
 import lombok.Value;
 
 import java.util.List;
 
 @Value
-@Builder
-@AllArgsConstructor
 public class IdentityChoiceBuilder {
 
     ObjectProperty<IdentityValue> identity;
@@ -63,6 +59,32 @@ public class IdentityChoiceBuilder {
             boolean allowKeygen,
             String userChoiceTranslationKey,
             String passwordChoiceTranslationKey) {
+        this(
+                identity,
+                syncedBase,
+                allowCustomUserInput,
+                requireUserInput,
+                requirePassword,
+                keyInput,
+                requireKeyInput,
+                allowKeygen,
+                userChoiceTranslationKey,
+                new ReadOnlyStringWrapper(passwordChoiceTranslationKey),
+                new ReadOnlyObjectWrapper<>(DataStorage.get().local().ref()));
+    }
+
+    public IdentityChoiceBuilder(
+            ObjectProperty<IdentityValue> identity,
+            ObservableBooleanValue syncedBase,
+            boolean allowCustomUserInput,
+            boolean requireUserInput,
+            boolean requirePassword,
+            boolean keyInput,
+            boolean requireKeyInput,
+            boolean allowKeygen,
+            String userChoiceTranslationKey,
+            ObservableValue<String> passwordChoiceTranslationKey,
+            ObservableValue<DataStoreEntryRef<ShellStore>> fileSystem) {
         this.syncedBase = syncedBase;
         this.identity = identity;
         this.allowCustomUserInput = allowCustomUserInput;
@@ -72,14 +94,27 @@ public class IdentityChoiceBuilder {
         this.requireKeyInput = requireKeyInput;
         this.allowKeygen = allowKeygen;
         this.userChoiceTranslationKey = userChoiceTranslationKey;
-        this.passwordChoiceTranslationKey = new ReadOnlyStringWrapper(passwordChoiceTranslationKey);
-        this.fileSystem = new ReadOnlyObjectWrapper<>(DataStorage.get().local().ref());
+        this.passwordChoiceTranslationKey = passwordChoiceTranslationKey;
+        this.fileSystem = fileSystem;
 
         addSyncCheckListener();
     }
 
     private void addSyncCheckListener() {
+        var lastRef = new SimpleObjectProperty<>(identity.get() instanceof IdentityValue.Ref r ? r.getRef() : null);
         identity.addListener((observable, oldValue, newValue) -> {
+            // A refresh clears the identity and sets it again, which should not ask a second time
+            if (newValue == null) {
+                return;
+            }
+
+            var newRef = newValue instanceof IdentityValue.Ref r ? r.getRef() : null;
+            var refreshed = newRef != null && newRef.equals(lastRef.get());
+            lastRef.set(newRef);
+            if (refreshed) {
+                return;
+            }
+
             if (DataStorage.get().syncEnabled()
                     && syncedBase.getValue()
                     && newValue instanceof IdentityValue.Ref r
@@ -178,17 +213,12 @@ public class IdentityChoiceBuilder {
 
         identity.subscribe(existing -> {
             user.set(
-                    existing instanceof IdentityValue.InPlace inPlace && inPlace.unwrap() != null
+                    existing instanceof IdentityValue.InPlace inPlace
                             ? inPlace.unwrap().getUsername().get()
                             : null);
-            pass.set(
-                    existing instanceof IdentityValue.InPlace inPlace && inPlace.unwrap() != null
-                            ? inPlace.unwrap().getPassword()
-                            : null);
+            pass.set(existing instanceof IdentityValue.InPlace inPlace ? inPlace.unwrap().getPassword() : null);
             identityStrategy.set(
-                    existing instanceof IdentityValue.InPlace inPlace && inPlace.unwrap() != null
-                            ? inPlace.unwrap().getSshIdentity()
-                            : null);
+                    existing instanceof IdentityValue.InPlace inPlace ? inPlace.unwrap().getSshIdentity() : null);
             ref.set(existing instanceof IdentityValue.Ref r ? r.getRef() : null);
         });
 
@@ -204,8 +234,8 @@ public class IdentityChoiceBuilder {
         var options = new OptionsBuilder()
                 .nameAndDescription(userChoiceTranslationKey)
                 .documentationLink(DocumentationLink.IDENTITIES)
-                .addComp(new IdentitySelectComp(ref, user, pass, identityStrategy, allowCustomUserInput), user)
-                .nonNullIf(inPlaceSelected.and(new SimpleBooleanProperty(requireUserInput)))
+                .addComp(new IdentitySelectComp(ref, user, pass, identityStrategy, allowCustomUserInput, syncedBase), user)
+                .nonNullIf(inPlaceSelected.and(new ReadOnlyBooleanWrapper(requireUserInput)))
                 .name(Bindings.createStringBinding(
                         () -> {
                             return AppI18n.get(passwordChoiceTranslationKey.getValue());
@@ -219,7 +249,7 @@ public class IdentityChoiceBuilder {
                         passwordChoiceTranslationKey,
                         AppI18n.activeLanguage()))
                 .sub(passwordChoice, pass)
-                .nonNullIf(inPlaceSelected.and(new SimpleBooleanProperty(requirePassword)))
+                .nonNullIf(inPlaceSelected.and(new ReadOnlyBooleanWrapper(requirePassword)))
                 .hide(refSelected)
                 .addProperty(ref);
 

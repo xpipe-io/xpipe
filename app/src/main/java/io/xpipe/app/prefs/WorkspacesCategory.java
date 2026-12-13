@@ -30,7 +30,7 @@ public class WorkspacesCategory extends AppPrefsCategory {
                         // For some reason, creating this comp in AOT train mode causes freezes
                         // at least when the AOT cache is generated
                         .addComp(
-                                AppProperties.get().isAotTrainMode()
+                                AppProperties.get().getRunMode().isAotTrain()
                                         ? RegionBuilder.empty()
                                         : new WorkspaceOverviewComp().maxWidth(getCompWidth())))
                 .buildComp();

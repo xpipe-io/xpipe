@@ -4,6 +4,7 @@ import lombok.Value;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 @Value
 public class StoreFilter {
@@ -29,14 +30,14 @@ public class StoreFilter {
         }
 
         for (String part : parts) {
-            var partl = part.toLowerCase();
+            var partl = part.toLowerCase(Locale.ROOT);
             var found = false;
             for (String s : input) {
                 if (s == null || s.isEmpty()) {
                     continue;
                 }
 
-                var sl = s.toLowerCase();
+                var sl = s.toLowerCase(Locale.ROOT);
                 if (sl.contains(partl)) {
                     found = true;
                     break;

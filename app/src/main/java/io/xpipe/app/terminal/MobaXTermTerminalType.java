@@ -1,16 +1,35 @@
 package io.xpipe.app.terminal;
 
 import io.xpipe.app.core.AppLocalTemp;
+import io.xpipe.app.core.AppSystemInfo;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.prefs.ExternalApplicationType;
+import io.xpipe.app.prefs.PrefsCapabilities;
+import io.xpipe.app.prefs.PrefsCapability;
 import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.util.*;
 
+import com.fasterxml.jackson.annotation.JsonTypeName;
+import lombok.Builder;
+import lombok.extern.jackson.Jacksonized;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
 import java.util.Optional;
 
+@JsonTypeName("mobaXterm")
+@Builder
+@Jacksonized
 public class MobaXTermTerminalType implements ExternalApplicationType.WindowsType, ExternalTerminalType {
+
+    @Override
+    public PrefsCapabilities getCapabilities() {
+        var caps = ExternalTerminalType.super.getCapabilities();
+        var warn = PrefsCapability.of("terminalCapabilityUsernameSpacesWarning", PrefsCapability.Type.WARNING);
+        var setup = PrefsCapability.of("prefsCapabilitySetupRequiredWarning", PrefsCapability.Type.WARNING);
+        return PrefsCapabilities.of(AppSystemInfo.ofCurrent().getUser().contains(" ") ? warn : null, setup).append(caps);
+    }
 
     @Override
     public TerminalOpenFormat getOpenFormat() {
@@ -23,11 +42,6 @@ public class MobaXTermTerminalType implements ExternalApplicationType.WindowsTyp
     }
 
     @Override
-    public boolean isRecommended() {
-        return false;
-    }
-
-    @Override
     public boolean useColoredTitle() {
         return true;
     }
@@ -37,7 +51,7 @@ public class MobaXTermTerminalType implements ExternalApplicationType.WindowsTyp
         SshLocalBridge.init();
         var b = SshLocalBridge.get();
         var abs = b.getIdentityKey().toAbsolutePath();
-        var drivePath = "/drives/" + abs.getRoot().toString().substring(0, 1).toLowerCase() + "/"
+        var drivePath = "/drives/" + abs.getRoot().toString().substring(0, 1).toLowerCase(Locale.ROOT) + "/"
                 + abs.getRoot().relativize(abs).toString().replaceAll("\\\\", "/");
         var winPath = b.getIdentityKey().toString().replaceAll("\\\\", "\\\\\\\\");
         var command = CommandBuilder.of()
@@ -76,10 +90,5 @@ public class MobaXTermTerminalType implements ExternalApplicationType.WindowsTyp
             ErrorEventFactory.fromThrowable(e).omit().handle();
             return Optional.empty();
         }
-    }
-
-    @Override
-    public String getId() {
-        return "app.mobaXterm";
     }
 }

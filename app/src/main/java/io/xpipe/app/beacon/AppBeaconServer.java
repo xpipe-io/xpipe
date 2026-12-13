@@ -2,10 +2,8 @@ package io.xpipe.app.beacon;
 
 import io.xpipe.app.beacon.api.HandshakeExchange;
 import io.xpipe.app.beacon.mcp.AppMcpServer;
-import io.xpipe.app.core.AppCache;
 import io.xpipe.app.core.AppLocalTemp;
 import io.xpipe.app.core.AppProperties;
-import io.xpipe.app.core.mode.AppOperationMode;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.issue.TrackEvent;
 import io.xpipe.app.prefs.AppPrefs;
@@ -31,7 +29,6 @@ import java.security.MessageDigest;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 
 public class AppBeaconServer {
 
@@ -131,11 +128,9 @@ public class AppBeaconServer {
 
         running = false;
         server.stop(0);
+        // All connections are closed at this point, so still running handlers can't respond anymore
+        // They run on daemon threads and don't block the exit, so there is no need to wait for them
         executor.shutdown();
-        try {
-            executor.awaitTermination(30, TimeUnit.SECONDS);
-        } catch (InterruptedException ignored) {
-        }
     }
 
     private void initAuthSecret() throws IOException {
@@ -143,20 +138,42 @@ public class AppBeaconServer {
         // Create and set temp dir permissions for Linux
         AppLocalTemp.getLocalTempDataDirectory();
 
-        var id = UUID.randomUUID().toString();
-        Files.createFile(file);
-        if (OsType.ofLocal() != OsType.WINDOWS) {
-            Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-rw----"));
-        }
-        Files.writeString(file, id);
-        localAuthSecret = id;
-
+        // Lock before creating the auth file, as other starting instances delete the auth file if the lock is free
         var lockFile = AppProperties.get().getBeaconLockFile();
-        localLockFileChannel = new RandomAccessFile(lockFile.toFile(), "rw").getChannel();
-        localLockFileLock = localLockFileChannel.tryLock();
+        var channel = new RandomAccessFile(lockFile.toFile(), "rw").getChannel();
+        var created = false;
+        try {
+            var lock = channel.tryLock();
+            if (lock == null) {
+                throw new IOException("Beacon lock file " + lockFile + " is held by another running instance");
+            }
+
+            var id = UUID.randomUUID().toString();
+            Files.createFile(file);
+            created = true;
+            if (OsType.ofLocal() != OsType.WINDOWS) {
+                Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
+            }
+            Files.writeString(file, id);
+            localLockFileChannel = channel;
+            localLockFileLock = lock;
+            localAuthSecret = id;
+        } catch (Exception ex) {
+            if (created) {
+                Files.deleteIfExists(file);
+            }
+            // Closing the channel also releases the lock
+            channel.close();
+            throw ex;
+        }
     }
 
     private void deleteAuthSecret() {
+        // The auth file might belong to another instance if we failed to initialize ours
+        if (localAuthSecret == null) {
+            return;
+        }
+
         var file = AppProperties.get().getBeaconAuthFile();
         try {
             Files.deleteIfExists(file);
@@ -225,7 +242,7 @@ public class AppBeaconServer {
             if (!handleCorsHeaders(exchange)) {
                 var mcpServer = AppMcpServer.get();
                 if (mcpServer != null) {
-                    mcpServer.getHttpHandler().handle(exchange);
+                    mcpServer.handle(exchange);
                 } else {
                     var body = "MCP server is not initialized yet".getBytes(StandardCharsets.UTF_8);
                     exchange.sendResponseHeaders(503, body.length);
@@ -243,12 +260,12 @@ public class AppBeaconServer {
 
     private boolean handleCorsHeaders(HttpExchange exchange) throws IOException {
         if (AppPrefs.get().enableHttpApi().get()) {
-            exchange.getResponseHeaders().add("Origin", "http://localhost:" + getPort());
-            exchange.getResponseHeaders().add("Vary", "Origin");
             exchange.getResponseHeaders().add("Access-Control-Allow-Origin", "*");
-            exchange.getResponseHeaders().add("Access-Control-Allow-Credentials", "true");
-            exchange.getResponseHeaders().add("Access-Control-Allow-Headers", "*");
+            // The Authorization header is not covered by the wildcard and has to be listed explicitly
+            exchange.getResponseHeaders().add("Access-Control-Allow-Headers", "*, Authorization");
             exchange.getResponseHeaders().add("Access-Control-Allow-Methods", "*");
+            // Browser clients can't read the MCP session id otherwise
+            exchange.getResponseHeaders().add("Access-Control-Expose-Headers", "Mcp-Session-Id");
         }
 
         if (exchange.getRequestMethod().equals("OPTIONS")) {
@@ -261,7 +278,7 @@ public class AppBeaconServer {
 
     private void handleCatchAll(HttpExchange exchange) throws IOException {
         exchange.getResponseHeaders().add("Location", DocumentationLink.API.getLink());
-        exchange.sendResponseHeaders(HttpURLConnection.HTTP_SEE_OTHER, 0);
+        exchange.sendResponseHeaders(HttpURLConnection.HTTP_SEE_OTHER, -1);
         exchange.close();
     }
 }

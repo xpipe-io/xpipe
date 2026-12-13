@@ -9,6 +9,7 @@ import lombok.Builder;
 import lombok.extern.jackson.Jacksonized;
 
 import java.util.ArrayList;
+import java.util.List;
 
 @Builder
 @Jacksonized
@@ -31,8 +32,8 @@ public class ScreenTerminalMultiplexer implements TerminalMultiplexer {
     }
 
     @Override
-    public WebtopApp getRequiredWebtopApp() {
-        return null;
+    public List<WebtopApp> getRequiredWebtopApps() {
+        return List.of();
     }
 
     @Override
@@ -52,7 +53,7 @@ public class ScreenTerminalMultiplexer implements TerminalMultiplexer {
 
     @Override
     public void checkSupported(ShellControl sc) throws Exception {
-        CommandSupport.isInPathOrThrow(sc, "screen");
+        ExecutableLookup.isInPathOrThrow(sc, "screen");
     }
 
     @Override

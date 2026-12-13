@@ -27,6 +27,7 @@ open module io.xpipe.app {
     exports io.xpipe.app.issue;
     exports io.xpipe.app.comp.base;
     exports io.xpipe.app.core.mode;
+    exports io.xpipe.app.editor;
     exports io.xpipe.app.prefs;
     exports io.xpipe.app.storage;
     exports io.xpipe.app.update;
@@ -55,8 +56,10 @@ open module io.xpipe.app {
     exports io.xpipe.app.secret;
     exports io.xpipe.app.platform;
     exports io.xpipe.app.spice;
+    exports io.xpipe.app.agent;
     exports io.xpipe.app.identity;
     exports io.xpipe.app.beacon.api;
+    exports io.xpipe.app.beacon.mcp;
     exports io.xpipe.app.webtop;
     exports io.xpipe.app.hub.section;
     exports io.xpipe.app.hub.entry;
@@ -88,12 +91,9 @@ open module io.xpipe.app {
     requires javafx.web;
     requires javafx.graphics;
     requires org.kordamp.ikonli.javafx;
-    requires io.sentry;
     requires info.picocli;
-    requires java.instrument;
     requires java.management;
     requires jdk.management;
-    requires jdk.management.agent;
     requires com.shinyhut.vernacular;
     requires org.kordamp.ikonli.core;
     requires jdk.httpserver;
@@ -115,7 +115,6 @@ open module io.xpipe.app {
     requires org.kordamp.ikonli.bootstrapicons;
     requires jdk.zipfs;
     requires org.int4.fx.builders;
-    requires com.google.zxing;
     requires java.desktop;
 
     uses ActionProvider;
@@ -146,6 +145,7 @@ open module io.xpipe.app {
             CloneHubLeafProvider,
             DownloadMenuProvider,
             RefreshChildrenHubLeafProvider,
+            MultiSystemAgentHubBatchProvider,
             ScanHubBatchProvider,
             RunCommandInBrowserActionProvider,
             RunCommandInBackgroundActionProvider,
@@ -255,13 +255,17 @@ open module io.xpipe.app {
             TerminalRegisterExchange,
             TerminalWaitExchange,
             TerminalLaunchExchange,
+            TerminalExitExchange,
             TerminalExternalLaunchExchange,
             SshLaunchExchange,
+            ElevatedExecQueryExchange,
+            ElevatedExecCallbackExchange,
             FsReadExchange,
             FsBlobExchange,
             FsWriteExchange,
             FsScriptExchange,
             DaemonVersionExchange,
+            McpSessionExchange,
             SecretEncryptExchange,
             SecretDecryptExchange;
 }

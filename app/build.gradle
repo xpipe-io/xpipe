@@ -61,11 +61,10 @@ dependencies {
     }
 
     api "com.github.weisj:jsvg:2.1.0"
-    api 'io.xpipe:vernacular:1.19'
+    api 'io.xpipe:vernacular:1.21'
     api 'org.bouncycastle:bcprov-jdk18on:1.84'
     api 'io.xpipe:picocli:4.7.7-jdk21'
     api 'org.apache.commons:commons-lang3:3.20.0'
-    api 'io.sentry:sentry:8.41.0'
     api 'commons-io:commons-io:2.22.0'
     api "tools.jackson.core:jackson-databind:3.2.0"
     api "com.fasterxml.jackson.core:jackson-annotations:2.22"
@@ -77,7 +76,7 @@ dependencies {
     api "org.slf4j:slf4j-jdk-platform-logging:2.0.18"
     api 'io.xpipe:modulefs:0.1.9'
     api 'net.synedra:validatorfx:0.4.2'
-    api 'io.xpipe:atlantafx-base:2.1.2'
+    api 'io.xpipe:atlantafx-base:2.1.5'
     api ("io.xpipe:atlantafx-themes:1.9.1") {
         exclude group: "io.github.mkpaz", module: "atlantafx-base"
     }
@@ -85,14 +84,27 @@ dependencies {
     api "org.int4.fx:fx-values:0.4"
     api files("$rootDir/gradle/gradle_scripts/fx-builders-1.0.0-SNAPSHOT.jar")
 
-    api "com.google.zxing:core:3.5.4"
 }
 
 apply from: "$rootDir/gradle/gradle_scripts/local_junit_suite.gradle"
 
-def extensionJarDepList = project.allExtensions.stream().map(p -> p.getTasksByName('jar', true)).toList()
+apply from: "$rootDir/gradle/gradle_scripts/extension_jars.gradle"
+
+configurations {
+    cliJar {
+        canBeConsumed = false
+        transitive = false
+    }
+}
+
+dependencies {
+    if (fullVersion) {
+        cliJar project(path: ':cli', configuration: 'runtimeElements')
+    }
+}
+
 jar {
-    finalizedBy(extensionJarDepList)
+    finalizedBy(allExtensions.collect { "${it.path}:jar".toString() })
 }
 
 application {
@@ -102,8 +114,6 @@ application {
 }
 
 run {
-    dependsOn extensionJarDepList
-
     systemProperty propertyName('useVirtualThreads'), 'false'
     systemProperty propertyName('writeLogs'), "true"
     systemProperty propertyName('writeSysOut'), "true"
@@ -114,7 +124,7 @@ run {
 
     // Apply passed xpipe properties
     for (final def e in System.getProperties().entrySet()) {
-        if (e.getKey().toString().contains(snakeProductName)) {
+        if (e.getKey().toString().startsWith(groupName + '.')) {
             systemProperty e.getKey().toString(), e.getValue()
         }
     }
@@ -122,21 +132,11 @@ run {
     workingDir = rootDir
     jvmArgs += ['-XX:+EnableDynamicAgentLoading']
 
-    def exts = files(project.allExtensions.stream().map(p -> p.getTasksByName('jar', true)[0].outputs.files.singleFile).toList())
-    classpath += exts
-
-    if (fullVersion) {
-        def cli = project(':cli').getTasksByName('jar', true)[0].outputs.files.singleFile
-        classpath += files(cli)
-
-        dependsOn(project(':cli').getTasksByName('jar', true)[0])
-        dependsOn(project.allExtensions.stream().map(p -> p.getTasksByName('jar', true)[0]).toList())
-    }
+    classpath += configurations.extensionJars
+    classpath += configurations.cliJar
 }
 
 tasks.register('runAttachedDebugger', JavaExec) {
-    dependsOn extensionJarDepList
-
     workingDir = rootDir
     classpath = run.classpath
     mainModule = groupName + '.app'
@@ -148,11 +148,17 @@ tasks.register('runAttachedDebugger', JavaExec) {
     )
     jvmArgs += ['-XX:+EnableDynamicAgentLoading']
     systemProperties run.systemProperties
+}
 
-    def exts = files(project.allExtensions.stream().map(p -> p.getTasksByName('jar', true)[0].outputs.files.singleFile).toList())
-    classpath += exts
-    dependsOn(project.allExtensions.stream().map(p -> p.getTasksByName('jar', true)[0]).toList())
-
+tasks.register('runHeapAnalysis', JavaExec) {
+    workingDir = rootDir
+    classpath = run.classpath
+    mainModule = groupName + '.app'
+    mainClass = groupName + '.app.Main'
+    modularity.inferModulePath = true
+    jvmArgs += daemonJvmRunArgs
+    jvmArgs += ['-Dio.xpipe.app.heapAnalysisMode=true']
+    systemProperties run.systemProperties
 }
 
 processResources {
@@ -162,12 +168,9 @@ processResources {
         cssFiles.each { css ->
             providers.javaexec {
                 workingDir = projectDir
-                jvmArgs += ["--module-path=${configurations.javafx.asFileTree.asPath},", "--add-modules=javafx.graphics"]
+                jvmArgs += ["--module-path=${configurations.javafx.asFileTree.asPath}", "--add-modules=javafx.graphics"]
                 mainClass = "com.sun.javafx.css.parser.Css2Bin"
                 args css
-                if (!fullVersion) {
-                    ignoreExitValue = true
-                }
             }.result.get()
 
             delete css

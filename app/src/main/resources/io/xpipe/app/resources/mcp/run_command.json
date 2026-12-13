@@ -11,11 +11,37 @@
       "command": {
         "type": "string",
         "description": "The command to execute"
+      },
+      "unlimited": {
+        "type": "boolean",
+        "description": "Return the full output instead of omitting the middle of output longer than 32768 characters. Only use it if you are sure that you need the full output, as large results fill up your context and might be cut off by the client"
       }
     },
     "required": [
       "system",
       "command"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "stdout": {
+        "type": "string",
+        "description": "The stdout output of all lines that were run"
+      },
+      "stderr": {
+        "type": "string",
+        "description": "The stderr output of all lines that were run"
+      },
+      "exitCode": {
+        "type": "integer",
+        "description": "The exit code of the line that failed, or 0 if all lines succeeded"
+      }
+    },
+    "required": [
+      "stdout",
+      "stderr",
+      "exitCode"
     ]
   },
   "annotations": {

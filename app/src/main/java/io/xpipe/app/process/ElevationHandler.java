@@ -30,7 +30,7 @@ public interface ElevationHandler {
 
     SecretReference getSecretRef();
 
-    default Optional<SecretValue> retrieveSecret(UUID requestId, CountDown countDown, boolean confirmIfNeeded, boolean interactive, String displayUser) throws Exception {
+    default Optional<SecretValue> retrieveSecret(UUID requestId, CountDown countDown, boolean confirmIfNeeded, boolean interactive, String displayUser) {
         try {
             if (!handleRequest(requestId, countDown, confirmIfNeeded, interactive)) {
                 return Optional.empty();

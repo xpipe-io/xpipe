@@ -3,6 +3,7 @@ package io.xpipe.app.action;
 import io.xpipe.app.hub.action.*;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.storage.DataStorage;
+import io.xpipe.app.storage.DataStoreEntry;
 import io.xpipe.app.store.DataStore;
 import io.xpipe.app.util.JacksonMapper;
 import io.xpipe.app.util.UuidHelper;
@@ -39,17 +40,21 @@ public class ActionJacksonMapper {
             return null;
         }
 
-        var object = (ObjectNode) tree;
-        var ref = tree.get("ref");
+        var object = (ObjectNode) tree.deepCopy();
+        var ref = object.get("ref");
 
-        var mapper = JacksonMapper.getDefault()
-                .rebuild()
-                .enable(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
-                .build();
+        // URLs unwrap single-element lists, so a multi action with one ref arrives as a plain value
+        if (ref != null && !ref.isArray() && MultiStoreAction.class.isAssignableFrom(clazz.get())) {
+            ref = JsonNodeFactory.instance.arrayNode().add(ref);
+        }
+
+        var reader = JacksonMapper.getDefault()
+                .readerFor(clazz.get())
+                .with(DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY);
 
         if (ref != null && !ref.isArray() && StoreAction.class.isAssignableFrom(clazz.get())) {
-            validateRef(provider.get(), ref.asString());
-            var action = mapper.treeToValue(tree, clazz.get());
+            validateRef(provider.get(), ref);
+            var action = reader.readValue(object);
             return (T) action;
         }
 
@@ -66,9 +71,9 @@ public class ActionJacksonMapper {
             var batchActions = new ArrayList<StoreAction<DataStore>>();
             object.remove("ref");
             for (JsonNode batchRef : ref) {
-                validateRef(provider.get(), batchRef.asString());
+                validateRef(provider.get(), batchRef);
                 object.set("ref", batchRef);
-                var action = mapper.treeToValue(object, clazz.get());
+                var action = reader.readValue(object);
                 batchActions.add((StoreAction<DataStore>) action);
             }
             return (T) BatchStoreAction.builder()
@@ -80,18 +85,23 @@ public class ActionJacksonMapper {
         var makeMulti = ref != null && ref.isArray() && MultiStoreAction.class.isAssignableFrom(clazz.get());
         if (makeMulti) {
             for (JsonNode singleRef : ref) {
-                validateRef(provider.get(), singleRef.asString());
+                validateRef(provider.get(), singleRef);
             }
             object.remove("ref");
             object.set("refs", ref);
-            var action = mapper.treeToValue(object, clazz.get());
+            var action = reader.readValue(object);
             return (T) action;
         }
 
         return null;
     }
 
-    private static void validateRef(ActionProvider provider, String ref) {
+    private static void validateRef(ActionProvider provider, JsonNode node) {
+        if (!node.isString()) {
+            throw ErrorEventFactory.expected(new IllegalArgumentException("Invalid store id: " + node));
+        }
+
+        var ref = node.stringValue();
         var uuid = UuidHelper.parse(ref);
         if (uuid.isEmpty()) {
             throw ErrorEventFactory.expected(new IllegalArgumentException("Invalid store id: " + ref));
@@ -107,22 +117,27 @@ public class ActionJacksonMapper {
                     "Store " + DataStorage.get().getStorePath(entry.get()) + " is incomplete"));
         }
 
-        if (provider instanceof HubLeafProvider<?> l
-                && (!l.getApplicableClass()
-                                .isAssignableFrom(entry.get().getStore().getClass())
-                        || !l.isApplicable(entry.get().ref()))) {
+        if (!isApplicable(provider, entry.get())) {
             throw ErrorEventFactory.expected(new IllegalArgumentException(
                     "Store " + DataStorage.get().getStorePath(entry.get()) + " is not applicable for action type"));
+        }
+    }
+
+    public static boolean isApplicable(ActionProvider provider, DataStoreEntry entry) {
+        if (provider instanceof HubLeafProvider<?> l
+                && (!l.getApplicableClass().isAssignableFrom(entry.getStore().getClass())
+                        || !l.isApplicable(entry.ref()))) {
+            return false;
         }
 
         if (provider instanceof BatchHubProvider<?> h
-                && (!h.getApplicableClass()
-                                .isAssignableFrom(entry.get().getStore().getClass())
-                        || !h.isActive(entry.get().ref())
-                        || !h.isApplicable(entry.get().ref()))) {
-            throw ErrorEventFactory.expected(new IllegalArgumentException(
-                    "Store " + DataStorage.get().getStorePath(entry.get()) + " is not applicable for action type"));
+                && (!h.getApplicableClass().isAssignableFrom(entry.getStore().getClass())
+                        || !h.isActive(entry.ref())
+                        || !h.isApplicable(entry.ref()))) {
+            return false;
         }
+
+        return true;
     }
 
     public static ObjectNode write(AbstractAction value) {
@@ -151,11 +166,10 @@ public class ActionJacksonMapper {
             treeCopy.set(p.getKey(), p.getValue());
         });
 
-        if (value instanceof MultiStoreAction<?> m) {
+        if (value instanceof MultiStoreAction<?>) {
             var refs = treeCopy.get("refs");
             treeCopy.remove("refs");
             treeCopy.set("ref", refs);
-            treeCopy.put("id", m.getId());
             return treeCopy;
         }
 

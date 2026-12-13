@@ -18,7 +18,7 @@ public class PasswordManagerKeyList {
                 AppPrefs.get().passwordManager());
     }
 
-    private static Class<?> cachedPasswordManagerClass;
+    private static PasswordManager<?> cachedPasswordManager;
     private static List<PasswordManager.ListEntry> cached;
 
     public static synchronized List<PasswordManager.ListEntry> queryList(boolean refresh) {
@@ -28,18 +28,22 @@ public class PasswordManagerKeyList {
 
         var pwman = AppPrefs.get().passwordManager().getValue();
 
-        if (cached != null && !cached.isEmpty() && !refresh && pwman.getClass() == cachedPasswordManagerClass) {
+        if (cached != null && !cached.isEmpty() && !refresh && pwman.equals(cachedPasswordManager)) {
             return cached;
+        }
+
+        if (!pwman.checkCompleteOrHandle()) {
+            return List.of();
         }
 
         var l = pwman.listKeys();
         cached = l;
-        cachedPasswordManagerClass = pwman.getClass();
+        cachedPasswordManager = pwman;
         return l;
     }
 
     public static synchronized void clear() {
-        cachedPasswordManagerClass = null;
+        cachedPasswordManager = null;
         cached = null;
     }
 }

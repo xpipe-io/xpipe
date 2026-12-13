@@ -5,8 +5,9 @@ import io.xpipe.app.comp.base.ScrollComp;
 import io.xpipe.app.core.AppFontSizes;
 import io.xpipe.app.util.OsType;
 
-import javafx.beans.binding.Bindings;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 
 public class StoreCategoryListComp extends SimpleRegionBuilder {
 
@@ -18,21 +19,24 @@ public class StoreCategoryListComp extends SimpleRegionBuilder {
 
     @Override
     protected Region createSimple() {
-        var sp = new ScrollComp(new StoreCategoryComp(root));
+        var sp = new ScrollComp(new StoreCategoryComp(root)) {
+            @Override
+            protected ScrollPane createScrollPane(StackPane content) {
+                return new ScrollPane(content) {
+                    @Override
+                    protected double computeMinHeight(double width) {
+                        // Computed within the layout pass, a binding to the content height would only apply one frame later
+                        return Math.min(150, content.prefHeight(-1) + 2);
+                    }
+                };
+            }
+        };
         sp.style("store-category-bar");
         sp.apply(struc -> {
-            Region content = (Region) struc.getContent();
             struc.setFitToWidth(true);
             if (OsType.ofLocal() == OsType.MACOS) {
                 AppFontSizes.lg(struc);
             }
-            struc.minHeightProperty()
-                    .bind(Bindings.createDoubleBinding(
-                            () -> {
-                                var h = content.getHeight();
-                                return Math.min(150, h + 2);
-                            },
-                            content.heightProperty()));
         });
         return sp.build();
     }

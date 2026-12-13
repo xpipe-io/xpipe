@@ -2,6 +2,7 @@ package io.xpipe.app.spice;
 
 import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.prefs.PrefsValue;
+import io.xpipe.app.util.LocalFileTracker;
 import io.xpipe.app.util.OsType;
 
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
@@ -32,6 +33,7 @@ public interface ExternalSpiceClient extends PrefsValue {
     }
 
     static void launchClient(SpiceLaunchConfig configuration) throws Exception {
+        LocalFileTracker.deleteOnExit(configuration.getFile());
         var client = AppPrefs.get().spiceClient.getValue();
         if (client == null) {
             return;

@@ -13,6 +13,7 @@ import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.fs.FileKind;
 import io.xpipe.app.platform.LabelGraphic;
 
+import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.value.ObservableValue;
 import javafx.scene.control.TextField;
@@ -116,7 +117,7 @@ public class ChmodMenuProvider implements BrowserMenuBranchProvider {
 
         @Override
         public ObservableValue<String> getName(BrowserFileSystemTabModel model, List<BrowserEntry> entries) {
-            return new SimpleStringProperty(permissions);
+            return new ReadOnlyStringWrapper(permissions);
         }
 
         @Override
@@ -155,13 +156,13 @@ public class ChmodMenuProvider implements BrowserMenuBranchProvider {
                             })
                             .prefWidth(350));
             modal.withDefaultButtons(() -> {
-                if (permissions.getValue() == null) {
+                if (permissions.getValue() == null || permissions.getValue().isBlank()) {
                     return;
                 }
 
                 var builder = ChmodActionProvider.Action.builder();
                 builder.initEntries(model, entries);
-                builder.permissions(permissions.getValue());
+                builder.permissions(permissions.getValue().strip());
                 builder.recursive(recursive);
                 var action = builder.build();
                 action.executeAsync();

@@ -17,7 +17,6 @@ import javafx.scene.layout.Region;
 import atlantafx.base.theme.Styles;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
-import org.kordamp.ikonli.javafx.FontIcon;
 
 import java.util.concurrent.atomic.AtomicReference;
 

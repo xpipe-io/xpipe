@@ -9,8 +9,8 @@ import io.xpipe.app.process.ShellTerminalInitCommand;
 import io.xpipe.app.util.FilePath;
 
 import javafx.beans.property.Property;
+import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.beans.property.SimpleObjectProperty;
-import javafx.beans.property.SimpleStringProperty;
 
 import lombok.experimental.SuperBuilder;
 
@@ -31,9 +31,8 @@ public abstract class ConfigFileTerminalPrompt implements TerminalPrompt {
                 .addComp(
                         new IntegratedTextAreaComp(
                                         prop,
-                                        false,
                                         p.getValue() != null ? p.getValue().getId() : "config",
-                                        new SimpleStringProperty(
+                                        new ReadOnlyStringWrapper(
                                                 p.getValue() != null
                                                         ? p.getValue().getConfigFileExtension()
                                                         : null),
@@ -64,7 +63,7 @@ public abstract class ConfigFileTerminalPrompt implements TerminalPrompt {
                 }
 
                 var s = shellControl
-                        .getShellDialect()
+                        .getOriginalShellDialect()
                         .addToPathVariableCommand(
                                 List.of(getBinaryDirectory(shellControl).toString()), true);
                 return Optional.of(s + "\n"

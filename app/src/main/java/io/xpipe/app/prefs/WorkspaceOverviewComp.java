@@ -26,9 +26,6 @@ public class WorkspaceOverviewComp extends SimpleRegionBuilder {
                     return comp;
                 },
                 false);
-        box.apply(struc -> {
-            struc.minHeightProperty().bind(((Region) struc.getContent()).heightProperty());
-        });
         var addButton = new TileButtonComp(
                 AppI18n.observable("addWorkspace"),
                 AppI18n.observable("addWorkspaceDescription"),

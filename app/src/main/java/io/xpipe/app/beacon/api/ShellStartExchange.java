@@ -3,7 +3,6 @@ package io.xpipe.app.beacon.api;
 import io.xpipe.app.beacon.AppBeaconServer;
 import io.xpipe.app.beacon.BeaconClientException;
 import io.xpipe.app.beacon.BeaconInterface;
-import io.xpipe.app.process.ShellTtyState;
 import io.xpipe.app.storage.DataStorage;
 import io.xpipe.app.store.ShellStore;
 import io.xpipe.app.util.FilePath;

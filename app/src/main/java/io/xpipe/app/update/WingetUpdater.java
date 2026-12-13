@@ -7,6 +7,7 @@ import io.xpipe.app.core.AppProperties;
 import io.xpipe.app.core.AppRestart;
 import io.xpipe.app.core.mode.AppOperationMode;
 import io.xpipe.app.issue.ErrorEventFactory;
+import io.xpipe.app.prefs.UpdateChannel;
 import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.process.LocalShell;
 import io.xpipe.app.process.ShellScript;
@@ -27,6 +28,12 @@ public class WingetUpdater extends UpdateHandler {
     @Override
     public boolean supportsDirectInstallation() {
         return true;
+    }
+
+    @Override
+    public boolean supportsSpecificReleaseInstallation() {
+        // The package manager always installs its latest version, regardless of which release was offered
+        return false;
     }
 
     @Override
@@ -81,8 +88,8 @@ public class WingetUpdater extends UpdateHandler {
         }
     }
 
-    public synchronized AvailableRelease refreshUpdateCheckImpl(boolean first, boolean securityOnly) throws Exception {
-        var rel = AppDownloads.queryLatestVersion(first, securityOnly);
+    public synchronized AvailableRelease refreshUpdateCheckImpl(boolean first, UpdateChannel channel) throws Exception {
+        var rel = AppDownloads.queryLatestVersion(first, channel);
         event("Determined latest suitable release " + rel.getTag());
 
         if (!AppProperties.get().isStaging()) {
@@ -103,7 +110,7 @@ public class WingetUpdater extends UpdateHandler {
                 null,
                 Instant.now(),
                 isUpdate,
-                securityOnly));
+                channel));
         return lastUpdateCheckResult.getValue();
     }
 

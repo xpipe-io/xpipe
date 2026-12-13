@@ -1,6 +1,7 @@
 package io.xpipe.app.prefs;
 
 import io.xpipe.app.comp.BaseRegionBuilder;
+import io.xpipe.app.comp.base.ChoiceComp;
 import io.xpipe.app.comp.base.ContextualFileReferenceChoiceComp;
 import io.xpipe.app.platform.LabelGraphic;
 import io.xpipe.app.platform.OptionsBuilder;
@@ -31,6 +32,14 @@ public class FileBrowserCategory extends AppPrefsCategory {
                 .sub(new OptionsBuilder()
                         .pref(prefs.editFilesWithDoubleClick)
                         .addToggle(prefs.editFilesWithDoubleClick)
+                        .pref(prefs.fileBrowserDateFormat)
+                        .addComp(
+                                ChoiceComp.ofTranslatable(
+                                                prefs.fileBrowserDateFormat,
+                                                PrefsChoiceValue.getSupported(FileBrowserDateFormat.class),
+                                                false)
+                                        .maxWidth(getCompWidth()),
+                                prefs.fileBrowserDateFormat)
                         .pref(prefs.downloadsDirectory)
                         .addComp(
                                 new ContextualFileReferenceChoiceComp(

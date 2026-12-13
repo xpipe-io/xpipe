@@ -2,6 +2,8 @@ package io.xpipe.app.core.mode;
 
 import io.xpipe.app.action.AbstractAction;
 import io.xpipe.app.action.ActionProvider;
+import io.xpipe.app.agent.AgentProxyManager;
+import io.xpipe.app.agent.AgentSessionTracker;
 import io.xpipe.app.beacon.AppBeaconServer;
 import io.xpipe.app.beacon.BlobManager;
 import io.xpipe.app.beacon.mcp.AppMcpServer;
@@ -25,8 +27,9 @@ import io.xpipe.app.platform.PlatformThread;
 import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.prefs.WorkspaceManager;
 import io.xpipe.app.process.LocalShell;
-import io.xpipe.app.rdp.MicrosoftRdpClient;
+import io.xpipe.app.rdp.RdpWindowsCredentials;
 import io.xpipe.app.storage.DataStorage;
+import io.xpipe.app.storage.DataStorageInaccessibleDialog;
 import io.xpipe.app.storage.DataStorageMigratedDialog;
 import io.xpipe.app.storage.DataStorageSyncHandler;
 import io.xpipe.app.store.StartOnInitStore;
@@ -39,9 +42,7 @@ import io.xpipe.app.update.UpdateChangelogDialog;
 import io.xpipe.app.update.UpdateNagDialog;
 import io.xpipe.app.util.*;
 import io.xpipe.app.webtop.WebtopAppListManager;
-import io.xpipe.app.webtop.WebtopDisplayScale;
 import io.xpipe.app.webtop.WebtopMode;
-import io.xpipe.app.webtop.WebtopPreconfiguredDialog;
 
 import java.util.concurrent.CountDownLatch;
 
@@ -76,6 +77,7 @@ public class AppBaseMode extends AppOperationMode {
         AppWindowTitle.init();
         AppPathCorruptCheck.check();
         AppWindowsTempCheck.check();
+        AppUserEnvironmentCheck.check();
         WindowsRegistry.init();
         // See whether AVs still flag the shell being opened
         // AppAvCheck.check();
@@ -91,8 +93,7 @@ public class AppBaseMode extends AppOperationMode {
 
         // If we downloaded an update, and decided to no longer automatically update, don't remind us!
         // You can still update manually in the about tab
-        if (AppPrefs.get().automaticallyUpdate().get()
-                || AppPrefs.get().checkForSecurityUpdates().get()) {
+        if (AppPrefs.get().updateChannel().getValue().isEnabled()) {
             if (AppDistributionType.get().getUpdateHandler().isUpdateSucceeded()) {
                 UpdateAvailableDialog.showIfNeeded(true);
             }
@@ -126,6 +127,9 @@ public class AppBaseMode extends AppOperationMode {
                 },
                 () -> {
                     shellLoaded.await();
+                    // The sync handler needs synced settings like the sync mode before it can pull,
+                    // so use the values of the local vault copy until the pulled ones are loaded
+                    AppPrefs.get().loadSynced();
                     DataStorageSyncHandler.getInstance().init();
                     if (DataStorageSyncHandler.getInstance().supportsSync()) {
                         AppMainWindow.loadingText("loadingGpg");
@@ -164,6 +168,8 @@ public class AppBaseMode extends AppOperationMode {
                     BlobManager.init();
                     TerminalView.init();
                     TerminalLauncherManager.init();
+                    AgentSessionTracker.init();
+                    AgentProxyManager.init();
                     TerminalDockHubManager.init();
                     RemoteDesktopWindow.init();
                     TrackEvent.info("File/Terminal initialization thread completed");
@@ -191,15 +197,13 @@ public class AppBaseMode extends AppOperationMode {
                     TrackEvent.info("Browser initialization thread completed");
                 });
 
-        // AppGreetingsDialog.showAndWaitIfNeeded();
         TrackEvent.info("Waiting for startup dialogs to close");
         AppDialog.waitForAllDialogsClose();
         DataStorageMigratedDialog.showIfNeeded();
+        DataStorageInaccessibleDialog.showIfNeeded();
         UpdateChangelogDialog.showIfNeeded();
 
         WebtopMode.init();
-        WebtopPreconfiguredDialog.showIfNeeded();
-        WebtopDisplayScale.init();
 
         ActionProvider.initProviders();
         StartOnInitStore.init();
@@ -220,12 +224,12 @@ public class AppBaseMode extends AppOperationMode {
         AppMcpServer.reset();
         WorkspaceManager.reset();
         RemoteDesktopWindow.reset();
-        MicrosoftRdpClient.reset();
+        RdpWindowsCredentials.reset();
         AppPrefs.reset();
         DataStorage.reset();
         DataStorageSyncHandler.getInstance().reset();
         SshLocalBridge.reset();
-        BrowserFullSessionModel.DEFAULT.reset();
+        BrowserFullSessionModel.resetDefault();
         LocalShell.reset(false);
         BrowserLocalFileSystem.reset();
         ProcModuleProvider.get().reset();
@@ -233,6 +237,7 @@ public class AppBaseMode extends AppOperationMode {
 
         if (AppMainWindow.get() != null) {
             AppMainWindow.get().hide();
+            AppMainWindow.resetContent();
         }
         if (AppTray.get() != null) {
             PlatformThread.runLaterIfNeededBlocking(() -> AppTray.get().hide());
@@ -241,8 +246,12 @@ public class AppBaseMode extends AppOperationMode {
         StoreViewState.reset();
         StoreFilterState.reset();
         AppLayoutModel.reset();
-        AppTheme.reset();
+        AppThemeHandler.reset();
+        AppMainWindow.reset();
         PlatformState.teardown();
+        SystemIconManager.reset();
+        BrowserIconManager.reset();
+        AppImages.reset();
         AppResources.reset();
         AppExtensionManager.reset();
         AppDataLock.unlock();
@@ -252,6 +261,7 @@ public class AppBaseMode extends AppOperationMode {
         AppFileWatcher.reset();
         GlobalTimer.reset();
         LocalFileTracker.reset();
+        DataStorage.release();
         TrackEvent.info("Base mode shutdown finished");
     }
 }

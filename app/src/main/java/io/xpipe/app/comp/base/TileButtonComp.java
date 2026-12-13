@@ -6,10 +6,11 @@ import io.xpipe.app.comp.RegionStructure;
 import io.xpipe.app.comp.RegionStructureBuilder;
 import io.xpipe.app.core.AppFontSizes;
 import io.xpipe.app.core.AppI18n;
+import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.PlatformThread;
 
 import javafx.beans.binding.Bindings;
-import javafx.beans.property.SimpleStringProperty;
+import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.beans.value.ObservableValue;
 import javafx.event.ActionEvent;
 import javafx.scene.control.Button;
@@ -44,7 +45,7 @@ public class TileButtonComp extends RegionStructureBuilder<Button, TileButtonCom
     public TileButtonComp(String nameKey, String descriptionKey, String icon, Consumer<ActionEvent> action) {
         this.name = AppI18n.observable(nameKey);
         this.description = AppI18n.observable(descriptionKey);
-        this.icon = new SimpleStringProperty(icon);
+        this.icon = new ReadOnlyStringWrapper(icon);
         this.action = action;
     }
 
@@ -71,13 +72,13 @@ public class TileButtonComp extends RegionStructureBuilder<Button, TileButtonCom
         });
 
         var header = new Label();
-        name.subscribe(value -> {
+        Listeners.subscribeWithScene(header, name, value -> {
             PlatformThread.runLaterIfNeeded(() -> {
                 header.setText(value);
             });
         });
         var desc = new Label();
-        description.subscribe(value -> {
+        Listeners.subscribeWithScene(desc, description, value -> {
             PlatformThread.runLaterIfNeeded(() -> {
                 desc.setText(value);
             });

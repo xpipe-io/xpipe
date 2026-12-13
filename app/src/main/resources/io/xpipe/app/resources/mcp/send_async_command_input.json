@@ -1,0 +1,26 @@
+{
+  "name": "send_async_command_input",
+  "description": "Sends input to an interactive async command, as if it was typed into its terminal",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "description": "The id of the async command"
+      },
+      "input": {
+        "type": "string",
+        "description": "The text to type. Line breaks are sent as the enter key. Special keys can be written as {enter}, {tab}, {shift-tab}, {esc}, {backspace}, {up}, {down}, {left}, {right}, {home}, {end}, {insert}, {delete}, {pageup}, {pagedown}, {f1} to {f12}, and {ctrl-x} for a control key combination, e.g. {ctrl-c} or {ctrl-]}. Key names are case-insensitive"
+      }
+    },
+    "required": [
+      "id",
+      "input"
+    ]
+  },
+  "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "openWorldHint": false
+  }
+}

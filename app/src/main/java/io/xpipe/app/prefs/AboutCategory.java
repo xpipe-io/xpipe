@@ -13,7 +13,6 @@ import io.xpipe.app.platform.OptionsBuilder;
 import io.xpipe.app.update.AppDistributionType;
 
 import javafx.beans.property.ReadOnlyStringWrapper;
-import javafx.beans.property.SimpleStringProperty;
 
 import atlantafx.base.theme.Styles;
 
@@ -46,7 +45,7 @@ public class AboutCategory extends AppPrefsCategory {
         var title = RegionBuilder.of(() -> {
             return JfxHelper.createNamedEntry(
                     new ReadOnlyStringWrapper(AppNames.ofCurrent().getName() + " Desktop"),
-                    new SimpleStringProperty("Version " + AppProperties.get().getVersion() + " ("
+                    new ReadOnlyStringWrapper("Version " + AppProperties.get().getVersion() + " ("
                             + AppProperties.get().getArch() + ")"),
                     "logo/logo.png");
         });

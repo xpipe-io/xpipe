@@ -1,12 +1,10 @@
 package io.xpipe.ext.base.host;
 
-import io.xpipe.app.util.HostAddress;
+import io.xpipe.app.store.HostAddressStore;
 
 import java.util.Optional;
 
-public interface HostAddressSwitchStore extends io.xpipe.app.store.HostAddressStore {
-
-    HostAddress getHostAddress();
+public interface HostAddressSwitchStore extends HostAddressStore {
 
     Optional<HostAddressSwitchStore> withAddress(String address);
 }

@@ -9,10 +9,6 @@
     -color-cell-bg: derive(-color-bg-subtle, -10%);
 }
 
-.root:dark {
+.root {
     -color-foreground-base: derive(-color-bg-default-transparent, 9%);
-}
-
-.root:light {
-    -color-foreground-base: derive(-color-bg-default-transparent, -3%);
 }

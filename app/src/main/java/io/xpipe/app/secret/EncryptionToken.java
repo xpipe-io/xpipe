@@ -8,7 +8,6 @@ import lombok.Getter;
 import lombok.ToString;
 
 import javax.crypto.SecretKey;
-import java.util.UUID;
 
 @EqualsAndHashCode
 @Builder

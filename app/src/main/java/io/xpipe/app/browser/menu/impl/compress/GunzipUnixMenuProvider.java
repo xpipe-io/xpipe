@@ -15,6 +15,7 @@ import io.xpipe.app.util.OsType;
 import javafx.beans.value.ObservableValue;
 
 import java.util.List;
+import java.util.Locale;
 
 public class GunzipUnixMenuProvider implements BrowserMenuLeafProvider, BrowserApplicationPathMenuProvider {
 
@@ -56,12 +57,14 @@ public class GunzipUnixMenuProvider implements BrowserMenuLeafProvider, BrowserA
         }
 
         return entries.stream().allMatch(entry -> {
-                    var s = entry.getRawFileEntry().getPath().toString();
-                    if (s.endsWith(".tar.gz") || s.endsWith(".tgz") || s.equals("tar.gzip")) {
+                    // gunzip matches suffixes case-insensitively
+                    var s = entry.getRawFileEntry().getPath().toString().toLowerCase(Locale.ROOT);
+                    if (s.endsWith(".tar.gz")) {
                         return false;
                     }
 
-                    return s.endsWith(".gz") || s.endsWith(".gzip");
+                    // gunzip does not recognize other suffixes like .gzip and skips those files
+                    return s.endsWith(".gz");
                 })
                 && model.getFileSystem().getShell().orElseThrow().getOsType() != OsType.WINDOWS;
     }

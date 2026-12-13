@@ -10,7 +10,6 @@ import lombok.experimental.SuperBuilder;
 import lombok.extern.jackson.Jacksonized;
 
 import java.nio.file.Path;
-import java.util.Optional;
 
 @JsonTypeName("mstsc")
 @Jacksonized
@@ -19,7 +18,7 @@ public class MstscRdpClient extends MicrosoftRdpClient {
 
     @SuppressWarnings("unused")
     public static MstscRdpClient createDefault() {
-        return MstscRdpClient.builder().dock(true).smartSizing(true).build();
+        return MstscRdpClient.builder().useSystemDisplayScale(true).build();
     }
 
     @SuppressWarnings("unused")
@@ -28,17 +27,12 @@ public class MstscRdpClient extends MicrosoftRdpClient {
     }
 
     @Override
+    protected Path getActiveXLibrary() {
+        return AppSystemInfo.ofWindows().getSystemRoot().resolve("System32", "mstscax.dll");
+    }
+
+    @Override
     public String getWebsite() {
         return "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/mstsc";
-    }
-
-    @Override
-    public String getExecutable() {
-        return "mstsc.exe";
-    }
-
-    @Override
-    public Optional<Path> determineInstallation() {
-        return Optional.of(AppSystemInfo.ofWindows().getSystemRoot().resolve("System32", "mstsc.exe"));
     }
 }

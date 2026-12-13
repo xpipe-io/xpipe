@@ -6,6 +6,7 @@ import lombok.Getter;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 /**
@@ -69,7 +70,7 @@ public class StorePath {
         var split = s.split(String.valueOf(SEPARATOR), -1);
 
         var names =
-                Arrays.stream(split).map(String::trim).map(String::toLowerCase).toList();
+                Arrays.stream(split).map(String::trim).map(s1 -> s1.toLowerCase(Locale.ROOT)).toList();
         if (names.stream().anyMatch(s1 -> s1.isEmpty())) {
             throw new IllegalArgumentException("Name must not be empty");
         }
@@ -79,6 +80,6 @@ public class StorePath {
 
     @Override
     public String toString() {
-        return names.stream().map(String::toLowerCase).collect(Collectors.joining("" + SEPARATOR));
+        return names.stream().map(s1 -> s1.toLowerCase(Locale.ROOT)).collect(Collectors.joining("" + SEPARATOR));
     }
 }

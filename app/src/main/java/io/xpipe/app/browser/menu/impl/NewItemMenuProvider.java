@@ -62,7 +62,7 @@ public class NewItemMenuProvider implements BrowserMenuBranchProvider {
                                         })
                                         .prefWidth(350));
                         modal.withDefaultButtons(() -> {
-                            if (name.getValue() == null || name.getValue().isEmpty()) {
+                            if (name.getValue() == null || name.getValue().isBlank()) {
                                 return;
                             }
 
@@ -76,6 +76,7 @@ public class NewItemMenuProvider implements BrowserMenuBranchProvider {
                                                             .getRawFileEntry()
                                                             .getPath()
                                                             .getParent())
+                                    .distinct()
                                     .toList();
                             var builder = NewFileActionProvider.Action.builder();
                             builder.initFiles(model, fixedFiles);
@@ -109,7 +110,7 @@ public class NewItemMenuProvider implements BrowserMenuBranchProvider {
                                         })
                                         .prefWidth(350));
                         modal.withDefaultButtons(() -> {
-                            if (name.getValue() == null || name.getValue().isEmpty()) {
+                            if (name.getValue() == null || name.getValue().isBlank()) {
                                 return;
                             }
 
@@ -123,6 +124,7 @@ public class NewItemMenuProvider implements BrowserMenuBranchProvider {
                                                             .getRawFileEntry()
                                                             .getPath()
                                                             .getParent())
+                                    .distinct()
                                     .toList();
                             var builder = NewDirectoryActionProvider.Action.builder();
                             builder.initFiles(model, fixedFiles);
@@ -159,9 +161,9 @@ public class NewItemMenuProvider implements BrowserMenuBranchProvider {
                                         .prefWidth(350));
                         modal.withDefaultButtons(() -> {
                             if (linkName.getValue() == null
-                                    || linkName.getValue().isEmpty()
+                                    || linkName.getValue().isBlank()
                                     || target.getValue() == null
-                                    || target.getValue().isEmpty()) {
+                                    || target.getValue().isBlank()) {
                                 return;
                             }
 
@@ -175,6 +177,7 @@ public class NewItemMenuProvider implements BrowserMenuBranchProvider {
                                                             .getRawFileEntry()
                                                             .getPath()
                                                             .getParent())
+                                    .distinct()
                                     .toList();
                             var builder = NewLinkActionProvider.Action.builder();
                             builder.initFiles(model, fixedFiles);

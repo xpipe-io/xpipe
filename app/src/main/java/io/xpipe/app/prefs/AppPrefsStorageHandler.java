@@ -2,22 +2,19 @@ package io.xpipe.app.prefs;
 
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.issue.TrackEvent;
+import io.xpipe.app.util.AtomicFileWriter;
 import io.xpipe.app.util.JacksonMapper;
 
 import lombok.SneakyThrows;
 import org.apache.commons.io.FileUtils;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JavaType;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 import tools.jackson.databind.node.StringNode;
 
-import java.io.IOException;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -36,6 +33,10 @@ public class AppPrefsStorageHandler {
 
     private JsonNode getContent(String key) {
         return content.get(key);
+    }
+
+    boolean hasKey(String key) {
+        return content.has(key);
     }
 
     public void load() {
@@ -64,13 +65,7 @@ public class AppPrefsStorageHandler {
     void save() {
         try {
             FileUtils.forceMkdir(file.getParent().toFile());
-            var temp = file.resolveSibling(file.getFileName() + ".tmp");
-            JacksonMapper.getDefault().writeValue(temp.toFile(), content);
-            try {
-                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
-            }
+            AtomicFileWriter.write(file, temp -> JacksonMapper.getDefault().writeValue(temp.toFile(), content));
         } catch (Exception e) {
             ErrorEventFactory.fromThrowable(e).expected().handle();
         }

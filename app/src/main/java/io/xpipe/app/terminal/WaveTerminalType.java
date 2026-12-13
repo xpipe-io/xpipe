@@ -2,14 +2,23 @@ package io.xpipe.app.terminal;
 
 import io.xpipe.app.core.AppInstallation;
 import io.xpipe.app.issue.ErrorEventFactory;
+import io.xpipe.app.prefs.PrefsCapabilities;
+import io.xpipe.app.prefs.PrefsCapability;
 import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.process.LocalShell;
 
-public interface WaveTerminalType extends ExternalTerminalType, TrackableTerminalType {
+import com.fasterxml.jackson.annotation.JsonTypeName;
+import lombok.Builder;
+import lombok.extern.jackson.Jacksonized;
 
-    ExternalTerminalType WAVE_WINDOWS = new Windows();
-    ExternalTerminalType WAVE_LINUX = new Linux();
-    ExternalTerminalType WAVE_MAC_OS = new MacOs();
+public interface WaveTerminalType extends TrackableTerminalType {
+
+    @Override
+    default PrefsCapabilities getCapabilities() {
+        var caps = TrackableTerminalType.super.getCapabilities();
+        var setup = PrefsCapability.of("prefsCapabilitySetupRequiredWarning", PrefsCapability.Type.WARNING);
+        return PrefsCapabilities.of(setup).append(caps);
+    }
 
     @Override
     default boolean isAvailable() {
@@ -30,11 +39,6 @@ public interface WaveTerminalType extends ExternalTerminalType, TrackableTermina
     @Override
     default String getWebsite() {
         return "https://www.waveterm.dev/";
-    }
-
-    @Override
-    default boolean isRecommended() {
-        return false;
     }
 
     @Override
@@ -68,14 +72,18 @@ public interface WaveTerminalType extends ExternalTerminalType, TrackableTermina
         }
     }
 
-    @Override
-    default String getId() {
-        return "app.wave";
-    }
-
+    @JsonTypeName("wave")
+    @Builder
+    @Jacksonized
     class Windows implements WaveTerminalType {}
 
+    @JsonTypeName("wave")
+    @Builder
+    @Jacksonized
     class Linux implements WaveTerminalType {}
 
+    @JsonTypeName("wave")
+    @Builder
+    @Jacksonized
     class MacOs implements WaveTerminalType {}
 }

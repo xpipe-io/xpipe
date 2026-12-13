@@ -2,7 +2,8 @@ package io.xpipe.app.comp.base;
 
 import io.xpipe.app.browser.BrowserFullSessionModel;
 import io.xpipe.app.comp.BaseRegionBuilder;
-import io.xpipe.app.comp.RegionBuilder;
+import io.xpipe.app.comp.RegionStructure;
+import io.xpipe.app.comp.RegionStructureBuilder;
 import io.xpipe.app.core.AppLayoutModel;
 import io.xpipe.app.platform.DerivedObservableList;
 import io.xpipe.app.platform.Listeners;
@@ -12,6 +13,7 @@ import javafx.animation.AnimationTimer;
 import javafx.application.Platform;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleDoubleProperty;
+import javafx.beans.value.ObservableValue;
 import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 import javafx.css.PseudoClass;
@@ -24,13 +26,13 @@ import javafx.scene.layout.VBox;
 import javafx.util.Subscription;
 
 import lombok.Setter;
+import lombok.Value;
 
 import java.time.Duration;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 
-public class ListBoxViewComp<T> extends RegionBuilder<ScrollPane> {
+public class ListBoxViewComp<T> extends RegionStructureBuilder<Region, ListBoxViewComp.Structure> {
 
     private static final PseudoClass ODD = PseudoClass.getPseudoClass("odd");
     private static final PseudoClass EVEN = PseudoClass.getPseudoClass("even");
@@ -61,36 +63,20 @@ public class ListBoxViewComp<T> extends RegionBuilder<ScrollPane> {
     }
 
     @Override
-    public ScrollPane createSimple() {
+    public Structure createBase() {
         Map<T, Region> cache = new IdentityHashMap<>();
 
         VBox vbox = new VBox();
         vbox.getStyleClass().add("list-box-content");
         vbox.setFocusTraversable(false);
-        var scroll = new ScrollPane(vbox);
 
-        refresh(vbox, shown, all, cache);
-
-        var hadScene = new AtomicBoolean(false);
-        scroll.sceneProperty().subscribe(scene -> {
-            if (scene != null) {
-                hadScene.set(true);
-                refresh(vbox, shown, all, cache);
-            }
-        });
-
-        shown.addListener((ListChangeListener<? super T>) (c) -> {
-            Platform.runLater(() -> {
-                if (scroll.getScene() == null && hadScene.get()) {
-                    return;
-                }
-
-                refresh(vbox, c.getList(), all, cache);
-            });
-        });
-
+        Region root;
+        ScrollPane scrollPane = null;
         if (scrollBar) {
+            var scroll = new ScrollPane(vbox);
             scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.ALWAYS);
+            scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+            scroll.setFitToWidth(true);
 
             scroll.setSkin(new ScrollPaneSkin(scroll));
             ScrollBar bar = (ScrollBar) scroll.lookup(".scroll-bar:vertical");
@@ -100,23 +86,55 @@ public class ListBoxViewComp<T> extends RegionBuilder<ScrollPane> {
                 var notNeeded = v.doubleValue() > 0.99;
                 bar.pseudoClassStateChanged(PseudoClass.getPseudoClass("hidden"), notNeeded);
             });
+            root = scroll;
+            scrollPane = scroll;
         } else {
-            scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-            scroll.setFitToHeight(true);
+            // A non-scrolling ScrollPane would only add a lot of nodes that have to be styled
+            root = vbox;
         }
-        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scroll.setFitToWidth(true);
-        scroll.getStyleClass().add("list-box-view-comp");
+        root.getStyleClass().add("list-box-view-comp");
 
-        registerVisibilityListeners(scroll, vbox);
+        refresh(vbox, shown, all, cache);
 
-        return scroll;
+        var hasScene = root.sceneProperty().map(scene -> true).orElse(false);
+
+        root.sceneProperty().subscribe(scene -> {
+            if (scene != null) {
+                refresh(vbox, shown, all, cache);
+            }
+        });
+
+        Listeners.attachList(hasScene, shown, () -> {
+            Platform.runLater(() -> {
+                refresh(vbox, shown, all, cache);
+            });
+        });
+
+        var struc = new Structure(root, scrollPane, vbox);
+        registerVisibilityListeners(struc, hasScene);
+        return struc;
     }
 
-    private void registerVisibilityListeners(ScrollPane scroll, VBox vbox) {
+    @Value
+    public static class Structure implements RegionStructure<Region> {
+
+        Region root;
+        ScrollPane scrollPane;
+        VBox content;
+
+        @Override
+        public Region get() {
+            return root;
+        }
+    }
+
+    private void registerVisibilityListeners(Structure struc, ObservableValue<Boolean> hasScene) {
         if (!visibilityControl) {
             return;
         }
+
+        var vbox = struc.getContent();
+        var scroll = struc.getScrollPane();
 
         var dirty = new SimpleBooleanProperty();
         var animationTimer = new AnimationTimer() {
@@ -126,24 +144,36 @@ public class ListBoxViewComp<T> extends RegionBuilder<ScrollPane> {
             @Override
             public void handle(long now) {
                 if (!dirty.get()) {
+                    stop();
                     return;
                 }
 
                 var ms = now / 1_000_000;
-                if (ms < delayThresholdCrossed + (super.hashCode() % 100)) {
+                if (ms < delayThresholdCrossed + Math.floorMod(super.hashCode(), 100)) {
                     return;
                 }
                 delayThresholdCrossed = ms;
 
-                updateVisibilities(scroll, vbox);
+                updateVisibilities(struc);
                 dirty.set(false);
+                stop();
             }
         };
+        dirty.addListener((observable, oldValue, newValue) -> {
+            if (newValue && vbox.getScene() != null) {
+                animationTimer.start();
+            }
+        });
 
-        if (fixScrollReset) {
+        if (fixScrollReset && scroll != null) {
             var normalNavigationState = PseudoClass.getPseudoClass("normal-navigation");
             scroll.vvalueProperty().addListener((observable, oldValue, newValue) -> {
-                var normalNavigation = scroll.getScene().getRoot().getPseudoClassStates().contains(normalNavigationState);
+                var scene = scroll.getScene();
+                if (scene == null || scene.getWindow() == null) {
+                    return;
+                }
+
+                var normalNavigation = scene.getRoot().getPseudoClassStates().contains(normalNavigationState);
                 if (!normalNavigation) {
                     return;
                 }
@@ -152,17 +182,27 @@ public class ListBoxViewComp<T> extends RegionBuilder<ScrollPane> {
                 // If one node within has focus and moves out of focus fast,
                 // the scrollbar will try to focus another one and move it into view
                 // This can result in flicker when scrolling fast enough
-                var hasWindowFocus = scroll.getScene().getWindow().isFocused();
-                if (scroll.isFocusWithin() || !hasWindowFocus) {
+                var hasWindowFocus = scene.getWindow().isFocused();
+                // Content size changes also adjust the scroll value, e.g. when options are shown while typing
+                // A focused node that is still in view should keep its focus then
+                var focusOwner = scene.getFocusOwner();
+                var focusInView = scroll.isFocusWithin()
+                        && focusOwner != null
+                        && focusOwner != scroll
+                        && scroll.localToScene(scroll.getLayoutBounds())
+                                .intersects(focusOwner.localToScene(focusOwner.getLayoutBounds()));
+                if ((scroll.isFocusWithin() && !focusInView) || !hasWindowFocus) {
                     scroll.requestFocus();
                 }
                 dirty.set(true);
             });
         }
 
-        scroll.heightProperty().addListener((observable, oldValue, newValue) -> {
-            dirty.set(true);
-        });
+        if (scroll != null) {
+            scroll.heightProperty().addListener((observable, oldValue, newValue) -> {
+                dirty.set(true);
+            });
+        }
         vbox.heightProperty().addListener((observable, oldValue, newValue) -> {
             dirty.set(true);
         });
@@ -179,24 +219,20 @@ public class ListBoxViewComp<T> extends RegionBuilder<ScrollPane> {
                     },
                     Duration.ofMillis(50));
         });
-        shown.addListener((ListChangeListener<? super T>) (change) -> {
+        Listeners.listenList(hasScene, shown, change -> {
             dirty.set(true);
             Platform.runLater(() -> {
                 dirty.set(true);
             });
         });
-        scroll.sceneProperty().addListener((observable, oldValue, newValue) -> {
-            dirty.set(true);
-        });
-
         // We can't directly listen to any parent element changing visibility, so this is a compromise
         if (AppLayoutModel.get() != null) {
-            Listeners.listenWeak(scroll, AppLayoutModel.get().getSelected(), (scrollPane, entry) -> {
+            Listeners.attach(hasScene, AppLayoutModel.get().getSelected(), () -> {
                 dirty.set(true);
             });
         }
 
-        Listeners.listenWeak(scroll, BrowserFullSessionModel.DEFAULT.getSelectedEntry(), (scrollPane, entry) -> {
+        Listeners.attach(hasScene, BrowserFullSessionModel.DEFAULT.getSelectedEntry(), () -> {
             dirty.set(true);
         });
 
@@ -213,6 +249,7 @@ public class ListBoxViewComp<T> extends RegionBuilder<ScrollPane> {
                 return;
             }
 
+            // The dirty flag might have already been set while not in a scene
             animationTimer.start();
 
             Node c = vbox;
@@ -240,16 +277,21 @@ public class ListBoxViewComp<T> extends RegionBuilder<ScrollPane> {
         });
     }
 
-    private boolean isVisible(ScrollPane pane, VBox box, Node node) {
+    private boolean isVisible(Structure struc, Node node) {
+        var pane = struc.getRoot();
+        var box = struc.getContent();
         if (pane.getScene() == null || box.getScene() == null || node.getScene() == null) {
             return false;
         }
 
-        // Preload items at the edges by enlarging the height
-        var paneHeight = pane.getHeight() * 1.2;
-        var scrollCenter = box.getBoundsInLocal().getHeight() * pane.getVvalue();
-        var minBoundsHeight = scrollCenter - paneHeight;
-        var maxBoundsHeight = scrollCenter + paneHeight;
+        var paneHeight = pane.getHeight();
+        var vvalue = struc.getScrollPane() != null ? struc.getScrollPane().getVvalue() : 0.0;
+        // The vvalue maps to the viewport top within the scrollable range, not to its center
+        var viewportTop = vvalue * Math.max(0.0, box.getBoundsInLocal().getHeight() - paneHeight);
+        // Preload items at the edges
+        var margin = paneHeight * 0.5;
+        var minBoundsHeight = viewportTop - margin;
+        var maxBoundsHeight = viewportTop + paneHeight + margin;
 
         var nodeMinHeight = node.getBoundsInParent().getMinY();
         var nodeMaxHeight = node.getBoundsInParent().getMaxY();
@@ -293,7 +335,7 @@ public class ListBoxViewComp<T> extends RegionBuilder<ScrollPane> {
         return true;
     }
 
-    private void updateVisibilities(ScrollPane scroll, VBox vbox) {
+    private void updateVisibilities(Structure struc) {
         if (!visibilityControl) {
             return;
         }
@@ -302,13 +344,14 @@ public class ListBoxViewComp<T> extends RegionBuilder<ScrollPane> {
             throw new IllegalStateException("Not in FxApplication thread");
         }
 
-        if (!scroll.isVisible() || !vbox.isVisible()) {
+        var vbox = struc.getContent();
+        if (!struc.getRoot().isVisible() || !vbox.isVisible()) {
             return;
         }
 
         int count = 0;
         for (Node child : vbox.getChildren()) {
-            var v = isVisible(scroll, vbox, child);
+            var v = isVisible(struc, child);
             child.setVisible(v);
             if (v) {
                 count++;
@@ -326,7 +369,8 @@ public class ListBoxViewComp<T> extends RegionBuilder<ScrollPane> {
                 throw new IllegalStateException("Not in FxApplication thread");
             }
 
-            var set = new HashSet<T>();
+            // Must use identity like the cache, otherwise replaced but equal values keep their old cache entry
+            Set<T> set = Collections.newSetFromMap(new IdentityHashMap<>());
             // These lists might diverge on updates, so add both
             synchronized (shown) {
                 set.addAll(shown);

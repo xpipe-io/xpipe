@@ -29,14 +29,14 @@ public class CountDown {
         return this;
     }
 
-    public void pause() {
+    public synchronized void pause() {
         lastMillis = System.currentTimeMillis();
-        setActive(false);
+        active = false;
     }
 
-    public void resume() {
+    public synchronized void resume() {
         lastMillis = System.currentTimeMillis();
-        setActive(true);
+        active = true;
     }
 
     public synchronized boolean countDown() {

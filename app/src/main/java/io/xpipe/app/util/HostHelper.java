@@ -2,8 +2,10 @@ package io.xpipe.app.util;
 
 import java.io.IOException;
 import java.net.Inet4Address;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
+import java.util.Arrays;
 import java.util.Optional;
 
 public class HostHelper {
@@ -53,6 +55,15 @@ public class HostHelper {
         return false;
     }
 
+    public static int compareAddresses(InetAddress adr1, InetAddress adr2) {
+        byte[] ba1 = adr1.getAddress();
+        byte[] ba2 = adr2.getAddress();
+        if (ba1.length != ba2.length) {
+            return Integer.compare(ba1.length, ba2.length);
+        }
+        return Arrays.compareUnsigned(ba1, ba2);
+    }
+
     public static Optional<Inet4Address> parseIpv4(String host) {
         var potential = host.chars().allMatch(value -> Character.isDigit(value) || value == '.');
         if (!potential) {
@@ -78,5 +89,17 @@ public class HostHelper {
         }
 
         return inet4Address.isSiteLocalAddress();
+    }
+
+    public static Optional<String> getEndpointAddressFromSubnet(String subnet) {
+        if (subnet.endsWith("/32")) {
+            return Optional.of(subnet.substring(0, subnet.length() - 3));
+        }
+
+        if (subnet.endsWith("/128")) {
+            return Optional.of(subnet.substring(0, subnet.length() - 4));
+        }
+
+        return Optional.empty();
     }
 }

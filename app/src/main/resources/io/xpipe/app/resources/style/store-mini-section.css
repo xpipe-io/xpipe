@@ -3,17 +3,17 @@
 }
 
 .store-section-mini-comp .item {
-    -fx-padding: 0.25em 0.4em 0.25em 0.4em;
+    -fx-padding: 4 6 4 6;
     -fx-border-color: transparent;
     -fx-background-color: transparent;
     -fx-background-radius: 0;
 }
 
-.root:nord .store-section-mini-comp .item:hover, .root:nord:key-navigation .store-section-mini-comp .item:focused {
+.root:nord .store-section-mini-comp .item:hover, .root:nord .store-section-mini-comp .item:focused:key-focused{
     -fx-background-color: -color-neutral-muted;
 }
 
-.store-section-mini-comp .item:hover, .root:key-navigation .store-section-mini-comp .item:focused {
+.store-section-mini-comp .item:hover, .root .store-section-mini-comp .item:focused:key-focused {
     -fx-background-color: -color-neutral-muted;
 }
 
@@ -27,7 +27,7 @@
     -fx-border-color: -color-border-muted;
 }
 
-.store-section-mini-comp .expand-button:hover, .root:key-navigation .store-section-mini-comp .expand-button:focused {
+.store-section-mini-comp .expand-button:hover, .root .store-section-mini-comp .expand-button:focused:key-focused {
     -fx-background-color: -color-neutral-muted;
 }
 
@@ -39,7 +39,7 @@
     -fx-background-radius: 0;
 }
 
-.store-section-mini-comp .quick-access-button:hover, .root:key-navigation .store-section-mini-comp .quick-access-button:focused {
+.store-section-mini-comp .quick-access-button:hover, .root .store-section-mini-comp .quick-access-button:focused:key-focused {
     -fx-background-color: -color-neutral-muted;
 }
 
@@ -52,7 +52,7 @@
 }
 
 .store-section-mini-comp .separator {
-    -fx-padding: 0 0.75em 0 0.75em;
+    -fx-padding: 0 11 0 11;
     -fx-border-insets: 0px;
 }
 
@@ -109,12 +109,12 @@
     -fx-border-color: -color-border-default;
 }
 
-.store-section-mini-comp .list-box-view-comp .list-box-content {
-    -fx-spacing: 0.2em;
+.store-section-mini-comp .list-box-content {
+    -fx-spacing: 3;
 }
 
-.store-section-mini-comp:root .list-box-view-comp .list-box-content {
-    -fx-spacing: 0.4em;
+.store-section-mini-comp:root .list-box-content {
+    -fx-spacing: 6;
 }
 
 

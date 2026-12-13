@@ -1,10 +1,10 @@
 package io.xpipe.app.util;
 
+import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.beacon.AppBeaconServer;
 import io.xpipe.app.core.AppInstallation;
 import io.xpipe.app.core.AppProperties;
 import io.xpipe.app.core.AppSystemInfo;
-import io.xpipe.app.ext.ProcModuleProvider;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.process.*;
 
@@ -54,14 +54,12 @@ public class SshLocalBridge {
         try (var sc = LocalShell.getShell().start()) {
             var bridgeDir = AppProperties.get().getDataDir().resolve("ssh_bridge");
             Files.createDirectories(bridgeDir);
-            var user = sc.getShellDialect().printUsernameCommand(sc).readStdoutOrThrow();
+            var user = sc.view().user();
             // Only set the instance once everything is started, so an incomplete INSTANCE is not set
             var bridge = new SshLocalBridge(bridgeDir, port, user);
 
             var hostKey = bridge.getHostKey();
-            if (!sc.getShellDialect()
-                    .createFileExistsCommand(sc, hostKey.toString())
-                    .executeAndCheck()) {
+            if (!sc.view().fileExists(FilePath.of(hostKey))) {
                 sc.command(CommandBuilder.of()
                                 .add("ssh-keygen", "-q")
                                 .add("-C")
@@ -81,9 +79,7 @@ public class SshLocalBridge {
             }
 
             var idKey = bridge.getIdentityKey();
-            if (!sc.getShellDialect()
-                    .createFileExistsCommand(sc, idKey.toString())
-                    .executeAndCheck()) {
+            if (!sc.view().fileExists(FilePath.of(idKey))) {
                 sc.command(CommandBuilder.of()
                                 .add("ssh-keygen", "-q")
                                 .add("-C")
@@ -111,7 +107,6 @@ public class SshLocalBridge {
                           PidFile "%s"
                           StrictModes no
                           SyslogFacility USER
-                          LogLevel Debug3
                           Port %s
                           PasswordAuthentication no
                           HostKey "%s"
@@ -134,8 +129,7 @@ public class SshLocalBridge {
                     .add("-f")
                     .addFile(bridge.getConfig().toString())
                     .add("-p", "" + port);
-            var control =
-                    ProcModuleProvider.get().createLocalProcessControl(true).start();
+            var control = LocalShell.getInstance(SshLocalBridge.class).start();
             try {
                 control.writeLine(launchCommand.buildFull(control));
             } catch (Exception e) {
@@ -150,9 +144,10 @@ public class SshLocalBridge {
     private static FilePath getSshd(ShellControl sc) throws Exception {
         var exec = sc.view().findProgram("sshd");
         if (exec.isEmpty()) {
-            throw ErrorEventFactory.expected(
-                    new IllegalStateException(
-                            "No sshd executable found in PATH. The SSH terminal bridge for SSH clients requires a local ssh server to be installed"));
+            throw NotInPathExceptionBuilder.of(sc, "sshd")
+                    .displayName("OpenSSH server")
+                    .hint(AppI18n.get("notInPathSshdHint"))
+                    .build();
         }
         return exec.get();
     }
