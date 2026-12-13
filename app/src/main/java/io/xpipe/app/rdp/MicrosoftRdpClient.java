@@ -1,6 +1,7 @@
 package io.xpipe.app.rdp;
 
 import io.xpipe.app.core.AppDisplayScale;
+import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.platform.OptionsBuilder;
 import io.xpipe.app.storage.DataStorage;
@@ -60,6 +61,13 @@ public abstract class MicrosoftRdpClient implements ExternalRdpClient {
 
     @Override
     public void launch(RdpLaunchConfig configuration) throws Exception {
+        // An explicitly selected client is launched even if it is not available anymore
+        var library = getActiveXLibrary();
+        if (!Files.isRegularFile(library)) {
+            var name = AppI18n.get(LombokHelper.getJsonTypeId(getClass()));
+            throw ErrorEventFactory.expected(new UnsupportedOperationException(name + " is not installed"));
+        }
+
         if (configuration.isRemoteApp()) {
             launchRemoteApp(configuration);
         } else {
