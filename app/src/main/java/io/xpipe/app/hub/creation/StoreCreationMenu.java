@@ -57,7 +57,7 @@ public class StoreCreationMenu {
 
         items.add(new SeparatorMenuItem());
 
-        var actionMenu = categoryMenu("addMacro", "mdmz-miscellaneous_services");
+        var actionMenu = categoryMenu("addAction", "mdmz-miscellaneous_services");
         var item = new MenuItem();
         item.setGraphic(PrettyImageHelper.ofFixedSize("action.png", 16, 16).build());
         item.textProperty().bind(AppI18n.observable("actionShortcut"));

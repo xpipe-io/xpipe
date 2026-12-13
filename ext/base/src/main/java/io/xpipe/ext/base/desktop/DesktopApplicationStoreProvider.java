@@ -7,6 +7,7 @@ import io.xpipe.app.hub.entry.StoreEntryBadge;
 import io.xpipe.app.hub.entry.StoreEntryInformation;
 import io.xpipe.app.hub.list.StoreViewState;
 import io.xpipe.app.hub.section.StoreSection;
+import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.platform.OptionsBuilder;
 import io.xpipe.app.storage.DataStorage;
 import io.xpipe.app.storage.DataStoreCategory;
@@ -44,6 +45,10 @@ public class DesktopApplicationStoreProvider implements DataStoreProvider {
             var baseActivate = baseEntry.getProvider().activateAction(baseEntry);
             if (baseActivate != null) {
                 baseActivate.run();
+            }
+            if (!s.getDesktop().getStore().supportsDesktopAccess()) {
+                throw ErrorEventFactory.expected(new IllegalStateException(
+                        "Connection " + baseEntry.getName() + " does not support desktop access"));
             }
             s.getDesktop().getStore().runDesktopApplication(DataStorage.get().getStoreEntryDisplayName(store), s);
         };

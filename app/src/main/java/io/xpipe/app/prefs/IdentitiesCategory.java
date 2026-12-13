@@ -13,6 +13,7 @@ import io.xpipe.app.core.window.AppDialog;
 import io.xpipe.app.identity.IdentityMode;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.platform.LabelGraphic;
+import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.OptionsBuilder;
 
 import javafx.beans.property.ReadOnlyBooleanWrapper;
@@ -49,8 +50,8 @@ public class IdentitiesCategory extends AppPrefsCategory {
 
     private BaseRegionBuilder<?, ?> createIdentityModes() {
         var modes = FXCollections.<IdentityMode>observableArrayList();
-        AppPrefs.get().identityModes().subscribe(newValue -> modes.setAll(IdentityMode.getAll()));
-        AppPrefs.get().agent().subscribe(newValue -> modes.setAll(IdentityMode.getAll()));
+        Listeners.subscribeWeak(modes, AppPrefs.get().identityModes(), (l, v) -> l.setAll(IdentityMode.getAll()));
+        Listeners.listenWeak(modes, AppPrefs.get().agent(), (l, v) -> l.setAll(IdentityMode.getAll()));
         var list = new ListBoxViewComp<>(modes, modes, mode -> createIdentityModeEntry(mode), false);
 
         var add = new TileButtonComp("addIdentityMode", "addIdentityModeDescription", "mdi2a-account-plus", e -> {

@@ -6,6 +6,7 @@ import io.xpipe.app.comp.base.InputGroupComp;
 import io.xpipe.app.comp.base.TextFieldComp;
 import io.xpipe.app.platform.ClipboardHelper;
 import io.xpipe.app.platform.LabelGraphic;
+import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.OptionsBuilder;
 import io.xpipe.app.secret.InPlaceSecretValue;
 
@@ -37,10 +38,10 @@ public class ApiCategory extends AppPrefsCategory {
                 prefs.apiKey.setValue(n != null ? InPlaceSecretValue.of(n) : null);
             }
         });
-        prefs.apiKey.addListener((obs, o, n) -> {
+        Listeners.listenWeak(apiKeyText, prefs.apiKey, (text, n) -> {
             var s = n != null ? n.getSecretValue() : null;
-            if (!Objects.equals(s, apiKeyText.get())) {
-                apiKeyText.set(s);
+            if (!Objects.equals(s, text.get())) {
+                text.set(s);
             }
         });
         var field = new TextFieldComp(apiKeyText).hgrow();

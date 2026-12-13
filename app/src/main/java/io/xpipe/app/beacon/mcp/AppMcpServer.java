@@ -140,11 +140,15 @@ public class AppMcpServer {
     public void revokeSession(UUID id) {
         approvedSessions.remove(id);
         initializedSessions.remove(id);
-        ProcModuleProvider.get().stopMcpAsyncCommands(id);
-        var server = AppBeaconServer.get();
-        if (server != null) {
-            ThreadHelper.runAsync(() -> server.getCache().closeShellSessions(id));
-        }
+        // This is called when the agent terminal closes, which must not wait for e.g. a console stop command
+        // that runs on the host connection
+        ThreadHelper.runAsync(() -> {
+            ProcModuleProvider.get().stopMcpAsyncCommands(id);
+            var server = AppBeaconServer.get();
+            if (server != null) {
+                server.getCache().closeShellSessions(id);
+            }
+        });
     }
 
     void onSessionInitialized(UUID id) {

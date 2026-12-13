@@ -34,9 +34,6 @@ public class DesktopApplicationStore implements DataStore {
         Validators.nonNull(desktop);
         Validators.isType(desktop, DesktopBaseStore.class);
         desktop.checkComplete();
-        if (!desktop.getStore().supportsDesktopAccess()) {
-            throw new ValidationException("Connection " + desktop.get().getName() + " does not support desktop access");
-        }
         Validators.nonNull(path);
     }
 }
