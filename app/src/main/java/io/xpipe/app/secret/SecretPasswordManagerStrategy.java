@@ -76,9 +76,16 @@ public class SecretPasswordManagerStrategy implements SecretRetrievalStrategy {
                     return new SecretQueryResult(null, SecretQueryState.RETRIEVAL_FAILURE);
                 }
 
-                if (r == null
-                        || r.getCredentials() == null
-                        || r.getCredentials().getPassword() == null) {
+                // A null result means that the query was cancelled, e.g. at the unlock prompt
+                if (r == null) {
+                    return new SecretQueryResult(null, SecretQueryState.RETRIEVAL_FAILURE);
+                }
+
+                // Empty passwords are also turned into null
+                if (r.getCredentials() == null || r.getCredentials().getPassword() == null) {
+                    ErrorEventFactory.fromMessage("Password manager entry " + key + " has no password")
+                            .expected()
+                            .handle();
                     return new SecretQueryResult(null, SecretQueryState.RETRIEVAL_FAILURE);
                 }
 
