@@ -6,6 +6,8 @@ import io.xpipe.app.core.AppProperties;
 import io.xpipe.app.core.mode.AppOperationMode;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.issue.TrackEvent;
+import io.xpipe.app.platform.GlobalBooleanProperty;
+import io.xpipe.app.platform.GlobalObjectProperty;
 import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.prefs.UpdateChannel;
 import io.xpipe.app.util.BooleanScope;
@@ -31,9 +33,10 @@ import java.util.List;
 @Getter
 public abstract class UpdateHandler {
 
-    protected final Property<AvailableRelease> lastUpdateCheckResult = new SimpleObjectProperty<>();
-    protected final Property<PreparedUpdate> preparedUpdate = new SimpleObjectProperty<>();
-    protected final BooleanProperty busy = new SimpleBooleanProperty();
+    // These are changed by background threads while the UI adds and removes listeners
+    protected final Property<AvailableRelease> lastUpdateCheckResult = new GlobalObjectProperty<>();
+    protected final Property<PreparedUpdate> preparedUpdate = new GlobalObjectProperty<>();
+    protected final BooleanProperty busy = new GlobalBooleanProperty();
     protected final PerformedUpdate performedUpdate;
     protected final boolean updateSucceeded;
 

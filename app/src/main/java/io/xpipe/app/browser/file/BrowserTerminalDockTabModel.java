@@ -1,6 +1,7 @@
 package io.xpipe.app.browser.file;
 
 import io.xpipe.app.browser.BrowserAbstractSessionModel;
+import io.xpipe.app.platform.GlobalBooleanProperty;
 import io.xpipe.app.browser.BrowserFullSessionModel;
 import io.xpipe.app.browser.BrowserSessionTab;
 import io.xpipe.app.comp.BaseRegionBuilder;
@@ -31,7 +32,8 @@ public final class BrowserTerminalDockTabModel extends BrowserSessionTab {
 
     private final ObservableList<UUID> terminalRequests;
     private final TerminalDockView dockModel = new TerminalDockView(UnaryOperator.identity());
-    private final BooleanProperty opened = new SimpleBooleanProperty();
+    // Set by the beacon thread when the terminal registers
+    private final BooleanProperty opened = new GlobalBooleanProperty();
     private TerminalView.Listener listener;
     private ListChangeListener<ModalOverlay> overlayListener;
     private final ObservableBooleanValue viewActive;

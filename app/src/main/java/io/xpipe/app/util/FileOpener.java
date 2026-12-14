@@ -6,6 +6,7 @@ import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.process.LocalShell;
+import io.xpipe.app.process.ProcessOutputException;
 import io.xpipe.app.process.ShellDialects;
 import io.xpipe.app.storage.DataStoreEntry;
 
@@ -101,8 +102,12 @@ public class FileOpener {
                 pc.command(CommandBuilder.of().add("open").addFile(localFile)).execute();
             }
         } catch (Exception e) {
-            ErrorEventFactory.fromThrowable("Unable to open file " + localFile, e)
-                    .handle();
+            // A failing opener command usually means that no application is associated with the file type
+            var event = ErrorEventFactory.fromThrowable("Unable to open file " + localFile, e);
+            if (e instanceof ProcessOutputException) {
+                event.expected();
+            }
+            event.handle();
         }
     }
 

@@ -66,8 +66,10 @@ public class RefreshChildrenHubLeafProvider implements HubLeafProvider<FixedHier
             var hadChildren = !DataStorage.get().getStoreChildren(ref.get()).isEmpty();
             var success = DataStorage.get().refreshChildren(ref.get());
             if (success && !hadChildren) {
+                // The entry might have been removed while refreshing
                 var section = StoreViewState.get()
-                        .getSectionForWrapper(StoreViewState.get().getEntryWrapper(ref.get()));
+                        .getEntryWrapperIfPresent(ref.get())
+                        .flatMap(w -> StoreViewState.get().getSectionForWrapper(w));
                 if (section.isPresent() && section.get().getShownChildren().getList().isEmpty()) {
                     ref.getStore().enableShowAll();
                 }

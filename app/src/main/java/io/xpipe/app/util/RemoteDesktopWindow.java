@@ -1,6 +1,7 @@
 package io.xpipe.app.util;
 
 import io.xpipe.app.core.*;
+import io.xpipe.app.platform.GlobalObjectProperty;
 import io.xpipe.app.core.mode.AppOperationMode;
 import io.xpipe.app.core.window.AppMainWindow;
 import io.xpipe.app.core.window.AppModifiedStage;
@@ -64,7 +65,8 @@ public class RemoteDesktopWindow {
     private final RemoteDesktopDockView model;
 
     @Getter
-    private final ObjectProperty<RemoteDesktopDockEntry> selected = new SimpleObjectProperty<>();
+    // Changed by the state update timer while the dock is created
+    private final ObjectProperty<RemoteDesktopDockEntry> selected = new GlobalObjectProperty<>();
 
     @Getter
     private final ObservableList<RemoteDesktopDockEntry> processes = FXCollections.observableArrayList();

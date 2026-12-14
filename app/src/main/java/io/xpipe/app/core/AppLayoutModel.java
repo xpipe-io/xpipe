@@ -1,6 +1,7 @@
 package io.xpipe.app.core;
 
 import io.xpipe.app.browser.BrowserFullSessionComp;
+import io.xpipe.app.platform.GlobalBooleanProperty;
 import io.xpipe.app.browser.BrowserFullSessionModel;
 import io.xpipe.app.comp.BaseRegionBuilder;
 import io.xpipe.app.comp.base.ModalButton;
@@ -64,7 +65,8 @@ public class AppLayoutModel {
     private final ObservableList<QueueEntry> queueEntries;
 
     @Getter
-    private final BooleanProperty ptbAvailable = new SimpleBooleanProperty();
+    // Set by the update check timer
+    private final BooleanProperty ptbAvailable = new GlobalBooleanProperty();
 
     @Getter
     private final BooleanProperty portraitLayoutCollapsed = new SimpleBooleanProperty();

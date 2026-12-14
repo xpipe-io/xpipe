@@ -1,6 +1,9 @@
 package io.xpipe.app.browser.file;
 
 import io.xpipe.app.action.ActionProvider;
+import io.xpipe.app.platform.GlobalBooleanProperty;
+import io.xpipe.app.platform.GlobalObjectProperty;
+import io.xpipe.app.platform.GlobalStringProperty;
 import io.xpipe.app.browser.BrowserAbstractSessionModel;
 import io.xpipe.app.browser.BrowserFullSessionModel;
 import io.xpipe.app.browser.BrowserStoreSessionTab;
@@ -51,7 +54,8 @@ public final class BrowserFileSystemTabModel extends BrowserStoreSessionTab<File
 
     private static boolean wasTerminalDocked;
 
-    private final Property<String> filter = new SimpleStringProperty();
+    // The Global properties are changed by background threads while tab comps add and remove listeners
+    private final Property<String> filter = new GlobalStringProperty();
     private final BrowserFileListModel fileList;
     private final ReadOnlyObjectWrapper<FilePath> currentPath = new ReadOnlyObjectWrapper<>();
     private final BrowserFileSystemHistory history = new BrowserFileSystemHistory();
@@ -61,12 +65,12 @@ public final class BrowserFileSystemTabModel extends BrowserStoreSessionTab<File
             },
             currentPath);
     private final ObservableList<UUID> terminalRequests = FXCollections.synchronizedObservableList(FXCollections.observableArrayList());
-    private final BooleanProperty transferCancelled = new SimpleBooleanProperty();
-    private final Property<BrowserTransferProgress> progress = new SimpleObjectProperty<>();
+    private final BooleanProperty transferCancelled = new GlobalBooleanProperty();
+    private final Property<BrowserTransferProgress> progress = new GlobalObjectProperty<>();
     private final ObservableList<BrowserTransferProgress> progressesIntervalHistory =
             FXCollections.observableArrayList();
     private final LongProperty progressTransferSpeed = new SimpleLongProperty();
-    private final Property<Duration> progressRemaining = new SimpleObjectProperty<>();
+    private final Property<Duration> progressRemaining = new GlobalObjectProperty<>();
     private final FailableFunction<DataStoreEntryRef<FileSystemStore>, FileSystem, Exception> fileSystemFactory;
     private final StringProperty fileSystemNameSuffix = new SimpleStringProperty();
     private WrapperFileSystem fileSystem;

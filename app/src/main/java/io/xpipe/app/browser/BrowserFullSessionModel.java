@@ -1,6 +1,7 @@
 package io.xpipe.app.browser;
 
 import io.xpipe.app.browser.file.BrowserFileSystemTabModel;
+import io.xpipe.app.platform.GlobalObjectProperty;
 import io.xpipe.app.browser.file.BrowserHistorySavedState;
 import io.xpipe.app.browser.file.BrowserHistoryTabModel;
 import io.xpipe.app.browser.file.BrowserTransferModel;
@@ -36,7 +37,8 @@ public class BrowserFullSessionModel extends BrowserAbstractSessionModel<Browser
     public static BrowserFullSessionModel DEFAULT = new BrowserFullSessionModel();
     private final BrowserTransferModel localTransfersStage = new BrowserTransferModel(this);
     private final Property<Boolean> draggingFiles = new SimpleBooleanProperty();
-    private final Property<BrowserSessionTab> globalPinnedTab = new SimpleObjectProperty<>();
+    // Changed by background threads while tabs add and remove listeners
+    private final Property<BrowserSessionTab> globalPinnedTab = new GlobalObjectProperty<>();
     private final ObservableMap<BrowserSessionTab, BrowserSessionTab> splits = FXCollections.observableHashMap();
     private final ObservableValue<BrowserSessionTab> effectiveRightTab = createEffectiveRightTab();
     private final SequencedSet<BrowserSessionTab> previousTabs = new LinkedHashSet<>();
@@ -109,28 +111,37 @@ public class BrowserFullSessionModel extends BrowserAbstractSessionModel<Browser
     }
 
     public Set<BrowserSessionTab> getAllTabs() {
-        var set = new HashSet<BrowserSessionTab>();
-        set.addAll(sessionEntries);
-        set.addAll(splits.values());
-        if (globalPinnedTab.getValue() != null) {
-            set.add(globalPinnedTab.getValue());
+        // The tabs and splits are modified by background threads
+        synchronized (BrowserFullSessionModel.this) {
+            var set = new HashSet<BrowserSessionTab>();
+            set.addAll(sessionEntries);
+            set.addAll(splits.values());
+            if (globalPinnedTab.getValue() != null) {
+                set.add(globalPinnedTab.getValue());
+            }
+            return set;
         }
-        return set;
     }
 
     public void splitTab(BrowserSessionTab tab, BrowserSessionTab split) {
-        if (splits.containsKey(tab)) {
-            return;
-        }
+        synchronized (BrowserFullSessionModel.this) {
+            if (splits.containsKey(tab)) {
+                return;
+            }
 
-        splits.put(tab, split);
+            splits.put(tab, split);
+        }
         ThreadHelper.runFailableAsync(() -> {
             split.init();
         });
     }
 
     public void unsplitTab(BrowserSessionTab tab) {
-        if (splits.values().remove(tab)) {
+        boolean removed;
+        synchronized (BrowserFullSessionModel.this) {
+            removed = splits.values().remove(tab);
+        }
+        if (removed) {
             ThreadHelper.runFailableAsync(() -> {
                 tab.close();
             });

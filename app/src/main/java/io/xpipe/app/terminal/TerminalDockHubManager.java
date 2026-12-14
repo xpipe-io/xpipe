@@ -1,6 +1,7 @@
 package io.xpipe.app.terminal;
 
 import io.xpipe.app.comp.base.ModalButton;
+import io.xpipe.app.platform.GlobalBooleanProperty;
 import io.xpipe.app.comp.base.ModalOverlay;
 import io.xpipe.app.core.AppCache;
 import io.xpipe.app.core.AppI18n;
@@ -135,10 +136,11 @@ public class TerminalDockHubManager {
     }
 
     private final Set<UUID> hubRequests = new HashSet<>();
-    private final BooleanProperty enabled = new SimpleBooleanProperty();
-    private final BooleanProperty showing = new SimpleBooleanProperty();
-    private final BooleanProperty detached = new SimpleBooleanProperty();
-    private final BooleanProperty minimized = new SimpleBooleanProperty();
+    // These are changed by the dock status timer while the sidebar adds and removes listeners
+    private final BooleanProperty enabled = new GlobalBooleanProperty();
+    private final BooleanProperty showing = new GlobalBooleanProperty();
+    private final BooleanProperty detached = new GlobalBooleanProperty();
+    private final BooleanProperty minimized = new GlobalBooleanProperty();
     private final TerminalDockView dockModel = new TerminalDockView(rect -> {
         var term = AppPrefs.get().terminalType().getValue();
         var adjust = term instanceof TrackableTerminalType t && t.getDockMode() != TerminalDockMode.BORDERLESS;

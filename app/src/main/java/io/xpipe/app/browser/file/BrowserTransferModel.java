@@ -1,6 +1,7 @@
 package io.xpipe.app.browser.file;
 
 import io.xpipe.app.browser.BrowserFullSessionModel;
+import io.xpipe.app.platform.GlobalBooleanProperty;
 import io.xpipe.app.browser.action.impl.TransferFilesActionProvider;
 import io.xpipe.app.core.AppCache;
 import io.xpipe.app.core.AppLocalTemp;
@@ -46,7 +47,8 @@ public class BrowserTransferModel {
     BrowserFullSessionModel browserSessionModel;
     ObservableList<Item> items = FXCollections.observableArrayList();
     ObservableBooleanValue empty = Bindings.createBooleanBinding(() -> items.isEmpty(), items);
-    BooleanProperty transferring = new SimpleBooleanProperty();
+    // Changed by the download thread
+    BooleanProperty transferring = new GlobalBooleanProperty();
 
     @NonFinal
     private volatile boolean stopped;

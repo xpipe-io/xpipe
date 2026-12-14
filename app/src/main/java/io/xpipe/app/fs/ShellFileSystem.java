@@ -313,8 +313,8 @@ public class ShellFileSystem implements FileSystem {
     @Override
     public void mkdirs(FilePath file) throws Exception {
         try (var pc = shellControl
-                .command(
-                        CommandBuilder.ofFunction(proc -> proc.getShellDialect().getMkdirsCommand(proc, file.toString())))
+                .getShellDialect()
+                .getMkdirsCommand(shellControl, file.toString())
                 .start()) {
             pc.discardOrThrow();
         }

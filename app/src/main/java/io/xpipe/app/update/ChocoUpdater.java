@@ -30,7 +30,7 @@ public class ChocoUpdater extends UpdateHandler {
 
     @Override
     public boolean supportsSpecificReleaseInstallation() {
-        // The package manager always installs its latest version, regardless of which release was offered
+        // Only the latest version from the choco feed is offered as an update
         return false;
     }
 
@@ -72,8 +72,12 @@ public class ChocoUpdater extends UpdateHandler {
                         .title("XPipe Updater")
                         .localScript(sc -> {
                             var pkg = "xpipe";
+                            // Pin the version, otherwise choco installs whatever is the latest one at this point
+                            var version = p.getVersion().indexOf('.') == p.getVersion().lastIndexOf('.')
+                                    ? p.getVersion() + ".0"
+                                    : p.getVersion();
                             var commandToRun = "Start-Process -Wait -Verb runAs -FilePath choco -ArgumentList upgrade, "
-                                    + pkg + ", -y" + propertiesArguments;
+                                    + pkg + ", --version, " + version + ", -y" + propertiesArguments;
                             var powershell = ShellDialects.isPowershell(sc);
                             var powershellCommand = powershell
                                     ? "powershell -Command "

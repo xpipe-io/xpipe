@@ -181,7 +181,7 @@ public class ShellView {
     }
 
     public void mkdir(FilePath path) throws Exception {
-        shellControl.command(getDialect().getMkdirsCommand(shellControl, path.toString())).execute();
+        getDialect().getMkdirsCommand(shellControl, path.toString()).execute();
     }
 
     public boolean directoryExists(FilePath path) throws Exception {

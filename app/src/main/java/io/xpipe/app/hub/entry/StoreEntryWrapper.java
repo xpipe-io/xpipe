@@ -137,8 +137,9 @@ public class StoreEntryWrapper {
             wrapper.update();
         });
 
+        // License changes happen on background threads
         Listeners.listenWeak(this, LicenseProvider.get().licenseTitle(), (wrapper, v) -> {
-            wrapper.update();
+            PlatformThread.runLaterIfNeeded(wrapper::update);
         });
     }
 

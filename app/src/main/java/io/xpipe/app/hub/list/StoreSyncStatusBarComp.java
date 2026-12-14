@@ -4,6 +4,7 @@ import io.xpipe.app.comp.SimpleRegionBuilder;
 import io.xpipe.app.comp.base.ButtonComp;
 import io.xpipe.app.comp.base.IconButtonComp;
 import io.xpipe.app.core.window.AppWindowCorners;
+import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.prefs.SidebarLocation;
 import io.xpipe.app.prefs.SyncMode;
@@ -34,7 +35,6 @@ public class StoreSyncStatusBarComp extends SimpleRegionBuilder {
         var status = new SimpleObjectProperty<>(liveStatus.getValue());
         var debounce = new PauseTransition(Duration.seconds(1));
         debounce.setOnFinished(event -> status.set(liveStatus.getValue()));
-        liveStatus.addListener((observable, oldValue, newValue) -> debounce.playFromStart());
 
         var text = status.flatMap(DataStorageSyncStatus::getText);
         var button = new ButtonComp(
@@ -52,6 +52,8 @@ public class StoreSyncStatusBarComp extends SimpleRegionBuilder {
         var bar = new HBox(buttonRegion);
         bar.setAlignment(Pos.CENTER);
         bar.getStyleClass().add("store-sync-status-bar");
+        // The sync state lives for the whole session, so a permanent listener would keep every built bar alive
+        Listeners.attachWithScene(bar, liveStatus, ignored -> debounce.playFromStart());
         AppWindowCorners.bind(
                 bar,
                 AppPrefs.get()

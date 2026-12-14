@@ -616,9 +616,11 @@ public class BrowserFileTransferOperation {
         cancelled.removeListener(closeCancelListener);
 
         if (exception != null) {
-            ErrorEventFactory.preconfigure(ErrorEventFactory.fromThrowable(exception)
-                    .reportable(!cancelled())
-                    .omitted(cancelled()));
+            // Don't touch the flags otherwise, the exception might already have been marked as expected
+            if (cancelled()) {
+                ErrorEventFactory.preconfigure(
+                        ErrorEventFactory.fromThrowable(exception).expected().omit());
+            }
             throw exception;
         }
     }

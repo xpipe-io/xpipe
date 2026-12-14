@@ -228,6 +228,7 @@ final class RdpActiveXSession implements RdpActiveXEvents.Listener {
                 RdpActiveXHost.report(ErrorEventFactory.fromThrowable(
                                 "Dynamic resolution is not supported for this RDP session, falling back to smart sizing",
                                 t)
+                        .expected()
                         .omit());
             }
         }

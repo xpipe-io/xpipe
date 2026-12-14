@@ -1,6 +1,7 @@
 package io.xpipe.app.hub.creation;
 
 import io.xpipe.app.comp.base.OptionsComp;
+import io.xpipe.app.platform.GlobalBooleanProperty;
 import io.xpipe.app.hub.action.impl.OpenHubMenuLeafProvider;
 import io.xpipe.app.hub.entry.StoreChangeConfirmation;
 import io.xpipe.app.hub.list.StoreViewState;
@@ -42,7 +43,8 @@ public class StoreCreationModel {
     Property<DataStoreProvider> provider;
     ObjectProperty<DataStore> store;
     Predicate<DataStoreProvider> filter;
-    BooleanProperty busy = new SimpleBooleanProperty();
+    // Changed by the validation thread while the dialog adds and removes listeners
+    BooleanProperty busy = new GlobalBooleanProperty();
     Property<Validator> validator = new SimpleObjectProperty<>(new SimpleValidator());
     BooleanProperty finished = new SimpleBooleanProperty();
     ObjectProperty<GuiDialog> activeDialog = new SimpleObjectProperty<>();

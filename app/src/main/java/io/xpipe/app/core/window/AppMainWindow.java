@@ -1,6 +1,7 @@
 package io.xpipe.app.core.window;
 
 import io.xpipe.app.comp.base.AppLayoutComp;
+import io.xpipe.app.platform.GlobalObjectProperty;
 import io.xpipe.app.comp.base.AppMainWindowContentComp;
 import io.xpipe.app.core.*;
 import io.xpipe.app.core.mode.AppOperationMode;
@@ -43,7 +44,8 @@ public class AppMainWindow {
     private static final Property<AppLayoutComp.Structure> loadedContent = new SimpleObjectProperty<>();
 
     @Getter
-    private static final Property<String> loadingText = new SimpleObjectProperty<>();
+    // Changed by startup threads while the window content is created
+    private static final Property<String> loadingText = new GlobalObjectProperty<>();
 
     private static AppMainWindow INSTANCE;
 

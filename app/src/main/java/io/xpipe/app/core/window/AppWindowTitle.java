@@ -3,6 +3,7 @@ package io.xpipe.app.core.window;
 import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.core.AppNames;
 import io.xpipe.app.core.AppProperties;
+import io.xpipe.app.platform.GlobalStringProperty;
 import io.xpipe.app.util.LicenseProvider;
 
 import javafx.beans.property.SimpleStringProperty;
@@ -12,8 +13,9 @@ import lombok.Getter;
 
 public class AppWindowTitle {
 
+    // Changed by license changes, which happen on background threads
     @Getter
-    private static final StringProperty title = new SimpleStringProperty(createTitle());
+    private static final StringProperty title = new GlobalStringProperty(createTitle());
 
     public static void init() {
         if (LicenseProvider.get() != null) {

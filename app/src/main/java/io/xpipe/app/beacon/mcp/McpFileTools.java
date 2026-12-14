@@ -365,7 +365,10 @@ public final class McpFileTools {
                         }
                         size = start.length;
                     } else if (start.length < expectedStart) {
-                        throw new IOException("Unable to read file " + sourcePath);
+                        // A failed read command ends the stream early, closing it throws the actual error
+                        in.close();
+                        throw new BeaconClientException(
+                                "File " + sourcePath + " is shorter than its reported size of " + size + " bytes");
                     }
 
                     try (var out = targetFs.openOutput(targetPath, size)) {
