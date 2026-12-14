@@ -17,6 +17,10 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ToolBar;
+import javafx.scene.input.DataFormat;
+import javafx.scene.input.DragEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.TransferMode;
 import javafx.scene.layout.*;
 
 import atlantafx.base.controls.Spacer;
@@ -28,6 +32,9 @@ import java.util.List;
 import java.util.Map;
 
 public class RemoteDesktopDockComp extends SimpleRegionBuilder {
+
+    // A data format can only be created once
+    private static final DataFormat TAB_DRAG_DATA_FORMAT = new DataFormat("application/xpipe-remote-desktop-tab");
 
     @Override
     protected Region createSimple() {
@@ -128,10 +135,13 @@ public class RemoteDesktopDockComp extends SimpleRegionBuilder {
                 }
                 event.consume();
             });
+            setupReorder(w, bar, b, entryRef);
             bar.getItems().add(b);
         }
 
-        bar.getItems().add(new Spacer());
+        var spacer = new Spacer();
+        setupEndDrop(w, bar, spacer);
+        bar.getItems().add(spacer);
 
         var buttons = new HBox();
         buttons.setFillHeight(true);
@@ -145,6 +155,100 @@ public class RemoteDesktopDockComp extends SimpleRegionBuilder {
                 });
         restartButton.visible(w.getSelected().isNotNull());
         buttons.getChildren().add(restartButton.build());
+    }
+
+    private void setupReorder(
+            RemoteDesktopWindow w, ToolBar bar, Button b, WeakReference<RemoteDesktopDockEntry> entryRef) {
+        b.setOnDragDetected(event -> {
+            if (event.getButton() != MouseButton.PRIMARY) {
+                return;
+            }
+
+            var db = b.startDragAndDrop(TransferMode.MOVE);
+            db.setContent(Map.of(TAB_DRAG_DATA_FORMAT, "dummy"));
+            db.setDragView(b.snapshot(null, null), event.getX(), event.getY());
+            event.consume();
+        });
+
+        b.setOnDragOver(event -> {
+            var source = getDraggedEntry(bar, event);
+            if (source == null || source.equals(entryRef.get())) {
+                return;
+            }
+
+            event.acceptTransferModes(TransferMode.MOVE);
+            var after = event.getX() > b.getWidth() / 2;
+            b.pseudoClassStateChanged(PseudoClass.getPseudoClass("drop-before"), !after);
+            b.pseudoClassStateChanged(PseudoClass.getPseudoClass("drop-after"), after);
+            event.consume();
+        });
+
+        b.setOnDragExited(event -> {
+            b.pseudoClassStateChanged(PseudoClass.getPseudoClass("drop-before"), false);
+            b.pseudoClassStateChanged(PseudoClass.getPseudoClass("drop-after"), false);
+        });
+
+        b.setOnDragDropped(event -> {
+            var source = getDraggedEntry(bar, event);
+            var target = entryRef.get();
+            if (source == null || target == null) {
+                return;
+            }
+
+            w.move(source, target, event.getX() > b.getWidth() / 2);
+            event.setDropCompleted(true);
+            event.consume();
+        });
+    }
+
+    private void setupEndDrop(RemoteDesktopWindow w, ToolBar bar, Region spacer) {
+        // The spacer has no background, so it would only receive drag events over its children otherwise
+        spacer.setPickOnBounds(true);
+        spacer.setMaxHeight(Double.MAX_VALUE);
+
+        spacer.setOnDragOver(event -> {
+            var source = getDraggedEntry(bar, event);
+            var last = getLastTab(bar);
+            if (source == null || last == null || source.equals(last.getProperties().get("entry"))) {
+                return;
+            }
+
+            event.acceptTransferModes(TransferMode.MOVE);
+            last.pseudoClassStateChanged(PseudoClass.getPseudoClass("drop-after"), true);
+            event.consume();
+        });
+
+        spacer.setOnDragExited(event -> {
+            var last = getLastTab(bar);
+            if (last != null) {
+                last.pseudoClassStateChanged(PseudoClass.getPseudoClass("drop-after"), false);
+            }
+        });
+
+        spacer.setOnDragDropped(event -> {
+            var source = getDraggedEntry(bar, event);
+            if (source == null) {
+                return;
+            }
+
+            w.moveToEnd(source);
+            event.setDropCompleted(true);
+            event.consume();
+        });
+    }
+
+    private Node getLastTab(ToolBar bar) {
+        return bar.getItems().reversed().stream()
+                .filter(node -> node.getProperties().get("entry") != null)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private RemoteDesktopDockEntry getDraggedEntry(ToolBar bar, DragEvent event) {
+        if (event.getGestureSource() instanceof Button source && bar.getItems().contains(source)) {
+            return (RemoteDesktopDockEntry) source.getProperties().get("entry");
+        }
+        return null;
     }
 
     private void updateSelection(ToolBar bar, RemoteDesktopDockEntry entry) {

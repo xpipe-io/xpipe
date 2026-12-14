@@ -215,6 +215,21 @@ public class RemoteDesktopWindow {
         });
     }
 
+    public void move(RemoteDesktopDockEntry entry, RemoteDesktopDockEntry target, boolean after) {
+        // The tab bar is rebuilt on changes, which can't happen while it is still handling the drop
+        ThreadHelper.runAsync(() -> {
+            model.move(entry, target, after);
+            updateState();
+        });
+    }
+
+    public void moveToEnd(RemoteDesktopDockEntry entry) {
+        ThreadHelper.runAsync(() -> {
+            model.moveTo(entry, Integer.MAX_VALUE);
+            updateState();
+        });
+    }
+
     public void close(RemoteDesktopDockEntry entry, boolean closeWindowIfNeeded) {
         model.closeWindow(entry);
         if (closeWindowIfNeeded) {
@@ -230,8 +245,21 @@ public class RemoteDesktopWindow {
         }
 
         ThreadHelper.runFailableAsync(() -> {
+            var before = model.getEntries();
+            var index = before.indexOf(toRestart);
             close(toRestart, false);
             toRestart.getEntry().getProvider().launch(toRestart.getEntry()).run();
+
+            // The new session is added at the end, so put it back where the old one was
+            if (index != -1) {
+                model.getEntries().stream()
+                        .filter(e -> !before.contains(e) && e.getEntry().equals(toRestart.getEntry()))
+                        .findFirst()
+                        .ifPresent(e -> {
+                            model.moveTo(e, index);
+                            updateState();
+                        });
+            }
         });
     }
 
