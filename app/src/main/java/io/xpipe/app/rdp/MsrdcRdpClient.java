@@ -11,6 +11,7 @@ import lombok.extern.jackson.Jacksonized;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 @JsonTypeName("msrdc")
 @Jacksonized
@@ -33,12 +34,16 @@ public class MsrdcRdpClient extends MicrosoftRdpClient {
     }
 
     @Override
+    protected List<Path> getActiveXLibrarySearchPaths() {
+        return List.of(
+                AppSystemInfo.ofWindows().getLocalAppData().resolve("Apps", "Remote Desktop", "rdclientax.dll"),
+                AppSystemInfo.ofWindows().getProgramFiles().resolve("Remote Desktop", "rdclientax.dll"));
+    }
+
+    @Override
     protected Path getActiveXLibrary() {
-        var user = AppSystemInfo.ofWindows().getLocalAppData().resolve("Apps", "Remote Desktop", "rdclientax.dll");
-        if (Files.isRegularFile(user)) {
-            return user;
-        }
-        return AppSystemInfo.ofWindows().getProgramFiles().resolve("Remote Desktop", "rdclientax.dll");
+        var paths = getActiveXLibrarySearchPaths();
+        return paths.stream().filter(Files::isRegularFile).findFirst().orElse(paths.getLast());
     }
 
     @Override

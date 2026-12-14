@@ -18,9 +18,11 @@ import lombok.experimental.SuperBuilder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.stream.Collectors;
 
 @SuperBuilder(toBuilder = true)
 @Getter
@@ -50,6 +52,10 @@ public abstract class MicrosoftRdpClient implements ExternalRdpClient {
 
     protected abstract Path getActiveXLibrary();
 
+    protected List<Path> getActiveXLibrarySearchPaths() {
+        return List.of(getActiveXLibrary());
+    }
+
     protected boolean requestsNewOutputPresenter() {
         return false;
     }
@@ -65,7 +71,11 @@ public abstract class MicrosoftRdpClient implements ExternalRdpClient {
         var library = getActiveXLibrary();
         if (!Files.isRegularFile(library)) {
             var name = AppI18n.get(LombokHelper.getJsonTypeId(getClass()));
-            throw ErrorEventFactory.expected(new UnsupportedOperationException(name + " is not installed"));
+            var searched = getActiveXLibrarySearchPaths().stream()
+                    .map(Path::toString)
+                    .collect(Collectors.joining("\n"));
+            throw ErrorEventFactory.expected(new UnsupportedOperationException(
+                    name + " is not installed. Searched locations:\n" + searched));
         }
 
         if (configuration.isRemoteApp()) {
