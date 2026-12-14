@@ -8,6 +8,7 @@ import io.xpipe.app.core.AppLayoutModel;
 import io.xpipe.app.hub.action.StoreAction;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.store.FileSystemStore;
+import io.xpipe.app.util.BooleanScope;
 import io.xpipe.app.util.FilePath;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
@@ -59,21 +60,21 @@ public abstract class BrowserAction extends StoreAction<FileSystemStore> {
             validateAutomatedAction();
         }
 
-        model.getBusy().set(true);
+        BooleanScope.set(model.getBusy(), true);
 
         // Restart in case we exited
         try {
             model.getFileSystem().reinitIfNeeded();
         } catch (Exception e) {
             // afterExecute() is not called when this method throws
-            model.getBusy().set(false);
+            BooleanScope.set(model.getBusy(), false);
             throw e;
         }
     }
 
     @Override
     protected void afterExecute() {
-        model.getBusy().set(false);
+        BooleanScope.set(model.getBusy(), false);
     }
 
     private void validateAutomatedAction() throws Exception {

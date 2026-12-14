@@ -1,5 +1,6 @@
 package io.xpipe.app.browser;
 
+import io.xpipe.app.platform.GlobalBooleanProperty;
 import io.xpipe.app.util.BooleanScope;
 import io.xpipe.app.util.ThreadHelper;
 
@@ -20,7 +21,8 @@ public class BrowserAbstractSessionModel<T extends BrowserSessionTab> {
 
     protected final ObservableList<T> sessionEntries = FXCollections.observableArrayList();
     protected final Property<T> selectedEntry = new SimpleObjectProperty<>();
-    protected final BooleanProperty busy = new SimpleBooleanProperty();
+    // Changed by background threads while the UI adds and removes listeners
+    protected final BooleanProperty busy = new GlobalBooleanProperty();
 
     public void closeAsync(BrowserSessionTab e) {
         ThreadHelper.runAsync(() -> {

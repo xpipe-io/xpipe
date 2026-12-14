@@ -1,6 +1,7 @@
 package io.xpipe.app.browser;
 
 import io.xpipe.app.comp.BaseRegionBuilder;
+import io.xpipe.app.platform.GlobalBooleanProperty;
 import io.xpipe.app.storage.DataStoreColor;
 
 import javafx.beans.property.BooleanProperty;
@@ -14,7 +15,8 @@ import lombok.Getter;
 @Getter
 public abstract class BrowserSessionTab {
 
-    protected final BooleanProperty busy = new SimpleBooleanProperty();
+    // Changed by background threads while the UI adds and removes listeners
+    protected final BooleanProperty busy = new GlobalBooleanProperty();
     protected final BrowserAbstractSessionModel<?> browserModel;
     protected final Property<BrowserSessionTab> splitTab = new SimpleObjectProperty<>();
 

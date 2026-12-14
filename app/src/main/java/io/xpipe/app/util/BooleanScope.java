@@ -16,6 +16,13 @@ public class BooleanScope implements AutoCloseable {
         return new BooleanScope(new SimpleBooleanProperty());
     }
 
+    // For properties that are also used by scopes, but can't be changed with one
+    public static void set(BooleanProperty prop, boolean value) {
+        synchronized (prop) {
+            prop.setValue(value);
+        }
+    }
+
     public static <E extends Throwable> void executeExclusive(BooleanProperty prop, FailableRunnable<E> r) throws E {
         try (var ignored = new BooleanScope(prop).exclusive().start()) {
             r.run();
@@ -31,19 +38,23 @@ public class BooleanScope implements AutoCloseable {
         return this;
     }
 
-    public synchronized BooleanScope start() {
-        if (wait) {
-            while (prop.get()) {
-                ThreadHelper.sleep(50);
+    // Every caller creates its own scope, so the property is the lock. Concurrent changes corrupt its listener list
+    public BooleanScope start() {
+        while (true) {
+            synchronized (prop) {
+                if (!wait || !prop.get()) {
+                    prop.setValue(true);
+                    return this;
+                }
             }
+            ThreadHelper.sleep(50);
         }
-        prop.setValue(true);
-
-        return this;
     }
 
     @Override
-    public synchronized void close() {
-        prop.setValue(false);
+    public void close() {
+        synchronized (prop) {
+            prop.setValue(false);
+        }
     }
 }
