@@ -75,6 +75,7 @@ public final class BrowserFileSystemTabModel extends BrowserStoreSessionTab<File
     private final StringProperty fileSystemNameSuffix = new SimpleStringProperty();
     private WrapperFileSystem fileSystem;
     private BrowserFileSystemSavedState savedState;
+    private boolean transferActive;
 
     public BrowserFileSystemTabModel(
             BrowserAbstractSessionModel<?> model,
@@ -95,6 +96,17 @@ public final class BrowserFileSystemTabModel extends BrowserStoreSessionTab<File
     }
 
     public synchronized void updateProgress(BrowserTransferProgress n) {
+        // Every transfer operation ends with a null progress, also on failure
+        // File chooser dialogs have no browser sidebar entry to show this on
+        if ((n == null) == transferActive && browserModel instanceof BrowserFullSessionModel full) {
+            transferActive = n != null;
+            if (transferActive) {
+                full.transferStarted();
+            } else {
+                full.transferFinished();
+            }
+        }
+
         if (n == null) {
             progress.setValue(null);
             progressesIntervalHistory.clear();
