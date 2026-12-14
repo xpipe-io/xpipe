@@ -53,6 +53,8 @@ final class RdpActiveXOptions {
         integer("compression", v -> advanced.put("Compress", v));
         integer("bitmapcachepersistenable", v -> advanced.put("BitmapPersistence", v));
         bool("autoreconnection enabled", v -> advanced.put("EnableAutoReconnect", v));
+        bool("displayconnectionbar", v -> advanced.put("DisplayConnectionBar", v));
+        bool("pinconnectionbar", v -> advanced.put("PinConnectionBar", v));
         integer("autoreconnect max retries", v -> advanced.put("MaxReconnectAttempts", v));
         string("loadbalanceinfo", v -> advanced.put("LoadBalanceInfo", v));
 

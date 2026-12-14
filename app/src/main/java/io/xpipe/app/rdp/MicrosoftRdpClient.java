@@ -12,6 +12,7 @@ import com.sun.jna.platform.win32.WinUser;
 import javafx.beans.property.Property;
 import javafx.beans.property.SimpleBooleanProperty;
 
+import lombok.Builder;
 import lombok.Getter;
 import lombok.experimental.SuperBuilder;
 
@@ -30,16 +31,20 @@ public abstract class MicrosoftRdpClient implements ExternalRdpClient {
 
     @SuppressWarnings("unused")
     static <T extends MicrosoftRdpClient> OptionsBuilder createSharedOptions(Property<T> property) {
+        var dock = new SimpleBooleanProperty(property.getValue().isDock());
         var useSystemDisplayScale =
                 new SimpleBooleanProperty(property.getValue().isUseSystemDisplayScale());
 
         return new OptionsBuilder()
+                .nameAndDescription("rdpDock")
+                .addToggle(dock)
                 .nameAndDescription("rdpUseSystemDisplayScale")
                 .addToggle(useSystemDisplayScale)
                 .bind(
                         () -> {
                             MicrosoftRdpClientBuilder<T, ?> b = LombokHelper.toBuilder(property.getValue());
-                            return b.useSystemDisplayScale(useSystemDisplayScale.get())
+                            return b.dock(dock.get())
+                                    .useSystemDisplayScale(useSystemDisplayScale.get())
                                     .build();
                         },
                         property);
@@ -47,6 +52,9 @@ public abstract class MicrosoftRdpClient implements ExternalRdpClient {
 
     // A second connection to the same session would take it over, so further RemoteApps are started in the existing one
     private static final Map<String, CompletableFuture<RdpActiveXHost>> REMOTE_APP_HOSTS = new HashMap<>();
+
+    @Builder.Default
+    private final boolean dock = true;
 
     private final boolean useSystemDisplayScale;
 
@@ -86,6 +94,14 @@ public abstract class MicrosoftRdpClient implements ExternalRdpClient {
     }
 
     private void launchDesktop(RdpLaunchConfig configuration) throws Exception {
+        // A docked window can't be full screen
+        if (!dock
+                || hasConfigValue(configuration, "screen mode id", "2")
+                || hasConfigValue(configuration, "use multimon", "1")) {
+            launchStandalone(configuration);
+            return;
+        }
+
         // Only reset during shutdown
         var window = RemoteDesktopWindow.get();
         if (window == null) {
@@ -102,6 +118,24 @@ public abstract class MicrosoftRdpClient implements ExternalRdpClient {
                 DataStorage.get().getEffectiveColor(entry),
                 entry,
                 new RdpActiveXWindowProcess(host, useSystemDisplayScale));
+    }
+
+    private void launchStandalone(RdpLaunchConfig configuration) throws Exception {
+        var mainWindow = NativeWinWindowControl.MAIN_WINDOW;
+        var multimon = hasConfigValue(configuration, "use multimon", "1");
+        var host = RdpActiveXHost.createStandalone(
+                getActiveXLibrary(),
+                configuration.getTitle(),
+                mainWindow != null ? mainWindow.getWindowHandle() : null,
+                useSystemDisplayScale,
+                multimon);
+        var settings = createSettings(
+                        configuration, host.getWidth(), host.getHeight(), host.getWindowScale(), false)
+                .title(configuration.getTitle())
+                .fullScreen(hasConfigValue(configuration, "screen mode id", "2"))
+                .multimon(multimon)
+                .build();
+        connect(host, settings);
     }
 
     private void launchRemoteApp(RdpLaunchConfig configuration) throws Exception {
@@ -172,6 +206,22 @@ public abstract class MicrosoftRdpClient implements ExternalRdpClient {
     private RdpActiveXHost connect(
             RdpLaunchConfig configuration, int width, int height, double screenScale, boolean remoteApp)
             throws Exception {
+        var host = RdpActiveXHost.create(getActiveXLibrary(), width, height);
+        connect(host, createSettings(configuration, width, height, screenScale, remoteApp).build());
+        return host;
+    }
+
+    private static void connect(RdpActiveXHost host, RdpActiveXConnectionSettings settings) throws Exception {
+        try {
+            host.connect(settings);
+        } catch (Exception e) {
+            host.close();
+            throw e;
+        }
+    }
+
+    private RdpActiveXConnectionSettings.RdpActiveXConnectionSettingsBuilder createSettings(
+            RdpLaunchConfig configuration, int width, int height, double screenScale, boolean remoteApp) {
         var hasUser = configuration.getUsername() != null;
         var password = configuration.getPassword();
         var settings = RdpActiveXConnectionSettings.builder()
@@ -196,19 +246,16 @@ public abstract class MicrosoftRdpClient implements ExternalRdpClient {
                         .gatewayPassword(gateway.getPassword().getSecretValue());
             }
         }
-
-        var host = RdpActiveXHost.create(getActiveXLibrary(), width, height);
-        try {
-            host.connect(settings.build());
-        } catch (Exception e) {
-            host.close();
-            throw e;
-        }
-        return host;
+        return settings;
     }
 
     private static String getConfigValue(RdpLaunchConfig configuration, String key) {
         return configuration.getConfig().get(key).map(RdpConfig.TypedValue::getValue).orElse(null);
+    }
+
+    private static boolean hasConfigValue(RdpLaunchConfig configuration, String key, String value) {
+        var found = getConfigValue(configuration, key);
+        return found != null && found.strip().equals(value);
     }
 
     @Override

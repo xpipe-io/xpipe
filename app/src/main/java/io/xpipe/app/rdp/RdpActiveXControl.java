@@ -1,5 +1,6 @@
 package io.xpipe.app.rdp;
 
+import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.issue.TrackEvent;
 
 import com.sun.jna.NativeLibrary;
@@ -91,6 +92,12 @@ final class RdpActiveXControl {
         }
         dispatch.put("DesktopWidth", s.getWidth());
         dispatch.put("DesktopHeight", s.getHeight());
+        if (s.getTitle() != null) {
+            dispatch.put("FullScreenTitle", s.getTitle());
+        }
+        if (s.isFullScreen() && !s.isMultimon()) {
+            dispatch.put("FullScreen", true);
+        }
         if (s.getScale() != 100) {
             putExtendedProperty("DesktopScaleFactor", s.getScale());
             putExtendedProperty("DeviceScaleFactor", 100);
@@ -110,14 +117,23 @@ final class RdpActiveXControl {
             advanced.put("RDPPort", s.getPort());
             advanced.put("EnableCredSspSupport", true);
             // Scale the existing desktop until the server has applied a resolution update, otherwise there are
-            // scrollbars
-            advanced.put("SmartSizing", true);
+            // scrollbars. A spanned desktop already has the size of the window
+            advanced.put("SmartSizing", !s.isMultimon());
 
             RdpActiveXOptions.apply(s.getOptions(), dispatch, advanced);
 
             if (s.getPreconnectionBlob() != null) {
                 configureHyperv(advanced, s);
             }
+
+            if (s.isMultimon()) {
+                // The control only spans the screens covered by the window of the container
+                advanced.put("ContainerHandledFullScreen", 1);
+            }
+        }
+
+        if (s.isMultimon()) {
+            enableMultimon();
         }
 
         if (s.getGatewayHost() != null) {
@@ -143,6 +159,27 @@ final class RdpActiveXControl {
                     new Variant.VARIANT(arguments != null ? arguments : ""),
                     new Variant.VARIANT(false));
         }
+    }
+
+    private void enableMultimon() {
+        try {
+            dispatch.put("FullScreen", true);
+            // IMsRdpClientNonScriptable5::put_UseMultimon with VARIANT_TRUE
+            var itf = RdpActiveXComObject.query(getPointer(), "{4f6996d5-d7b1-412c-b0ff-063718566907}");
+            try {
+                itf.invokeChecked(53, (short) -1);
+            } finally {
+                itf.Release();
+            }
+            TrackEvent.debug("Enabled multiple monitors for RDP session");
+        } catch (Throwable t) {
+            RdpActiveXHost.report(
+                    ErrorEventFactory.fromThrowable("Unable to enable multiple monitors", t).omit());
+        }
+    }
+
+    void setFullScreen(boolean value) {
+        dispatch.put("FullScreen", value);
     }
 
     void disconnect() {

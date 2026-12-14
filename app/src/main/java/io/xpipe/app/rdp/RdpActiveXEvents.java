@@ -28,6 +28,14 @@ final class RdpActiveXEvents implements IDispatchCallback {
         void onDisconnected(int reason);
 
         void onRemoteProgramResult(String program, int result);
+
+        void onRemoteDesktopSizeChange(int width, int height);
+
+        void onEnterFullScreen();
+
+        void onLeaveFullScreen();
+
+        void onRequestContainerMinimize();
     }
 
     // Also keeps the callbacks reachable for as long as the control may call them
@@ -36,6 +44,10 @@ final class RdpActiveXEvents implements IDispatchCallback {
     private final int loginCompleteId;
     private final int disconnectedId;
     private final int remoteProgramResultId;
+    private final int remoteDesktopSizeChangeId;
+    private final int enterFullScreenId;
+    private final int leaveFullScreenId;
+    private final int requestContainerMinimizeId;
     private final Listener listener;
     private RdpActiveXComObject connectionPoint;
     private int cookie;
@@ -50,6 +62,10 @@ final class RdpActiveXEvents implements IDispatchCallback {
         this.loginCompleteId = getMemberId(typeInfo, "OnLoginComplete");
         this.disconnectedId = getMemberId(typeInfo, "OnDisconnected");
         this.remoteProgramResultId = getMemberId(typeInfo, "OnRemoteProgramResult");
+        this.remoteDesktopSizeChangeId = getMemberId(typeInfo, "OnRemoteDesktopSizeChange");
+        this.enterFullScreenId = getMemberId(typeInfo, "OnEnterFullScreenMode");
+        this.leaveFullScreenId = getMemberId(typeInfo, "OnLeaveFullScreenMode");
+        this.requestContainerMinimizeId = getMemberId(typeInfo, "OnRequestContainerMinimize");
         this.listener = listener;
     }
 
@@ -198,6 +214,14 @@ final class RdpActiveXEvents implements IDispatchCallback {
             listener.onDisconnected(args[args.length - 1].intValue());
         } else if (id == remoteProgramResultId && args.length >= 2) {
             listener.onRemoteProgramResult(args[args.length - 1].stringValue(), args[args.length - 2].intValue());
+        } else if (id == remoteDesktopSizeChangeId && args.length >= 2) {
+            listener.onRemoteDesktopSizeChange(args[args.length - 1].intValue(), args[args.length - 2].intValue());
+        } else if (id == enterFullScreenId) {
+            listener.onEnterFullScreen();
+        } else if (id == leaveFullScreenId) {
+            listener.onLeaveFullScreen();
+        } else if (id == requestContainerMinimizeId) {
+            listener.onRequestContainerMinimize();
         }
         return WinError.S_OK;
     }
