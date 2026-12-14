@@ -159,7 +159,8 @@ public class StoreEntryWrapper {
     }
 
     public void updateParentActionProviders() {
-        if (StoreViewState.get() == null) {
+        // The storage is reset before the view state on shutdown
+        if (AppOperationMode.isInShutdown() || StoreViewState.get() == null || DataStorage.get() == null) {
             return;
         }
 
