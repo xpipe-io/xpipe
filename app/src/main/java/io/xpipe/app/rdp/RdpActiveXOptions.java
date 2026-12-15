@@ -5,6 +5,7 @@ import io.xpipe.app.util.RdpConfig;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 // Translates the .rdp file options that have an equivalent control property, all others are ignored
@@ -13,16 +14,26 @@ final class RdpActiveXOptions {
     private final RdpConfig options;
     private final RdpActiveXDispatch control;
     private final RdpActiveXDispatch advanced;
+    private final BiConsumer<String, Boolean> extended;
 
-    private RdpActiveXOptions(RdpConfig options, RdpActiveXDispatch control, RdpActiveXDispatch advanced) {
+    private RdpActiveXOptions(
+            RdpConfig options,
+            RdpActiveXDispatch control,
+            RdpActiveXDispatch advanced,
+            BiConsumer<String, Boolean> extended) {
         this.options = options;
         this.control = control;
         this.advanced = advanced;
+        this.extended = extended;
     }
 
-    static void apply(RdpConfig options, RdpActiveXDispatch control, RdpActiveXDispatch advanced) {
+    static void apply(
+            RdpConfig options,
+            RdpActiveXDispatch control,
+            RdpActiveXDispatch advanced,
+            BiConsumer<String, Boolean> extended) {
         if (options != null) {
-            new RdpActiveXOptions(options, control, advanced).apply();
+            new RdpActiveXOptions(options, control, advanced, extended).apply();
         }
     }
 
@@ -68,6 +79,17 @@ final class RdpActiveXOptions {
             }
         });
         applyPerformanceFlags();
+
+        bool("enablerdsaadauth", v -> extended.accept("EnableRdsAadAuth", v));
+        // Remote Credential Guard and Restricted Admin mode have no official .rdp options, these are the names that
+        // MsRdpEx uses. Both exist to not send the credentials to the server, so the delegation is disabled with them
+        if (parseInt("redirectedauthentication").orElse(0) == 1
+                || parseInt("restrictedlogon").orElse(0) == 1) {
+            set("disablecredentialsdelegation", () -> extended.accept("DisableCredentialsDelegation", true));
+        }
+        bool("disablecredentialsdelegation", v -> extended.accept("DisableCredentialsDelegation", v));
+        bool("redirectedauthentication", v -> extended.accept("RedirectedAuthentication", v));
+        bool("restrictedlogon", v -> extended.accept("RestrictedLogon", v));
 
         if (has("keyboardhook") || has("alternate shell") || has("shell working directory")) {
             try (var secured = control.newestChild("SecuredSettings", 3, 2)) {

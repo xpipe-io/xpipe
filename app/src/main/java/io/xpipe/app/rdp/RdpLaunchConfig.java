@@ -4,12 +4,14 @@ import io.xpipe.app.storage.DataStoreEntry;
 import io.xpipe.app.util.RdpConfig;
 import io.xpipe.app.util.SecretValue;
 
+import lombok.Builder;
 import lombok.Value;
 
 import java.util.Optional;
 import java.util.UUID;
 
 @Value
+@Builder(toBuilder = true)
 public class RdpLaunchConfig {
     String title;
     String host;
@@ -18,6 +20,8 @@ public class RdpLaunchConfig {
     RdpConfig config;
     UUID storeId;
     String username;
+    // Without an appended MFA code, which is different for every launch
+    String baseUsername;
     SecretValue password;
     RdpLaunchConfigGateway gateway;
 

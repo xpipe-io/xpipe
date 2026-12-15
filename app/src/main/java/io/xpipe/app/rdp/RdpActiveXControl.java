@@ -120,7 +120,11 @@ final class RdpActiveXControl {
             // scrollbars. A spanned desktop already has the size of the window
             advanced.put("SmartSizing", !s.isMultimon());
 
-            RdpActiveXOptions.apply(s.getOptions(), dispatch, advanced);
+            RdpActiveXOptions.apply(
+                    s.getOptions(),
+                    dispatch,
+                    advanced,
+                    (name, value) -> putExtendedProperty(name, new Variant.VARIANT(value)));
 
             if (s.getPreconnectionBlob() != null) {
                 configureHyperv(advanced, s);

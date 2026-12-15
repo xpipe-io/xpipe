@@ -120,6 +120,11 @@ public interface ExternalRdpClient extends PrefsValue, PrefsCapabilityProvider {
         return false;
     }
 
+    // A launch into an existing session does not log in again
+    default boolean reusesExistingSession(RdpLaunchConfig configuration) {
+        return false;
+    }
+
     String getWebsite();
 
     default Path writeRdpConfigFile(RdpConfig input) throws Exception {

@@ -145,18 +145,34 @@ public abstract class MicrosoftRdpClient implements ExternalRdpClient {
         }
         var arguments = getConfigValue(configuration, "remoteapplicationcmdline");
 
-        var gateway = configuration.getGateway();
-        var key = String.join(
-                ":",
-                getClass().getSimpleName(),
-                configuration.getHost(),
-                String.valueOf(configuration.getPort()),
-                String.valueOf(configuration.getUsername()),
-                gateway != null ? gateway.getHost() : "");
+        var key = getRemoteAppKey(configuration);
         // The reused session can close before the program is started in it
         if (!getRemoteAppHost(configuration, key).startRemoteProgram(program, arguments)
                 && !getRemoteAppHost(configuration, key).startRemoteProgram(program, arguments)) {
             throw ErrorEventFactory.expected(new IllegalStateException("The RemoteApp session was closed"));
+        }
+    }
+
+    private String getRemoteAppKey(RdpLaunchConfig configuration) {
+        var gateway = configuration.getGateway();
+        return String.join(
+                ":",
+                getClass().getSimpleName(),
+                configuration.getHost(),
+                String.valueOf(configuration.getPort()),
+                String.valueOf(configuration.getBaseUsername()),
+                gateway != null ? gateway.getHost() : "");
+    }
+
+    @Override
+    public boolean reusesExistingSession(RdpLaunchConfig configuration) {
+        if (!configuration.isRemoteApp()) {
+            return false;
+        }
+
+        synchronized (REMOTE_APP_HOSTS) {
+            var future = REMOTE_APP_HOSTS.get(getRemoteAppKey(configuration));
+            return future != null && !(future.isDone() && future.getNow(null).isClosed());
         }
     }
 
