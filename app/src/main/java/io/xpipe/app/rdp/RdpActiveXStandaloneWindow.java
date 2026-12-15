@@ -31,12 +31,15 @@ final class RdpActiveXStandaloneWindow {
     @Getter
     private boolean fullScreen;
 
-    // Not set if the window started in full screen without any stored bounds
+    // Not set if the window started in full screen without any stored bounds and was not moved to another screen
     private WinDef.RECT windowedBounds;
 
     // The bounds that the window opened with or that were stored last. They are only stored once the user changes them,
     // as the stored ones would otherwise move further with each window that opens at an offset
     private WinDef.RECT knownBounds;
+
+    // The screen that the window covers in full screen, unless it covers multiple ones
+    private WinDef.RECT coveredScreen;
 
     // The size of the client area that the session starts with
     @Getter
@@ -86,13 +89,11 @@ final class RdpActiveXStandaloneWindow {
             height = area.bottom - area.top;
             windowedBounds = stored;
             knownBounds = stored;
+            coveredScreen = area;
         } else {
             if (stored != null) {
                 scale = getDpi() / 96.0;
-                var client = new WinDef.RECT();
-                User32.INSTANCE.GetClientRect(window, client);
-                width = client.right;
-                height = client.bottom;
+                updateClientSize();
             } else {
                 centerWindowed(area);
             }
@@ -110,7 +111,7 @@ final class RdpActiveXStandaloneWindow {
             state.fullScreen(fullScreen);
         }
 
-        var bounds = fullScreen ? windowedBounds : isMinimized() ? null : getWindowBounds();
+        var bounds = fullScreen ? windowedBounds : isMinimized() || isMaximized() ? null : getWindowBounds();
         if (bounds != null && !sameBounds(bounds, knownBounds)) {
             knownBounds = bounds;
             state.x(bounds.left)
@@ -128,17 +129,33 @@ final class RdpActiveXStandaloneWindow {
     // A full screen window can be moved to another screen, e.g. with the keyboard. The windowed bounds follow it, so
     // that it stays on that screen when it leaves full screen and the next window opens on it as well
     void onMoved() {
-        if (!fullScreen || settings.isMultimon() || windowedBounds == null || isMinimized()) {
+        if (!fullScreen || settings.isMultimon() || isMinimized()) {
             return;
         }
 
         var screen = RdpActiveXMonitors.getScreenBounds(window);
+        if (sameBounds(screen, coveredScreen)) {
+            return;
+        }
+
+        coveredScreen = screen;
+        // The window keeps its size when it is moved, which does not cover a screen of another size
+        if (!sameBounds(getWindowBounds(), screen)) {
+            place(FULL_SCREEN_STYLE, screen);
+        }
+
+        var work = RdpActiveXMonitors.getWorkArea(window);
+        if (windowedBounds == null) {
+            windowedBounds = getDefaultBounds(work);
+            saveState();
+            return;
+        }
+
         var previous = RdpActiveXMonitors.getScreenBounds(windowedBounds);
         if (previous != null && sameBounds(screen, previous)) {
             return;
         }
 
-        var work = RdpActiveXMonitors.getWorkArea(window);
         var boundsWidth = Math.min(windowedBounds.right - windowedBounds.left, work.right - work.left);
         var boundsHeight = Math.min(windowedBounds.bottom - windowedBounds.top, work.bottom - work.top);
         var left = previous != null ? windowedBounds.left - previous.left + screen.left : work.left;
@@ -155,6 +172,11 @@ final class RdpActiveXStandaloneWindow {
     // A minimized window does not report its actual bounds
     private boolean isMinimized() {
         return (User32.INSTANCE.GetWindowLong(window, User32.GWL_STYLE) & WinUser.WS_MINIMIZE) != 0;
+    }
+
+    // Only until the window switches to full screen
+    private boolean isMaximized() {
+        return (User32.INSTANCE.GetWindowLong(window, User32.GWL_STYLE) & WinUser.WS_MAXIMIZE) != 0;
     }
 
     void show() {
@@ -176,15 +198,29 @@ final class RdpActiveXStandaloneWindow {
             return false;
         }
 
+        // A minimized or maximized window does not report its windowed bounds. Restored before the mode changes, as
+        // the window would otherwise be treated as a full screen one that was moved
+        WinDef.RECT maximizedScreen = null;
+        if (value && (isMinimized() || isMaximized())) {
+            // A window that was maximized by snapping it to another screen is restored to the screen it came from,
+            // while a minimized one is only on a screen once it is restored
+            if (isMaximized()) {
+                maximizedScreen = getFullScreenBounds();
+            }
+            User32.INSTANCE.ShowWindow(window, WinUser.SW_RESTORE);
+        }
+
         fullScreen = value;
         if (value) {
             windowedBounds = new WinDef.RECT();
             User32.INSTANCE.GetWindowRect(window, windowedBounds);
-            place(FULL_SCREEN_STYLE, getFullScreenBounds());
+            coveredScreen = maximizedScreen != null ? maximizedScreen : getFullScreenBounds();
+            place(FULL_SCREEN_STYLE, coveredScreen);
         } else if (windowedBounds != null) {
             place(WINDOWED_STYLE, windowedBounds);
         } else {
-            var area = getPlacementArea();
+            // The screen that the window is on, which is not necessarily the one it was placed on anymore
+            var area = RdpActiveXMonitors.getWorkArea(window);
             place(WINDOWED_STYLE, area);
             centerWindowed(area);
         }
@@ -192,6 +228,12 @@ final class RdpActiveXStandaloneWindow {
     }
 
     void onDpiChanged(WinDef.WPARAM wParam, WinDef.LPARAM lParam) {
+        scale = (wParam.intValue() & 0xFFFF) / 96.0;
+        // The suggested bounds would not cover the screens of a full screen window anymore
+        if (fullScreen) {
+            return;
+        }
+
         var suggested = new Pointer(lParam.longValue());
         var left = suggested.getInt(0);
         var top = suggested.getInt(4);
@@ -203,7 +245,6 @@ final class RdpActiveXStandaloneWindow {
                 suggested.getInt(8) - left,
                 suggested.getInt(12) - top,
                 WinUser.SWP_NOZORDER | WinUser.SWP_NOACTIVATE);
-        scale = (wParam.intValue() & 0xFFFF) / 96.0;
     }
 
     private void place(int style, WinDef.RECT bounds) {
@@ -309,27 +350,44 @@ final class RdpActiveXStandaloneWindow {
 
     // The window has to be on the screen of the area already, as its DPI is only known then
     private void centerWindowed(WinDef.RECT area) {
-        var dpi = getDpi();
-        scale = dpi / 96.0;
-        var areaWidth = area.right - area.left;
-        var areaHeight = area.bottom - area.top;
-        width = Math.min((int) Math.round(1280 * scale), areaWidth * 9 / 10);
-        height = Math.min((int) Math.round(800 * scale), areaHeight * 9 / 10);
-
-        var outer = new WinDef.RECT();
-        outer.right = width;
-        outer.bottom = height;
-        User32Ex.INSTANCE.AdjustWindowRectExForDpi(outer, WINDOWED_STYLE, false, 0, dpi);
-        var outerWidth = outer.right - outer.left;
-        var outerHeight = outer.bottom - outer.top;
+        scale = getDpi() / 96.0;
+        var bounds = getDefaultBounds(area);
         User32.INSTANCE.SetWindowPos(
                 window,
                 null,
-                area.left + (areaWidth - outerWidth) / 2,
-                area.top + (areaHeight - outerHeight) / 2,
-                outerWidth,
-                outerHeight,
+                bounds.left,
+                bounds.top,
+                bounds.right - bounds.left,
+                bounds.bottom - bounds.top,
                 WinUser.SWP_NOZORDER | WinUser.SWP_NOACTIVATE);
+        updateClientSize();
+    }
+
+    // The outer bounds of a windowed window of the default size, centered in the area
+    private WinDef.RECT getDefaultBounds(WinDef.RECT area) {
+        var dpi = getDpi();
+        var areaWidth = area.right - area.left;
+        var areaHeight = area.bottom - area.top;
+        var outer = new WinDef.RECT();
+        outer.right = Math.min((int) Math.round(1280 * dpi / 96.0), areaWidth * 9 / 10);
+        outer.bottom = Math.min((int) Math.round(800 * dpi / 96.0), areaHeight * 9 / 10);
+        User32Ex.INSTANCE.AdjustWindowRectExForDpi(outer, WINDOWED_STYLE, false, 0, dpi);
+        var outerWidth = outer.right - outer.left;
+        var outerHeight = outer.bottom - outer.top;
+
+        var bounds = new WinDef.RECT();
+        bounds.left = area.left + (areaWidth - outerWidth) / 2;
+        bounds.top = area.top + (areaHeight - outerHeight) / 2;
+        bounds.right = bounds.left + outerWidth;
+        bounds.bottom = bounds.top + outerHeight;
+        return bounds;
+    }
+
+    private void updateClientSize() {
+        var client = new WinDef.RECT();
+        User32.INSTANCE.GetClientRect(window, client);
+        width = client.right;
+        height = client.bottom;
     }
 
     // The executable has the XPipe icon outside of development

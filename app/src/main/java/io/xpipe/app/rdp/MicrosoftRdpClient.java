@@ -213,7 +213,7 @@ public abstract class MicrosoftRdpClient implements ExternalRdpClient {
                         AppDisplayScale.getScreenScale(),
                         true);
                 future.complete(host);
-            } catch (Exception e) {
+            } catch (Throwable e) {
                 synchronized (REMOTE_APP_HOSTS) {
                     REMOTE_APP_HOSTS.remove(key, future);
                 }

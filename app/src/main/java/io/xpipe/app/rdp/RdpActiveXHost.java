@@ -401,7 +401,14 @@ public final class RdpActiveXHost {
                     host.drainTasks();
                     return new WinDef.LRESULT(0);
                 }
-                case WinUser.WM_SIZE -> host.onSize();
+                case WinUser.WM_SIZE -> {
+                    host.onSize();
+                    // Maximizing by snapping the window does not go through WM_SYSCOMMAND. The value is
+                    // SIZE_MAXIMIZED, and the switch is done once the window has finished maximizing
+                    if (host.standalone != null && host.session != null && wParam.intValue() == 2) {
+                        host.setFullScreen(true);
+                    }
+                }
                 case WinUser.WM_SYSCOMMAND -> {
                     // Like mstsc, maximizing switches to full screen
                     if (host.standalone != null
@@ -412,8 +419,7 @@ public final class RdpActiveXHost {
                     }
                 }
                 case WM_DPICHANGED -> {
-                    // The suggested bounds would not cover the screens of a full screen window anymore
-                    if (host.standalone != null && !host.standalone.isFullScreen()) {
+                    if (host.standalone != null) {
                         host.standalone.onDpiChanged(wParam, lParam);
                         if (host.session != null) {
                             host.session.setScale(host.standalone.getSessionScale());
@@ -547,6 +553,12 @@ public final class RdpActiveXHost {
             if (session != null) {
                 session.release();
             }
+        } catch (Throwable t) {
+            report(ErrorEventFactory.fromThrowable("Unable to stop listening for RDP ActiveX events", t)
+                    .omit());
+        }
+
+        try {
             if (control != null) {
                 control.release();
             }
