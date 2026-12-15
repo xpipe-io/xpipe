@@ -37,7 +37,8 @@ final class RdpActiveXSession implements RdpActiveXEvents.Listener {
     private long loginFallbackNanos;
     private boolean showWhenConnected;
     private boolean pollFailureReported;
-    private boolean fullScreen;
+    // In a window of the control, which it only opens for a docked session
+    private boolean controlFullScreen;
     private boolean multimon;
     private boolean resizeFailureReported;
     private int remoteWidth;
@@ -57,16 +58,13 @@ final class RdpActiveXSession implements RdpActiveXEvents.Listener {
     }
 
     void connect(RdpActiveXConnectionSettings s) {
-        s = s.toBuilder()
-                .width(toSessionWidth(s.getWidth()))
-                .height(toSessionHeight(s.getHeight()))
-                .build();
-        sentWidth = s.getWidth();
-        sentHeight = s.getHeight();
+        var window = host.getWindowSettings();
+        sentWidth = toSessionWidth(host.getWidth());
+        sentHeight = toSessionHeight(host.getHeight());
         remoteWidth = sentWidth;
         remoteHeight = sentHeight;
-        scale = s.getScale();
-        multimon = s.isMultimon();
+        scale = host.getScale();
+        multimon = window != null && window.isMultimon();
         // The basic Hyper-V console has a fixed resolution determined by the guest, so it can only be scaled
         var pcb = s.getPreconnectionBlob();
         fixedResolution = pcb != null && !pcb.contains("EnhancedMode=1");
@@ -76,7 +74,7 @@ final class RdpActiveXSession implements RdpActiveXEvents.Listener {
         // Without a password, the user has to log in on the logon screen of the server
         showWhenConnected = s.getPassword() == null && !s.isRemoteApp();
 
-        control.connect(s);
+        control.connect(s, sentWidth, sentHeight, scale, window);
         started = true;
         startedAt = System.nanoTime();
         User32Ex.INSTANCE.SetTimer(host.getWindow(), TIMER_POLL, 500, null);
@@ -112,7 +110,8 @@ final class RdpActiveXSession implements RdpActiveXEvents.Listener {
 
     void setFullScreen(boolean value) {
         try {
-            control.setFullScreen(value);
+            // A spanned desktop already has the size of the window
+            control.setFullScreen(value, !(value && multimon));
         } catch (Throwable t) {
             RdpActiveXHost.report(
                     ErrorEventFactory.fromThrowable("Unable to switch full screen mode", t).omit());
@@ -212,14 +211,25 @@ final class RdpActiveXSession implements RdpActiveXEvents.Listener {
 
     @Override
     public void onEnterFullScreen() {
-        fullScreen = true;
+        controlFullScreen = host.getWindowSettings() == null;
         onResize();
     }
 
     @Override
     public void onLeaveFullScreen() {
-        fullScreen = false;
+        controlFullScreen = false;
+        host.redraw();
         onResize();
+    }
+
+    @Override
+    public void onRequestGoFullScreen() {
+        host.setFullScreen(true);
+    }
+
+    @Override
+    public void onRequestLeaveFullScreen() {
+        host.setFullScreen(false);
     }
 
     @Override
@@ -271,8 +281,12 @@ final class RdpActiveXSession implements RdpActiveXEvents.Listener {
     }
 
     private void updateDisplay() {
-        // A spanned session has the layout of all monitors, which a single size would replace
-        if (!started || fixedResolution || resizeFailures >= MAX_RESIZE_FAILURES || multimon) {
+        if (!started || fixedResolution || resizeFailures >= MAX_RESIZE_FAILURES) {
+            return;
+        }
+
+        // Restoring the window triggers another update
+        if (host.isMinimized()) {
             return;
         }
 
@@ -283,12 +297,8 @@ final class RdpActiveXSession implements RdpActiveXEvents.Listener {
             }
 
             var rect = new WinDef.RECT();
-            if (fullScreen) {
-                // The control shows the full screen session on the screen of its window
-                var info = new WinUser.MONITORINFO();
-                User32.INSTANCE.GetMonitorInfo(
-                        User32.INSTANCE.MonitorFromWindow(host.getWindow(), WinUser.MONITOR_DEFAULTTONEAREST), info);
-                rect = info.rcMonitor;
+            if (controlFullScreen) {
+                rect = RdpActiveXMonitors.getScreenBounds(host.getWindow());
             } else {
                 User32.INSTANCE.GetClientRect(host.getWindow(), rect);
             }
@@ -298,7 +308,13 @@ final class RdpActiveXSession implements RdpActiveXEvents.Listener {
                 return;
             }
 
-            control.updateDisplay(w, h, scale);
+            if (multimon && host.isFullScreen()) {
+                // A single size would replace the layout of the monitors. In a normal window, the session is a
+                // single screen of the size of the window instead, so the layout has to be restored afterwards
+                control.syncDisplay();
+            } else {
+                control.updateDisplay(w, h, scale);
+            }
             TrackEvent.trace("Requested RDP session resolution " + w + "x" + h);
             sentWidth = w;
             sentHeight = h;

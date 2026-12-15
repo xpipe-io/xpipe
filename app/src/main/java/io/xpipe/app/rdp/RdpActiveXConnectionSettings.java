@@ -6,8 +6,10 @@ import lombok.Builder;
 import lombok.ToString;
 import lombok.Value;
 
+import java.util.List;
+
 @Value
-@Builder(toBuilder = true)
+@Builder
 public class RdpActiveXConnectionSettings {
 
     String host;
@@ -16,11 +18,6 @@ public class RdpActiveXConnectionSettings {
     String domain;
     @ToString.Exclude
     String password;
-    int width;
-    int height;
-
-    @Builder.Default
-    int scale = 100;
 
     // Hyper-V VM id, optionally followed by ";EnhancedMode=1"
     String preconnectionBlob;
@@ -33,14 +30,6 @@ public class RdpActiveXConnectionSettings {
 
     // The session hosts RemoteApp programs, which the control shows in their own windows, instead of a desktop
     boolean remoteApp;
-
-    // Shown in the title of the full screen window
-    String title;
-
-    boolean fullScreen;
-
-    // Only applies in full screen
-    boolean multimon;
 
     // The .rdp options, of which only the ones with an equivalent control property are applied
     RdpConfig options;

@@ -19,6 +19,13 @@ import com.sun.jna.platform.win32.WinNT;
 import com.sun.jna.ptr.IntByReference;
 import com.sun.jna.ptr.PointerByReference;
 
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+
 final class RdpActiveXEvents implements IDispatchCallback {
 
     interface Listener {
@@ -35,20 +42,18 @@ final class RdpActiveXEvents implements IDispatchCallback {
 
         void onLeaveFullScreen();
 
+        // Only requested in container handled full screen
+        void onRequestGoFullScreen();
+
+        void onRequestLeaveFullScreen();
+
         void onRequestContainerMinimize();
     }
 
     // Also keeps the callbacks reachable for as long as the control may call them
     private final DispatchListener sink = new DispatchListener(this);
     private final Guid.IID eventInterface;
-    private final int loginCompleteId;
-    private final int disconnectedId;
-    private final int remoteProgramResultId;
-    private final int remoteDesktopSizeChangeId;
-    private final int enterFullScreenId;
-    private final int leaveFullScreenId;
-    private final int requestContainerMinimizeId;
-    private final Listener listener;
+    private final Map<Integer, Consumer<List<Variant.VARIANT>>> handlers = new HashMap<>();
     private RdpActiveXComObject connectionPoint;
     private int cookie;
 
@@ -59,14 +64,28 @@ final class RdpActiveXEvents implements IDispatchCallback {
         this.eventInterface = new Guid.IID(attr.guid.toGuidString());
         typeInfo.ReleaseTypeAttr(attr);
 
-        this.loginCompleteId = getMemberId(typeInfo, "OnLoginComplete");
-        this.disconnectedId = getMemberId(typeInfo, "OnDisconnected");
-        this.remoteProgramResultId = getMemberId(typeInfo, "OnRemoteProgramResult");
-        this.remoteDesktopSizeChangeId = getMemberId(typeInfo, "OnRemoteDesktopSizeChange");
-        this.enterFullScreenId = getMemberId(typeInfo, "OnEnterFullScreenMode");
-        this.leaveFullScreenId = getMemberId(typeInfo, "OnLeaveFullScreenMode");
-        this.requestContainerMinimizeId = getMemberId(typeInfo, "OnRequestContainerMinimize");
-        this.listener = listener;
+        on(typeInfo, "OnLoginComplete", 0, args -> listener.onLoginComplete());
+        on(typeInfo, "OnDisconnected", 1, args -> listener.onDisconnected(args.get(0).intValue()));
+        on(typeInfo, "OnRemoteProgramResult", 2, args -> listener.onRemoteProgramResult(
+                args.get(0).stringValue(), args.get(1).intValue()));
+        on(typeInfo, "OnRemoteDesktopSizeChange", 2, args -> listener.onRemoteDesktopSizeChange(
+                args.get(0).intValue(), args.get(1).intValue()));
+        on(typeInfo, "OnEnterFullScreenMode", 0, args -> listener.onEnterFullScreen());
+        on(typeInfo, "OnLeaveFullScreenMode", 0, args -> listener.onLeaveFullScreen());
+        on(typeInfo, "OnRequestGoFullScreen", 0, args -> listener.onRequestGoFullScreen());
+        on(typeInfo, "OnRequestLeaveFullScreen", 0, args -> listener.onRequestLeaveFullScreen());
+        on(typeInfo, "OnRequestContainerMinimize", 0, args -> listener.onRequestContainerMinimize());
+    }
+
+    private void on(TypeInfo typeInfo, String name, int argCount, Consumer<List<Variant.VARIANT>> handler) {
+        var ids = new OaIdl.MEMBERID[1];
+        COMUtils.checkRC(
+                typeInfo.GetIDsOfNames(new WTypes.LPOLESTR[] {new WTypes.LPOLESTR(name)}, new WinDef.UINT(1), ids));
+        handlers.put(ids[0].intValue(), args -> {
+            if (args.size() >= argCount) {
+                handler.accept(args);
+            }
+        });
     }
 
     static RdpActiveXEvents advise(Pointer control, Listener listener) {
@@ -78,13 +97,10 @@ final class RdpActiveXEvents implements IDispatchCallback {
             typeInfo.Release();
         }
 
-        // IConnectionPointContainer::FindConnectionPoint
-        var container = RdpActiveXComObject.query(control, "{B196B284-BAB4-101A-B69C-00AA00341D07}");
         var pointRef = new PointerByReference();
-        try {
+        try (var container = RdpActiveXComObject.query(control, "{B196B284-BAB4-101A-B69C-00AA00341D07}")) {
+            // IConnectionPointContainer::FindConnectionPoint
             container.invokeChecked(4, events.eventInterface, pointRef);
-        } finally {
-            container.Release();
         }
 
         var point = new RdpActiveXComObject(pointRef.getValue());
@@ -102,29 +118,17 @@ final class RdpActiveXEvents implements IDispatchCallback {
     }
 
     void unadvise() {
-        try {
+        try (var point = connectionPoint) {
             // IConnectionPoint::Unadvise
-            connectionPoint.invokeChecked(6, cookie);
-        } finally {
-            connectionPoint.Release();
+            point.invokeChecked(6, cookie);
         }
     }
 
-    private static int getMemberId(TypeInfo typeInfo, String name) {
-        var ids = new OaIdl.MEMBERID[1];
-        COMUtils.checkRC(
-                typeInfo.GetIDsOfNames(new WTypes.LPOLESTR[] {new WTypes.LPOLESTR(name)}, new WinDef.UINT(1), ids));
-        return ids[0].intValue();
-    }
-
     private static TypeInfo findEventTypeInfo(Pointer control) {
-        // IProvideClassInfo::GetClassInfo
-        var provider = RdpActiveXComObject.query(control, "{B196B283-BAB4-101A-B69C-00AA00341D07}");
         var classInfoRef = new PointerByReference();
-        try {
+        try (var provider = RdpActiveXComObject.query(control, "{B196B283-BAB4-101A-B69C-00AA00341D07}")) {
+            // IProvideClassInfo::GetClassInfo
             provider.invokeChecked(3, classInfoRef);
-        } finally {
-            provider.Release();
         }
 
         var classInfo = new TypeInfo(classInfoRef.getValue());
@@ -205,23 +209,13 @@ final class RdpActiveXEvents implements IDispatchCallback {
             Variant.VARIANT.ByReference pVarResult,
             OaIdl.EXCEPINFO.ByReference pExcepInfo,
             IntByReference puArgErr) {
-        var id = dispIdMember.intValue();
-        // The arguments are in reverse order
-        var args = pDispParams.getArgs();
-        if (id == loginCompleteId) {
-            listener.onLoginComplete();
-        } else if (id == disconnectedId && args.length >= 1) {
-            listener.onDisconnected(args[args.length - 1].intValue());
-        } else if (id == remoteProgramResultId && args.length >= 2) {
-            listener.onRemoteProgramResult(args[args.length - 1].stringValue(), args[args.length - 2].intValue());
-        } else if (id == remoteDesktopSizeChangeId && args.length >= 2) {
-            listener.onRemoteDesktopSizeChange(args[args.length - 1].intValue(), args[args.length - 2].intValue());
-        } else if (id == enterFullScreenId) {
-            listener.onEnterFullScreen();
-        } else if (id == leaveFullScreenId) {
-            listener.onLeaveFullScreen();
-        } else if (id == requestContainerMinimizeId) {
-            listener.onRequestContainerMinimize();
+        var handler = handlers.get(dispIdMember.intValue());
+        if (handler != null) {
+            // The arguments are passed in reverse order. The array is the one of the caller, so it is not reordered
+            // in place
+            var args = Arrays.asList(pDispParams.getArgs().clone());
+            Collections.reverse(args);
+            handler.accept(args);
         }
         return WinError.S_OK;
     }

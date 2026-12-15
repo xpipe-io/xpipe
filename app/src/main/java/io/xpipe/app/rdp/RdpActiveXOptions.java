@@ -3,6 +3,7 @@ package io.xpipe.app.rdp;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.util.RdpConfig;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiConsumer;
@@ -67,7 +68,7 @@ final class RdpActiveXOptions {
         bool("displayconnectionbar", v -> advanced.put("DisplayConnectionBar", v));
         bool("pinconnectionbar", v -> advanced.put("PinConnectionBar", v));
         integer("autoreconnect max retries", v -> advanced.put("MaxReconnectAttempts", v));
-        string("loadbalanceinfo", v -> advanced.put("LoadBalanceInfo", v));
+        string("loadbalanceinfo", v -> advanced.put("LoadBalanceInfo", encodeLoadBalanceInfo(v)));
 
         bool("networkautodetect", v -> advanced.put("BandwidthDetection", v));
         integer("connection type", v -> {
@@ -80,6 +81,8 @@ final class RdpActiveXOptions {
         });
         applyPerformanceFlags();
 
+        bool("enablecredsspsupport", v -> advanced.put("EnableCredSspSupport", v));
+        bool("administrative session", v -> advanced.put("ConnectToAdministerServer", v));
         bool("enablerdsaadauth", v -> extended.accept("EnableRdsAadAuth", v));
         // Remote Credential Guard and Restricted Admin mode have no official .rdp options, these are the names that
         // MsRdpEx uses. Both exist to not send the credentials to the server, so the delegation is disabled with them
@@ -98,6 +101,18 @@ final class RdpActiveXOptions {
                 string("shell working directory", v -> secured.put("WorkDir", v));
             }
         }
+    }
+
+    // The control sends the bytes of the string as they are, so the UTF-8 bytes of the cookie have to be packed into
+    // its characters. The cookie also has to end with a line break and have an even length
+    private static String encodeLoadBalanceInfo(String value) {
+        var padding = value.getBytes(StandardCharsets.UTF_8).length % 2 == 1 ? " " : "";
+        var bytes = (value + padding + "\r\n").getBytes(StandardCharsets.UTF_8);
+        var chars = new char[bytes.length / 2];
+        for (int i = 0; i < chars.length; i++) {
+            chars[i] = (char) ((bytes[2 * i] & 0xFF) | (bytes[2 * i + 1] & 0xFF) << 8);
+        }
+        return new String(chars);
     }
 
     private void applyPerformanceFlags() {

@@ -19,6 +19,10 @@ public interface User32Ex extends W32APIOptions {
 
     Pointer SetClassLongPtr(WinDef.HWND hWnd, int nIndex, Pointer value);
 
+    WinDef.HCURSOR LoadCursor(WinDef.HINSTANCE instance, Pointer name);
+
+    boolean EnumDisplayDevices(String device, int index, Pointer displayDevice, int flags);
+
     long SetTimer(WinDef.HWND hWnd, long id, int elapse, Pointer callback);
 
     boolean KillTimer(WinDef.HWND hWnd, long id);

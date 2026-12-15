@@ -18,6 +18,7 @@ import lombok.experimental.SuperBuilder;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -95,9 +96,7 @@ public abstract class MicrosoftRdpClient implements ExternalRdpClient {
 
     private void launchDesktop(RdpLaunchConfig configuration) throws Exception {
         // A docked window can't be full screen
-        if (!dock
-                || hasConfigValue(configuration, "screen mode id", "2")
-                || hasConfigValue(configuration, "use multimon", "1")) {
+        if (!dock || hasConfigValue(configuration, "screen mode id", "2")) {
             launchStandalone(configuration);
             return;
         }
@@ -122,20 +121,18 @@ public abstract class MicrosoftRdpClient implements ExternalRdpClient {
 
     private void launchStandalone(RdpLaunchConfig configuration) throws Exception {
         var mainWindow = NativeWinWindowControl.MAIN_WINDOW;
-        var multimon = hasConfigValue(configuration, "use multimon", "1");
-        var host = RdpActiveXHost.createStandalone(
-                getActiveXLibrary(),
-                configuration.getTitle(),
-                mainWindow != null ? mainWindow.getWindowHandle() : null,
-                useSystemDisplayScale,
-                multimon);
-        var settings = createSettings(
-                        configuration, host.getWidth(), host.getHeight(), host.getWindowScale(), false)
+        var fullScreen = hasConfigValue(configuration, "screen mode id", "2");
+        // Like with mstsc, multiple monitors are only used in full screen
+        var multimon = fullScreen && hasConfigValue(configuration, "use multimon", "1");
+        var window = RdpActiveXWindowSettings.builder()
                 .title(configuration.getTitle())
-                .fullScreen(hasConfigValue(configuration, "screen mode id", "2"))
+                .placementWindow(mainWindow != null ? mainWindow.getWindowHandle() : null)
+                .followDpi(useSystemDisplayScale)
+                .fullScreen(fullScreen)
                 .multimon(multimon)
+                .selectedMonitors(multimon ? getSelectedMonitors(configuration) : List.of())
                 .build();
-        connect(host, settings);
+        RdpActiveXHost.createStandalone(getActiveXLibrary(), window).connect(createSettings(configuration, false));
     }
 
     private void launchRemoteApp(RdpLaunchConfig configuration) throws Exception {
@@ -222,22 +219,13 @@ public abstract class MicrosoftRdpClient implements ExternalRdpClient {
     private RdpActiveXHost connect(
             RdpLaunchConfig configuration, int width, int height, double screenScale, boolean remoteApp)
             throws Exception {
-        var host = RdpActiveXHost.create(getActiveXLibrary(), width, height);
-        connect(host, createSettings(configuration, width, height, screenScale, remoteApp).build());
+        var scale = useSystemDisplayScale ? AppDisplayScale.roundToRdpScalePercent(screenScale) : 100;
+        var host = RdpActiveXHost.create(getActiveXLibrary(), width, height, scale);
+        host.connect(createSettings(configuration, remoteApp));
         return host;
     }
 
-    private static void connect(RdpActiveXHost host, RdpActiveXConnectionSettings settings) throws Exception {
-        try {
-            host.connect(settings);
-        } catch (Exception e) {
-            host.close();
-            throw e;
-        }
-    }
-
-    private RdpActiveXConnectionSettings.RdpActiveXConnectionSettingsBuilder createSettings(
-            RdpLaunchConfig configuration, int width, int height, double screenScale, boolean remoteApp) {
+    private RdpActiveXConnectionSettings createSettings(RdpLaunchConfig configuration, boolean remoteApp) {
         var hasUser = configuration.getUsername() != null;
         var password = configuration.getPassword();
         var settings = RdpActiveXConnectionSettings.builder()
@@ -246,9 +234,6 @@ public abstract class MicrosoftRdpClient implements ExternalRdpClient {
                 .username(hasUser ? configuration.getUsernameWithoutDomain() : null)
                 .domain(hasUser ? configuration.getDomain().orElse(null) : null)
                 .password(password != null ? password.getSecretValue() : null)
-                .width(width)
-                .height(height)
-                .scale(useSystemDisplayScale ? AppDisplayScale.roundToRdpScalePercent(screenScale) : 100)
                 .remoteApp(remoteApp)
                 .preconnectionBlob(getConfigValue(configuration, "pcb"))
                 .options(configuration.getConfig())
@@ -262,11 +247,31 @@ public abstract class MicrosoftRdpClient implements ExternalRdpClient {
                         .gatewayPassword(gateway.getPassword().getSecretValue());
             }
         }
-        return settings;
+        return settings.build();
     }
 
     private static String getConfigValue(RdpLaunchConfig configuration, String key) {
         return configuration.getConfig().get(key).map(RdpConfig.TypedValue::getValue).orElse(null);
+    }
+
+    // The ids are specific to a system, so a config from another system can list screens that don't exist here
+    private static List<Integer> getSelectedMonitors(RdpLaunchConfig configuration) {
+        var value = getConfigValue(configuration, "selectedmonitors");
+        if (value == null) {
+            return List.of();
+        }
+
+        var ids = new ArrayList<Integer>();
+        for (var part : value.split("[,;]")) {
+            try {
+                var id = Integer.parseInt(part.strip());
+                if (!ids.contains(id) && RdpActiveXMonitors.isActive(id)) {
+                    ids.add(id);
+                }
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return ids;
     }
 
     private static boolean hasConfigValue(RdpLaunchConfig configuration, String key, String value) {
