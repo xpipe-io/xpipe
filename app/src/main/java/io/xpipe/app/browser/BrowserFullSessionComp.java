@@ -204,13 +204,15 @@ public class BrowserFullSessionComp extends SimpleRegionBuilder {
         model.getSplits().addListener((MapChangeListener<? super BrowserSessionTab, ? super BrowserSessionTab>) c -> {
             PlatformThread.runLaterIfNeeded(cleanCache);
         });
+        // The cleanup locks the model, which must not happen while the changed property is still locked
+        // as background threads set these properties while holding the model lock
         model.getGlobalPinnedTab().addListener((observable, oldValue, newValue) -> {
-            PlatformThread.runLaterIfNeeded(cleanCache);
+            Platform.runLater(cleanCache);
         });
         splitStack.apply(struc -> {
             model.getEffectiveRightTab().subscribe((newValue) -> {
                 PlatformThread.runLaterIfNeeded(() -> {
-                    cleanCache.run();
+                    Platform.runLater(cleanCache);
 
                     if (newValue == null) {
                         struc.setMinWidth(0);

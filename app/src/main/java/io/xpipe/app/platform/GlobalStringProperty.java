@@ -13,6 +13,16 @@ public class GlobalStringProperty extends SimpleStringProperty {
     }
 
     @Override
+    public synchronized void set(String newValue) {
+        super.set(newValue);
+    }
+
+    @Override
+    protected synchronized void fireValueChangedEvent() {
+        super.fireValueChangedEvent();
+    }
+
+    @Override
     public synchronized void addListener(InvalidationListener listener) {
         super.addListener(listener);
     }
