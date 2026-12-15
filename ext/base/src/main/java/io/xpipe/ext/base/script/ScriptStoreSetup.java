@@ -98,9 +98,6 @@ public class ScriptStoreSetup {
                         },
                         append);
             }
-        } catch (StackOverflowError t) {
-            throw ErrorEventFactory.expected(
-                    new RuntimeException("Unable to set up scripts. Is there a circular script dependency?", t));
         } catch (Throwable t) {
             throw new RuntimeException("Unable to set up scripts", t);
         }

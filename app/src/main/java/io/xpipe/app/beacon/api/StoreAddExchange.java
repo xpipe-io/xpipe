@@ -79,6 +79,7 @@ public class StoreAddExchange extends BeaconInterface<StoreAddExchange.Request> 
         // Updates have to be validated in the same way as new entries before they replace the existing store
         try {
             DataStorage.get().addStoreEntryInProgress(entry);
+            DataStorage.get().checkNoDependencyCycle(store, entry, updatedEntry.orElse(null));
             if (msg.getValidate()) {
                 entry.validateOrThrow();
             } else {
@@ -86,9 +87,6 @@ public class StoreAddExchange extends BeaconInterface<StoreAddExchange.Request> 
             }
         } catch (Throwable ex) {
             if (ex instanceof ValidationException) {
-                ErrorEventFactory.expected(ex);
-            } else if (ex instanceof StackOverflowError) {
-                // Cycles in connection graphs can fail hard but are expected
                 ErrorEventFactory.expected(ex);
             }
             throw ex;

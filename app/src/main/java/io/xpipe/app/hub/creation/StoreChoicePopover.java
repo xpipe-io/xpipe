@@ -135,7 +135,10 @@ public class StoreChoicePopover<T extends DataStore> {
 
                 return storeClass.isAssignableFrom(e.getStore().getClass())
                         && (!requireComplete || e.getValidity().isUsable())
-                        && (applicableCheck == null || applicableCheck.test(e.ref()));
+                        && (applicableCheck == null || applicableCheck.test(e.ref()))
+                        // Choosing it would create a circular reference
+                        && (self == null
+                                || !DataStorage.get().getDependencies(e).contains(self.ref()));
             };
 
             var initialCategory = selectedCategory.get();

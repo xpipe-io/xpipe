@@ -129,39 +129,14 @@ public abstract class GroupIdentityStore extends IdentityStore {
                 && available.stream().allMatch(ref -> DataStorage.get().isInSyncedIdentities(ref.get()));
     }
 
+    // Not limited to the available identities, as those depend on the validity,
+    // which in turn is determined by the dependency cycle check
     @Override
     public List<DataStoreEntryRef<?>> getDependencies() {
-        return getAvailableIdentities().stream()
-                .<DataStoreEntryRef<?>>map(DataStoreEntryRef::asNeeded)
+        return getIdentityUuids().stream()
+                .map(uuid -> DataStorage.get().getStoreEntryIfPresent(uuid))
+                .flatMap(Optional::stream)
+                .<DataStoreEntryRef<?>>map(e -> e.ref())
                 .toList();
-    }
-
-    protected void checkNoSelfReference() throws ValidationException {
-        // An incomplete entry is not available to its parents, which breaks the delegation loop
-        if (hasSelfEntry() && containsIdentity(getSelfEntry().getUuid(), new HashSet<>())) {
-            throw new ValidationException("Identity contains itself");
-        }
-    }
-
-    // Follows the raw uuids instead of the available identities, as those depend on the validity that this determines
-    private boolean containsIdentity(UUID uuid, Set<UUID> visited) {
-        for (var child : getIdentityUuids()) {
-            if (child.equals(uuid)) {
-                return true;
-            }
-
-            if (!visited.add(child)) {
-                continue;
-            }
-
-            var store = DataStorage.get()
-                    .getStoreEntryIfPresent(child)
-                    .map(e -> e.getStore())
-                    .orElse(null);
-            if (store instanceof GroupIdentityStore g && g.containsIdentity(uuid, visited)) {
-                return true;
-            }
-        }
-        return false;
     }
 }

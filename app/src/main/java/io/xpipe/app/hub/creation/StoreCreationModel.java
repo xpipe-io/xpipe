@@ -338,9 +338,6 @@ public class StoreCreationModel {
             } catch (Throwable ex) {
                 if (ex instanceof ValidationException) {
                     ErrorEventFactory.expected(ex);
-                } else if (ex instanceof StackOverflowError) {
-                    // Cycles in connection graphs can fail hard but are expected
-                    ErrorEventFactory.expected(ex);
                 }
 
                 var event = ErrorEventFactory.fromThrowable(ex);
@@ -364,6 +361,8 @@ public class StoreCreationModel {
             return;
         }
 
+        // The validated entry has a different uuid than the existing entry that it is applied to
+        DataStorage.get().checkNoDependencyCycle(s, currentEntry, existingEntry);
         s.checkComplete();
 
         if (s instanceof ShellStore ss) {
@@ -387,8 +386,20 @@ public class StoreCreationModel {
         return disable;
     }
 
-    void commit(boolean validated) {
-        commit(entry.getValue(), validated);
+    boolean commit(boolean validated) {
+        var committedEntry = entry.getValue();
+        // This can be called without any prior validation, e.g. when skipping it
+        if (committedEntry != null) {
+            try {
+                DataStorage.get().checkNoDependencyCycle(committedEntry.getStore(), committedEntry, existingEntry);
+            } catch (ValidationException ex) {
+                ErrorEventFactory.fromThrowable(ex).expected().handle();
+                return false;
+            }
+        }
+
+        commit(committedEntry, validated);
+        return true;
     }
 
     private void commit(DataStoreEntry committedEntry, boolean validated) {

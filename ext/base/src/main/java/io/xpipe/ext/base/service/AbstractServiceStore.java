@@ -114,7 +114,7 @@ public abstract class AbstractServiceStore
             return false;
         }
 
-        if (!getHost().getStore().isComplete()) {
+        if (!getHost().get().getValidity().isUsable()) {
             return false;
         }
 
@@ -154,7 +154,7 @@ public abstract class AbstractServiceStore
                 return null;
             }
 
-            if (!getHost().getStore().isComplete()) {
+            if (!getHost().get().getValidity().isUsable()) {
                 return null;
             }
 

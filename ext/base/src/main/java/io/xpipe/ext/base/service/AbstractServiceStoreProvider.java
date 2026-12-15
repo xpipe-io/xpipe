@@ -41,7 +41,7 @@ public abstract class AbstractServiceStoreProvider implements SingletonSessionSt
                 return false;
             }
 
-            if (!abs.getHost().getStore().isComplete()) {
+            if (!abs.getHost().get().getValidity().isUsable()) {
                 return false;
             }
 

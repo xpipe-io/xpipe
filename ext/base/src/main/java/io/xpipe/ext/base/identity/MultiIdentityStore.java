@@ -92,7 +92,6 @@ public class MultiIdentityStore extends GroupIdentityStore implements StatefulDa
 
     @Override
     public void checkComplete() throws ValidationException {
-        checkNoSelfReference();
         Validators.nonNull(getSelected().orElse(null));
     }
 

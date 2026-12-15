@@ -285,8 +285,9 @@ public class StoreCreationDialog {
             modal.addButton(new ModalButton(
                             "saveAs",
                             () -> {
-                                model.commit(false);
-                                modal.close();
+                                if (model.commit(false)) {
+                                    modal.close();
+                                }
                             },
                             false,
                             false)
@@ -312,8 +313,9 @@ public class StoreCreationDialog {
                                     return;
                                 }
 
-                                model.commit(false);
-                                modal.close();
+                                if (model.commit(false)) {
+                                    modal.close();
+                                }
                             },
                             false,
                             false))

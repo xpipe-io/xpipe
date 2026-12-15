@@ -40,6 +40,11 @@ public class DataStoreEntryRef<T extends DataStore> {
             return;
         }
 
+        // Checking the store of an entry on a cycle would recurse endlessly
+        if (DataStorage.get() != null) {
+            DataStorage.get().checkNoDependencyCycle(entry);
+        }
+
         try {
             store.checkComplete();
         } catch (ValidationException e) {

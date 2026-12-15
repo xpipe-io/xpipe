@@ -8,6 +8,7 @@ import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.hub.category.StoreCategoryWrapper;
 import io.xpipe.app.hub.creation.StoreChoiceComp;
 import io.xpipe.app.platform.LabelGraphic;
+import io.xpipe.app.storage.DataStoreEntry;
 import io.xpipe.app.storage.DataStoreEntryRef;
 import io.xpipe.app.store.DataStore;
 import io.xpipe.app.store.DataStoreCreationCategory;
@@ -25,6 +26,7 @@ import java.util.function.Predicate;
 
 public class StoreListChoiceComp<T extends DataStore> extends SimpleRegionBuilder {
 
+    private final DataStoreEntry self;
     protected final ListProperty<DataStoreEntryRef<T>> selectedList;
     private final Class<T> storeClass;
     private final Predicate<DataStoreEntryRef<T>> applicableCheck;
@@ -35,11 +37,13 @@ public class StoreListChoiceComp<T extends DataStore> extends SimpleRegionBuilde
     private boolean reorderable = true;
 
     public StoreListChoiceComp(
+            DataStoreEntry self,
             ListProperty<DataStoreEntryRef<T>> selectedList,
             Class<T> storeClass,
             Predicate<DataStoreEntryRef<T>> applicableCheck,
             StoreCategoryWrapper initialCategory,
             DataStoreCreationCategory creationCategory) {
+        this.self = self;
         this.selectedList = selectedList;
         this.storeClass = storeClass;
         this.applicableCheck = applicableCheck;
@@ -155,7 +159,7 @@ public class StoreListChoiceComp<T extends DataStore> extends SimpleRegionBuilde
                 .apply(struc -> struc.setMinHeight(0))
                 .applyStructure(struc -> struc.getContent().setSpacing(5));
         var selected = new SimpleObjectProperty<DataStoreEntryRef<T>>();
-        var add = new StoreChoiceComp<>(null, selected, storeClass, applicableCheck, initialCategory, creationCategory);
+        var add = new StoreChoiceComp<>(self, selected, storeClass, applicableCheck, initialCategory, creationCategory);
         add.setEditable(false);
         selected.addListener((observable, oldValue, newValue) -> {
             if (newValue != null) {
