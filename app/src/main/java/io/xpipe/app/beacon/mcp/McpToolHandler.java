@@ -164,6 +164,17 @@ public interface McpToolHandler
             if (path == null) {
                 throw new BeaconClientException("Invalid argument for key " + key);
             }
+
+            var dumbMode = sc.getShellDialect().getDumbMode();
+            if (!dumbMode.supportsAnyPossibleInteraction()) {
+                try {
+                    dumbMode.throwIfUnsupported();
+                } catch (UnsupportedOperationException e) {
+                    throw new BeaconClientException(e.getMessage());
+                }
+                throw new BeaconClientException("The shell of this system does not support file paths");
+            }
+
             path = path.resolveTildeHome(sc.view().userHome());
             // Local file operations don't run in the shell, so a relative path would otherwise be resolved against
             // the working directory of XPipe instead of the one of the shell session, which commands use

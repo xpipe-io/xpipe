@@ -102,7 +102,18 @@ public class HermesAgent extends McpCliAgent {
         // Commands can run for an arbitrary amount of time and there is no value to disable the timeout
         var servers = "{%s: {url: %s, timeout: 31536000, headers: {%s: '${XPIPE_MCP_SESSION}'}}}"
                 .formatted(getMcpServerName(configuration), getMcpUrl(), AppMcpServer.APPROVED_SESSION_HEADER);
-        setProfileConfig(sc, profile, "mcp_servers", servers);
+        // Replacing the section of a cloned profile that already has MCP servers is refused without the force flag,
+        // which older versions don't have
+        var replaced = sc.command(CommandBuilder.of()
+                        .add(getExecutable(), "-p", profile, "config", "set", "mcp_servers")
+                        .addLiteral(servers))
+                .executeAndCheck();
+        if (!replaced) {
+            sc.command(CommandBuilder.of()
+                            .add(getExecutable(), "-p", profile, "config", "set", "--force", "mcp_servers")
+                            .addLiteral(servers))
+                    .execute();
+        }
         // The reload is started automatically on launch and would otherwise ask for confirmation
         setProfileConfig(sc, profile, "approvals.mcp_reload_confirm", "false");
         // The AGENTS.md file contains the MCP server instructions. For models with small context windows, context
