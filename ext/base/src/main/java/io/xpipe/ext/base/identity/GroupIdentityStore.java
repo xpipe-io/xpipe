@@ -79,11 +79,25 @@ public abstract class GroupIdentityStore extends IdentityStore {
         return identities.size() == inaccessibleCount + notFoundCount;
     }
 
-    // A scope combined from the identities can contain principals that the writing user can't encrypt for,
-    // which would then lock everyone else out
+    // Accessible to everyone who can access at least one of the identities.
+    // Requiring access to all of them could result in a scope that nobody can access
     @Override
     public DataStoreAccessScope getAccessScope() {
-        return DataStoreAccessScope.encryption();
+        // The scopes of the identities would resolve endlessly on a cycle
+        if (hasSelfEntry() && DataStorage.get().hasDependencyCycle(this, getSelfEntry())) {
+            return DataStoreAccessScope.encryption();
+        }
+
+        // A missing identity might be a local identity of another user, for which the scope would be unrestricted.
+        // Everyone has to arrive at the same scope
+        var scopes = getIdentityUuids().stream()
+                .map(uuid -> DataStorage.get()
+                        .getStoreEntryIfPresent(uuid)
+                        .or(() -> DataStorage.get().getInaccessibleEntry(uuid))
+                        .map(entry -> entry.getAccessScope())
+                        .orElse(DataStoreAccessScope.encryption()))
+                .toList();
+        return DataStoreAccessScope.union(scopes);
     }
 
     protected Optional<DataStoreEntryRef<IdentityStore>> getIfAvailable(UUID uuid) {
