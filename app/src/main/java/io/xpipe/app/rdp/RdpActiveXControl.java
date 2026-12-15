@@ -113,6 +113,14 @@ final class RdpActiveXControl {
             putExtendedProperty("RequestUseNewOutputPresenter", new Variant.VARIANT(true));
         }
 
+        if (window == null && !s.isRemoteApp()) {
+            // By default, the control only sends Windows key combinations to the server in full screen, which a
+            // docked session never is. The keyboardhook option still overrides this
+            try (var secured = dispatch.newestChild("SecuredSettings", 3, 2)) {
+                secured.put("KeyboardHookMode", 1);
+            }
+        }
+
         try (var advanced = dispatch.newestChild("AdvancedSettings", 9, 1)) {
             advanced.put("RDPPort", s.getPort());
             advanced.put("EnableCredSspSupport", true);

@@ -1,5 +1,6 @@
 package io.xpipe.app.rdp;
 
+import io.xpipe.app.comp.base.ChoiceComp;
 import io.xpipe.app.core.AppDisplayScale;
 import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.issue.ErrorEventFactory;
@@ -11,6 +12,7 @@ import com.sun.jna.platform.win32.User32;
 import com.sun.jna.platform.win32.WinUser;
 import javafx.beans.property.Property;
 import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.property.SimpleObjectProperty;
 
 import lombok.Builder;
 import lombok.Getter;
@@ -32,19 +34,19 @@ public abstract class MicrosoftRdpClient implements ExternalRdpClient {
 
     @SuppressWarnings("unused")
     static <T extends MicrosoftRdpClient> OptionsBuilder createSharedOptions(Property<T> property) {
-        var dock = new SimpleBooleanProperty(property.getValue().isDock());
+        var displayMode = new SimpleObjectProperty<>(property.getValue().getDisplayMode());
         var useSystemDisplayScale =
                 new SimpleBooleanProperty(property.getValue().isUseSystemDisplayScale());
 
         return new OptionsBuilder()
-                .nameAndDescription("rdpDock")
-                .addToggle(dock)
+                .nameAndDescription("rdpDisplayMode")
+                .addComp(ChoiceComp.ofTranslatable(displayMode, RdpDisplayMode.getClientModes(), false), displayMode)
                 .nameAndDescription("rdpUseSystemDisplayScale")
                 .addToggle(useSystemDisplayScale)
                 .bind(
                         () -> {
                             MicrosoftRdpClientBuilder<T, ?> b = LombokHelper.toBuilder(property.getValue());
-                            return b.dock(dock.get())
+                            return b.displayMode(displayMode.get())
                                     .useSystemDisplayScale(useSystemDisplayScale.get())
                                     .build();
                         },
@@ -55,7 +57,7 @@ public abstract class MicrosoftRdpClient implements ExternalRdpClient {
     private static final Map<String, CompletableFuture<RdpActiveXHost>> REMOTE_APP_HOSTS = new HashMap<>();
 
     @Builder.Default
-    private final boolean dock = true;
+    private final RdpDisplayMode displayMode = RdpDisplayMode.TAB;
 
     private final boolean useSystemDisplayScale;
 
@@ -95,9 +97,12 @@ public abstract class MicrosoftRdpClient implements ExternalRdpClient {
     }
 
     private void launchDesktop(RdpLaunchConfig configuration) throws Exception {
+        var mode = configuration.getDisplayMode() != null && configuration.getDisplayMode() != RdpDisplayMode.DEFAULT
+                ? configuration.getDisplayMode()
+                : displayMode;
         // A docked window can't be full screen
-        if (!dock || hasConfigValue(configuration, "screen mode id", "2")) {
-            launchStandalone(configuration);
+        if (mode != RdpDisplayMode.TAB || hasConfigValue(configuration, "screen mode id", "2")) {
+            launchStandalone(configuration, mode);
             return;
         }
 
@@ -119,16 +124,26 @@ public abstract class MicrosoftRdpClient implements ExternalRdpClient {
                 new RdpActiveXWindowProcess(host, useSystemDisplayScale));
     }
 
-    private void launchStandalone(RdpLaunchConfig configuration) throws Exception {
+    private void launchStandalone(RdpLaunchConfig configuration, RdpDisplayMode mode) throws Exception {
         var mainWindow = NativeWinWindowControl.MAIN_WINDOW;
-        var fullScreen = hasConfigValue(configuration, "screen mode id", "2");
+        // The RDP options take precedence over the display mode
+        var screenMode = getConfigValue(configuration, "screen mode id");
+        if (screenMode == null && (mode == RdpDisplayMode.FULL_SCREEN || mode == RdpDisplayMode.MULTI_MONITOR)) {
+            screenMode = "2";
+        }
+        var state = RdpActiveXWindowState.load();
+        var fullScreen = screenMode != null ? screenMode.strip().equals("2") : state != null && state.isFullScreen();
         // Like with mstsc, multiple monitors are only used in full screen
-        var multimon = fullScreen && hasConfigValue(configuration, "use multimon", "1");
+        var multimon = fullScreen
+                && (getConfigValue(configuration, "use multimon") != null
+                        ? hasConfigValue(configuration, "use multimon", "1")
+                        : mode == RdpDisplayMode.MULTI_MONITOR);
         var window = RdpActiveXWindowSettings.builder()
                 .title(configuration.getTitle())
                 .placementWindow(mainWindow != null ? mainWindow.getWindowHandle() : null)
                 .followDpi(useSystemDisplayScale)
                 .fullScreen(fullScreen)
+                .storeFullScreen(screenMode == null)
                 .multimon(multimon)
                 .selectedMonitors(multimon ? getSelectedMonitors(configuration) : List.of())
                 .build();
@@ -297,6 +312,11 @@ public abstract class MicrosoftRdpClient implements ExternalRdpClient {
 
     @Override
     public boolean supportsRemoteApps() {
+        return true;
+    }
+
+    @Override
+    public boolean supportsDisplayModes() {
         return true;
     }
 

@@ -22,6 +22,29 @@ final class RdpActiveXMonitors {
         return getInfo(window).rcWork;
     }
 
+    // Null if the bounds are not on any screen
+    static WinDef.RECT getScreenBounds(WinDef.RECT bounds) {
+        var info = getInfo(bounds);
+        return info != null ? info.rcMonitor : null;
+    }
+
+    // Null if the bounds are not on any screen
+    static WinDef.RECT getWorkArea(WinDef.RECT bounds) {
+        var info = getInfo(bounds);
+        return info != null ? info.rcWork : null;
+    }
+
+    private static WinUser.MONITORINFO getInfo(WinDef.RECT bounds) {
+        var monitor = User32.INSTANCE.MonitorFromRect(bounds, WinUser.MONITOR_DEFAULTTONULL);
+        if (monitor == null) {
+            return null;
+        }
+
+        var info = new WinUser.MONITORINFO();
+        User32.INSTANCE.GetMonitorInfo(monitor, info);
+        return info;
+    }
+
     private static WinUser.MONITORINFO getInfo(WinDef.HWND window) {
         var info = new WinUser.MONITORINFO();
         User32.INSTANCE.GetMonitorInfo(

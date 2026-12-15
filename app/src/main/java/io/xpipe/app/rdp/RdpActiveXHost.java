@@ -30,6 +30,8 @@ public final class RdpActiveXHost {
     private static final int WM_TIMER = 0x0113;
     private static final int WM_APP = 0x8000;
     private static final int WM_DPICHANGED = 0x02E0;
+    private static final int WM_EXITSIZEMOVE = 0x0232;
+    private static final int WM_MOVE = 0x0003;
 
     private static final String HOST_CLASS = "XPipeRdpActiveXHost";
 
@@ -324,6 +326,7 @@ public final class RdpActiveXHost {
 
         session.setFullScreen(value);
         layout();
+        standalone.saveState();
     }
 
     // Null if the window is not a standalone one
@@ -418,6 +421,17 @@ public final class RdpActiveXHost {
                         return new WinDef.LRESULT(0);
                     }
                 }
+                // Not only when the window closes, as that does not happen for the ones that are open on exit
+                case WM_EXITSIZEMOVE -> {
+                    if (host.standalone != null) {
+                        host.standalone.saveState();
+                    }
+                }
+                case WM_MOVE -> {
+                    if (host.standalone != null) {
+                        host.standalone.onMoved();
+                    }
+                }
                 case WM_SETFOCUS -> {
                     User32.INSTANCE.SetFocus(host.axWindow);
                     return new WinDef.LRESULT(0);
@@ -432,6 +446,9 @@ public final class RdpActiveXHost {
                     return new WinDef.LRESULT(0);
                 }
                 case WinUser.WM_DESTROY -> {
+                    if (host.standalone != null) {
+                        host.standalone.saveState();
+                    }
                     // Destroying the parent window destroys this one without a prior WM_CLOSE
                     host.disconnect();
                     host.closed = true;

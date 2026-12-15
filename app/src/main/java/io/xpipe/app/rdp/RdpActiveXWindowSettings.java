@@ -20,6 +20,10 @@ public class RdpActiveXWindowSettings {
 
     boolean fullScreen;
 
+    // Whether the full screen state of the window is remembered for the next windows. Not the case if the connection
+    // sets it explicitly
+    boolean storeFullScreen;
+
     // The session uses multiple screens, which the window covers in full screen. Only applies if it starts in full
     // screen
     boolean multimon;

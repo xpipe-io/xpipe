@@ -24,6 +24,8 @@ public class RdpLaunchConfig {
     String baseUsername;
     SecretValue password;
     RdpLaunchConfigGateway gateway;
+    // Null to use the one of the client
+    RdpDisplayMode displayMode;
 
     // IPv6 addresses need brackets so that their colons are not mistaken for the port separator
     public String getBracketedHost() {

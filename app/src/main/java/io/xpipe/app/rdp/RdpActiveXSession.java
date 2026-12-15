@@ -330,7 +330,7 @@ final class RdpActiveXSession implements RdpActiveXEvents.Listener {
             TrackEvent.trace(
                     "RDP session resolution update failed (attempt " + resizeFailures + "): " + t + code);
             if (resizeFailures < MAX_RESIZE_FAILURES) {
-                scheduleResize(2000);
+                scheduleResize(4000);
             } else if (!resizeFailureReported) {
                 resizeFailureReported = true;
                 RdpActiveXHost.report(ErrorEventFactory.fromThrowable(
