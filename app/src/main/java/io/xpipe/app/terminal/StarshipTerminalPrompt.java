@@ -15,6 +15,7 @@ import lombok.ToString;
 import lombok.experimental.SuperBuilder;
 import lombok.extern.jackson.Jacksonized;
 
+import java.io.IOException;
 import java.nio.file.FileSystems;
 import java.util.ArrayList;
 import java.util.List;
@@ -158,8 +159,16 @@ public class StarshipTerminalPrompt extends ConfigFileTerminalPrompt {
                 sc.view().transferLocalFile(exeFile, dir.join("starship.exe"));
             }
         } else {
-            sc.command("curl -sS https://starship.rs/install.sh | sh /dev/stdin -y --bin-dir \"" + dir + "\"")
-                    .execute();
+            var out = sc.command(
+                            "curl -sS --connect-timeout 10 https://starship.rs/install.sh | sh /dev/stdin -y --bin-dir \""
+                                    + dir + "\"")
+                    .readStdoutAndStderr();
+            // The exit code is the one of sh, which also succeeds if curl failed and passed it an empty script
+            if (!sc.view().fileExists(dir.join("starship"))) {
+                var err = out[1].strip();
+                throw ErrorEventFactory.expected(
+                        new IOException("Starship installation failed" + (!err.isEmpty() ? ": " + err : "")));
+            }
         }
     }
 

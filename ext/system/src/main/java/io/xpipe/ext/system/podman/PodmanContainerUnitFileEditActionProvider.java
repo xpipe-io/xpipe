@@ -7,9 +7,11 @@ import io.xpipe.app.hub.action.HubLeafProvider;
 import io.xpipe.app.hub.action.StoreAction;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.platform.LabelGraphic;
+import io.xpipe.app.process.SystemState;
 import io.xpipe.app.storage.DataStoreEntryRef;
 import io.xpipe.app.util.FileOpener;
 import io.xpipe.app.util.FilePath;
+import io.xpipe.app.util.OsType;
 
 import javafx.beans.value.ObservableValue;
 
@@ -40,7 +42,10 @@ public class PodmanContainerUnitFileEditActionProvider implements HubLeafProvide
 
     @Override
     public boolean isApplicable(DataStoreEntryRef<PodmanContainerStore> o) {
-        return o.getStore().getState().getSystemdUnit() != null;
+        var host = o.getStore().getCmd().getStore().getHost();
+        return o.getStore().getState().getSystemdUnit() != null
+                && host.get().getStorePersistentState() instanceof SystemState s
+                && s.getOsType() == OsType.LINUX;
     }
 
     @Override
@@ -74,8 +79,22 @@ public class PodmanContainerUnitFileEditActionProvider implements HubLeafProvide
             }
             var file = FilePath.of(path);
             var elevate = !userUnit && !sc.view().isRoot();
-            FileOpener.openString(file.getFileName(), file.getFileName(), sc.view().readTextFile(file), s -> {
+            var key = host.get().getUuid() + ":" + file;
+            String content;
+            if (elevate) {
+                try (var elevated = ProcModuleProvider.get()
+                        .elevated(host)
+                        .getStore()
+                        .standaloneControl()
+                        .start()) {
+                    content = elevated.view().readTextFile(file);
+                }
+            } else {
+                content = sc.view().readTextFile(file);
+            }
+            FileOpener.openString(file.getFileName(), key, content, s -> {
                 try {
+                    var session = host.getStore().getOrStartSession();
                     if (elevate) {
                         try (var elevated = ProcModuleProvider.get()
                                 .elevated(host)
@@ -85,9 +104,12 @@ public class PodmanContainerUnitFileEditActionProvider implements HubLeafProvide
                             elevated.view().writeTextFile(file, s);
                         }
                     } else {
-                        sc.view().writeTextFile(file, s);
+                        session.view().writeTextFile(file, s);
                     }
-                    view.systemctl(userUnit, b -> b.add("daemon-reload")).execute();
+                    ref.getStore()
+                            .commandView(session)
+                            .systemctl(userUnit, b -> b.add("daemon-reload"))
+                            .execute();
                 } catch (Exception e) {
                     ErrorEventFactory.fromThrowable(e).handle();
                 }

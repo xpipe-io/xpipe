@@ -48,7 +48,8 @@ public class PodmanCmdStoreProvider implements DataStoreProvider {
         }
 
         var v = Boolean.TRUE.equals(state.getRunning())
-                ? (state.getServerName() != null ? state.getServerName() : "Podman") + " v" + state.getVersion()
+                ? (state.getServerName() != null ? state.getServerName() : "Podman")
+                        + (state.getVersion() != null ? " v" + state.getVersion() : "")
                 : null;
         return StoreEntryInformation.of(StoreEntryBadge.ofSuccess(v));
     }

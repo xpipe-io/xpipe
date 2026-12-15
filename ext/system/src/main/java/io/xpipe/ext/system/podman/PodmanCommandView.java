@@ -70,8 +70,8 @@ public class PodmanCommandView extends CommandViewBase {
                 .executeAndCheck();
     }
 
-    public String version() throws Exception {
-        return build(commandBuilder -> commandBuilder.add("version")).readStdoutOrThrow();
+    public Optional<String> version() throws Exception {
+        return build(commandBuilder -> commandBuilder.add("version")).readStdoutIfPossible();
     }
 
     public boolean isDaemonRunning() throws Exception {
@@ -177,10 +177,6 @@ public class PodmanCommandView extends CommandViewBase {
         }
 
         public List<ContainerEntry> listContainersAndStates() throws Exception {
-            if (!PodmanCommandView.this.isDaemonRunning()) {
-                throw new IllegalStateException("Podman daemon is not running");
-            }
-
             try (var c = build(commandBuilder ->
                             commandBuilder.add("ls", "-a").addQuotedKeyValue("--format", "{{.Names}};{{.Image}};{{.Status}}"))
                     .start()) {
@@ -222,14 +218,12 @@ public class PodmanCommandView extends CommandViewBase {
             return CommandBuilder.of().add("podman", "container", "exec", terminal ? "-it" : "-i");
         }
 
-        public void start(String container) throws Exception {
-            build(commandBuilder -> commandBuilder.add("start").addQuoted(container))
-                    .execute();
+        public void start(String container, String service) throws Exception {
+            runUnitOrContainerAction("start", container, service);
         }
 
-        public void stop(String container) throws Exception {
-            build(commandBuilder -> commandBuilder.add("stop").addQuoted(container))
-                    .execute();
+        public void stop(String container, String service) throws Exception {
+            runUnitOrContainerAction("stop", container, service);
         }
 
         public void kill(String container) throws Exception {
@@ -238,25 +232,54 @@ public class PodmanCommandView extends CommandViewBase {
         }
 
         public void restart(String container, String service) throws Exception {
-            if (shellControl.getOsType() == OsType.LINUX && service != null) {
-                var userUnit = isUserUnit(service);
-                systemctl(userUnit, b -> b.add("restart").addQuoted(service)).execute();
+            runUnitOrContainerAction("restart", container, service);
+        }
+
+        // Going through the unit keeps systemd from restarting a stopped container
+        // and allows starting containers that were removed on stop
+        private void runUnitOrContainerAction(String action, String container, String service) throws Exception {
+            var userUnit = findLoadedUnitScope(service);
+            if (userUnit.isPresent()) {
+                systemctl(userUnit.get(), b -> b.add(action).addQuoted(service)).execute();
                 return;
             }
 
-            build(commandBuilder -> commandBuilder.add("restart").addQuoted(container))
+            build(commandBuilder -> commandBuilder.add(action).addQuoted(container))
                     .execute();
+        }
+
+        // The label can outlive its unit, e.g. if the unit file was removed without recreating the container
+        private Optional<Boolean> findLoadedUnitScope(String service) throws Exception {
+            if (shellControl.getOsType() != OsType.LINUX || service == null) {
+                return Optional.empty();
+            }
+
+            // The system instance is queried first as it does not require a user bus
+            for (var userUnit : List.of(false, true)) {
+                if (isUnitLoaded(userUnit, service)) {
+                    return Optional.of(userUnit);
+                }
+            }
+            return Optional.empty();
         }
 
         // The system instance is queried first as it does not require a user bus, which is often missing in SSH
         // sessions. System units can also run rootless containers via User=
         public boolean isUserUnit(String service) throws Exception {
-            var systemLoadState = queryUnitProperty(false, service, "LoadState");
-            if (systemLoadState.map(s -> s.equals("loaded")).orElse(false)) {
+            if (isUnitLoaded(false, service)) {
                 return false;
             }
 
-            return !shellControl.view().isRoot();
+            if (!shellControl.view().isRoot()) {
+                return true;
+            }
+
+            return isUnitLoaded(true, service);
+        }
+
+        private boolean isUnitLoaded(boolean userUnit, String service) throws Exception {
+            var loadState = queryUnitProperty(userUnit, service, "LoadState");
+            return loadState.map(s -> s.equals("loaded")).orElse(false);
         }
 
         public Optional<String> queryUnitProperty(boolean userUnit, String service, String property)

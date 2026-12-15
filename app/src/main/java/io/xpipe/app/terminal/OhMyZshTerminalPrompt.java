@@ -138,7 +138,7 @@ public class OhMyZshTerminalPrompt extends ConfigFileTerminalPrompt {
         var zdotDir = ShellTemp.getSubDirectory(sc, "oh-my-zsh-zdotdir");
         try {
             sc.command("KEEP_ZSHRC=yes ZDOTDIR=\"" + zdotDir + "\" ZSH=\"" + configDir
-                            + "\" sh -c \"$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)\" \"\" --unattended")
+                            + "\" sh -c \"$(curl -fsSL --connect-timeout 10 https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)\" \"\" --unattended")
                     .execute();
         } finally {
             sc.view().deleteDirectory(zdotDir);
