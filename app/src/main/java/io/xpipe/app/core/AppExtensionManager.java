@@ -143,11 +143,11 @@ public class AppExtensionManager {
                         var sourceVersion = AppVersion.parse(sv)
                                 .orElseThrow(() -> new IllegalArgumentException("Invalid source version: " + sv));
                         if (!installVersion.equals(sourceVersion)) {
-                            throw new IllegalStateException("Incompatible development version. Source: " + sv
+                            throw ErrorEventFactory.expected(new ExtensionException("Incompatible development version. Source: " + sv
                                     + ", Installation: "
                                     + iv
                                     + "\n\nPlease try to check out the matching release version in the repository. See https://github"
-                                    + ".com/xpipe-io/xpipe/blob/master/CONTRIBUTING.md#development-setup");
+                                    + ".com/xpipe-io/xpipe/blob/master/CONTRIBUTING.md#development-setup"));
                         }
                     }
 
@@ -166,6 +166,9 @@ public class AppExtensionManager {
                     TrackEvent.info("Loaded extension " + name + " from module " + basePath);
                     return found;
                 }
+            } catch (ExtensionException e) {
+                // Fail the startup instead of reporting a missing module afterward
+                throw e;
             } catch (Throwable t) {
                 ErrorEventFactory.fromThrowable(t).handle();
             }
