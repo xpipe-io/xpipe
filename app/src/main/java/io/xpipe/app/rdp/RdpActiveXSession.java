@@ -141,6 +141,10 @@ final class RdpActiveXSession implements RdpActiveXEvents.Listener {
         }
     }
 
+    boolean isControlFullScreen() {
+        return controlFullScreen;
+    }
+
     boolean isFixedResolution() {
         return fixedResolution;
     }
@@ -212,12 +216,14 @@ final class RdpActiveXSession implements RdpActiveXEvents.Listener {
     @Override
     public void onEnterFullScreen() {
         controlFullScreen = host.getWindowSettings() == null;
+        host.setUndocked(controlFullScreen);
         onResize();
     }
 
     @Override
     public void onLeaveFullScreen() {
         controlFullScreen = false;
+        host.setUndocked(false);
         host.redraw();
         onResize();
     }

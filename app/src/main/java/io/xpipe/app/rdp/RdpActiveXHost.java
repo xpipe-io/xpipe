@@ -3,6 +3,7 @@ package io.xpipe.app.rdp;
 import io.xpipe.app.core.AppDisplayScale;
 import io.xpipe.app.issue.ErrorEvent;
 import io.xpipe.app.issue.ErrorEventFactory;
+import io.xpipe.app.util.Rect;
 import io.xpipe.app.util.ThreadHelper;
 import io.xpipe.app.util.User32Ex;
 
@@ -74,6 +75,11 @@ public final class RdpActiveXHost {
     private volatile boolean loggedIn;
 
     private volatile boolean abandoned;
+
+    private volatile WinDef.HWND dockParent;
+    private volatile Rect screenBounds;
+    private volatile boolean visible;
+    private volatile boolean undocked;
 
     @Setter
     private volatile Runnable loginListener;
@@ -165,7 +171,17 @@ public final class RdpActiveXHost {
     }
 
     public void focus() {
-        post(() -> User32.INSTANCE.SetFocus(axWindow));
+        post(() -> {
+            if (!isControlFullScreen()) {
+                User32.INSTANCE.SetFocus(axWindow);
+            }
+        });
+    }
+
+    // The session is shown in the full screen window of the control then. Focusing the container would activate the
+    // dock window, which the control answers by activating its full screen window again
+    private boolean isControlFullScreen() {
+        return session != null && session.isControlFullScreen();
     }
 
     public void close() {
@@ -176,7 +192,8 @@ public final class RdpActiveXHost {
     }
 
     public void attach(WinDef.HWND parent) {
-        if (parent.equals(User32.INSTANCE.GetAncestor(window, WinUser.GA_PARENT))) {
+        dockParent = parent;
+        if (undocked || parent.equals(User32.INSTANCE.GetAncestor(window, WinUser.GA_PARENT))) {
             return;
         }
 
@@ -193,7 +210,37 @@ public final class RdpActiveXHost {
         User32.INSTANCE.SetParent(window, parent);
     }
 
+    // The control opens its dialogs, e.g. the connection info, for the top level window of its container, even while
+    // the session is shown in its own full screen window. That would bring the dock window in front of the session, so
+    // the container leaves the dock for that time
+    void setUndocked(boolean value) {
+        if (standalone != null || value == undocked) {
+            return;
+        }
+
+        undocked = value;
+        if (value) {
+            User32.INSTANCE.ShowWindow(window, WinUser.SW_HIDE);
+            User32.INSTANCE.SetParent(window, null);
+            var style = User32.INSTANCE.GetWindowLong(window, User32.GWL_STYLE);
+            User32.INSTANCE.SetWindowLong(window, User32.GWL_STYLE, (style & ~WinUser.WS_CHILD) | WinUser.WS_POPUP);
+        } else if (dockParent != null) {
+            attach(dockParent);
+        }
+
+        // The coordinates are kept when the parent changes, but are relative to another origin then. The window also
+        // has to stay on its screen, as the session gets the size of that one in full screen
+        var bounds = screenBounds;
+        if (bounds != null) {
+            setScreenBounds(bounds.getX(), bounds.getY(), bounds.getW(), bounds.getH());
+        }
+        if (!value && visible) {
+            setVisible(true);
+        }
+    }
+
     public void setScreenBounds(int x, int y, int w, int h) {
+        screenBounds = new Rect(x, y, w, h);
         var point = new WinDef.POINT(x, y);
         var parent = User32.INSTANCE.GetAncestor(window, WinUser.GA_PARENT);
         if (parent != null) {
@@ -211,6 +258,11 @@ public final class RdpActiveXHost {
     }
 
     public void setVisible(boolean visible) {
+        this.visible = visible;
+        if (undocked) {
+            return;
+        }
+
         User32Ex.INSTANCE.ShowWindowAsync(window, visible ? WinUser.SW_SHOWNA : WinUser.SW_HIDE);
     }
 
@@ -453,7 +505,9 @@ public final class RdpActiveXHost {
                     }
                 }
                 case WM_SETFOCUS -> {
-                    User32.INSTANCE.SetFocus(host.axWindow);
+                    if (!host.isControlFullScreen()) {
+                        User32.INSTANCE.SetFocus(host.axWindow);
+                    }
                     return new WinDef.LRESULT(0);
                 }
                 case WM_TIMER -> {
