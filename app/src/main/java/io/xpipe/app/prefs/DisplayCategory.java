@@ -19,6 +19,15 @@ import java.util.List;
 
 public class DisplayCategory extends AppPrefsCategory {
 
+    public static OptionsBuilder sidebarLocationChoice() {
+        var prefs = AppPrefs.get();
+        return new OptionsBuilder()
+                .pref(prefs.sidebarLocation)
+                .addComp(ChoiceComp.ofTranslatable(
+                                prefs.sidebarLocation, List.of(SidebarLocation.LEFT, SidebarLocation.RIGHT), false)
+                        .maxWidth(400));
+    }
+
     @Override
     protected String getId() {
         return "display";
@@ -46,9 +55,7 @@ public class DisplayCategory extends AppPrefsCategory {
                                 prefs.uiScale)
                         .hide(new ReadOnlyBooleanWrapper(OsType.ofLocal() == OsType.MACOS
                                 || AppDistributionType.get() == AppDistributionType.WEBTOP))
-                        .pref(prefs.sidebarLocation)
-                        .addComp(ChoiceComp.ofTranslatable(prefs.sidebarLocation, List.of(SidebarLocation.RIGHT, SidebarLocation.LEFT), false)
-                                .maxWidth(400))
+                        .sub(sidebarLocationChoice())
                         .pref(prefs.useSystemFont)
                         .addToggle(prefs.useSystemFont)
                         .pref(prefs.censorMode)
