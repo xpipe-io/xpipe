@@ -103,8 +103,7 @@ public class WindowsTerminalType implements ExternalTerminalType, TrackableTermi
         }
     }
 
-    @Builder.Default
-    Variant variant = Variant.STANDARD;
+    Variant variant;
 
     @SuppressWarnings("unused")
     static WindowsTerminalType createDefault() {

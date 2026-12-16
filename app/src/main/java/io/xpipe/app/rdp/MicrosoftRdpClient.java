@@ -59,10 +59,13 @@ public abstract class MicrosoftRdpClient implements ExternalRdpClient {
     // A second connection to the same session would take it over, so further RemoteApps are started in the existing one
     private static final Map<String, CompletableFuture<RdpActiveXHost>> REMOTE_APP_HOSTS = new HashMap<>();
 
-    @Builder.Default
-    private final RdpDisplayMode displayMode = RdpDisplayMode.TAB;
+    private final RdpDisplayMode displayMode;
 
     private final boolean useSystemDisplayScale;
+
+    public RdpDisplayMode getDisplayMode() {
+        return displayMode != null ? displayMode : RdpDisplayMode.TAB;
+    }
 
     protected abstract Path getActiveXLibrary();
 
@@ -102,7 +105,7 @@ public abstract class MicrosoftRdpClient implements ExternalRdpClient {
     private void launchDesktop(RdpLaunchConfig configuration) throws Exception {
         var mode = configuration.getDisplayMode() != null && configuration.getDisplayMode() != RdpDisplayMode.DEFAULT
                 ? configuration.getDisplayMode()
-                : displayMode;
+                : getDisplayMode();
         // A docked window can't be full screen
         if (mode != RdpDisplayMode.TAB || hasConfigValue(configuration, "screen mode id", "2")) {
             launchStandalone(configuration, mode);

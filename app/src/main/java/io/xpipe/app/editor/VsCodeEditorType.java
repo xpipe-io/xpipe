@@ -105,8 +105,7 @@ public interface VsCodeEditorType extends ExternalEditorType {
     @Jacksonized
     class Windows implements ExternalEditorType.WindowsType, VsCodeEditorType {
 
-        @Builder.Default
-        Variant variant = Variant.STANDARD;
+        Variant variant;
 
         @SuppressWarnings("unused")
         static Windows createDefault() {
@@ -143,8 +142,7 @@ public interface VsCodeEditorType extends ExternalEditorType {
     @Jacksonized
     class Linux implements ExternalApplicationType.LinuxApplication, VsCodeEditorType {
 
-        @Builder.Default
-        Variant variant = Variant.STANDARD;
+        Variant variant;
 
         @SuppressWarnings("unused")
         static Linux createDefault() {
@@ -199,8 +197,7 @@ public interface VsCodeEditorType extends ExternalEditorType {
     @Jacksonized
     class MacOs implements ExternalApplicationType.MacApplication, VsCodeEditorType {
 
-        @Builder.Default
-        Variant variant = Variant.STANDARD;
+        Variant variant;
 
         @SuppressWarnings("unused")
         static MacOs createDefault() {

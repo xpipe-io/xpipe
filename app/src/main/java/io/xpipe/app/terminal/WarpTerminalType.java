@@ -122,8 +122,7 @@ public interface WarpTerminalType extends ExternalTerminalType, TrackableTermina
     @Jacksonized
     class Windows implements WarpTerminalType {
 
-        @Builder.Default
-        Variant variant = Variant.STANDARD;
+        Variant variant;
 
         @SuppressWarnings("unused")
         static Windows createDefault() {
@@ -189,8 +188,7 @@ public interface WarpTerminalType extends ExternalTerminalType, TrackableTermina
     @Jacksonized
     class Linux implements WarpTerminalType {
 
-        @Builder.Default
-        Variant variant = Variant.STANDARD;
+        Variant variant;
 
         @SuppressWarnings("unused")
         static Linux createDefault() {
@@ -240,8 +238,7 @@ public interface WarpTerminalType extends ExternalTerminalType, TrackableTermina
     @Jacksonized
     class MacOs implements ExternalApplicationType.MacApplication, WarpTerminalType {
 
-        @Builder.Default
-        Variant variant = Variant.STANDARD;
+        Variant variant;
 
         @SuppressWarnings("unused")
         static MacOs createDefault() {
