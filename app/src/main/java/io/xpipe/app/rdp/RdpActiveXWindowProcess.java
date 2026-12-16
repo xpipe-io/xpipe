@@ -37,6 +37,16 @@ public class RdpActiveXWindowProcess extends ControllableWindowProcess {
     }
 
     @Override
+    public boolean supportsFullScreen() {
+        return true;
+    }
+
+    @Override
+    public void enterFullScreen() {
+        host.enterFullScreen();
+    }
+
+    @Override
     public boolean isRunning() {
         return !host.isClosed();
     }

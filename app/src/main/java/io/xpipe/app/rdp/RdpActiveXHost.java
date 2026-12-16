@@ -255,11 +255,13 @@ public final class RdpActiveXHost {
             HOSTS.put(Pointer.nativeValue(host.getPointer()), this);
             window = host;
 
+            // The container fills itself white when it paints, which would cover the session until the control paints
+            // again if it did not clip its children
             axWindow = User32.INSTANCE.CreateWindowEx(
                     0,
                     "AtlAxWin",
                     null,
-                    WinUser.WS_CHILD | WinUser.WS_VISIBLE | WinUser.WS_CLIPSIBLINGS,
+                    WinUser.WS_CHILD | WinUser.WS_VISIBLE | WinUser.WS_CLIPSIBLINGS | WinUser.WS_CLIPCHILDREN,
                     0,
                     0,
                     getWidth(),
@@ -317,6 +319,18 @@ public final class RdpActiveXHost {
     // Requested from within an event of the control, which should return before its full screen state is changed
     void setFullScreen(boolean value) {
         post(() -> applyFullScreen(value));
+    }
+
+    // A docked session has no window of its own to cover the screen, so the control opens one for it. It is left again
+    // with the connection bar or the shortcut of the control
+    public void enterFullScreen() {
+        post(() -> {
+            if (standalone != null) {
+                applyFullScreen(true);
+            } else {
+                session.setFullScreen(true);
+            }
+        });
     }
 
     private void applyFullScreen(boolean value) {

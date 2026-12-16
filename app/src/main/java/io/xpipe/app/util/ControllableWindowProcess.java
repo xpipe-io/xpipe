@@ -55,6 +55,12 @@ public abstract class ControllableWindowProcess {
 
     public void updateScale(double scale) {}
 
+    public boolean supportsFullScreen() {
+        return false;
+    }
+
+    public void enterFullScreen() {}
+
     public void updateBoundsState() {
         if (!isActive()) {
             return;

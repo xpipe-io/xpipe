@@ -11,6 +11,7 @@ import io.xpipe.app.platform.LabelGraphic;
 import io.xpipe.app.platform.PlatformThread;
 
 import javafx.application.Platform;
+import javafx.beans.binding.Bindings;
 import javafx.collections.ListChangeListener;
 import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
@@ -148,6 +149,23 @@ public class RemoteDesktopDockComp extends SimpleRegionBuilder {
         buttons.getStyleClass().add("control-buttons");
         buttons.setSpacing(6);
         bar.getItems().add(buttons);
+
+        var fullScreenButton = new ButtonComp(
+                AppI18n.observable("fullScreen"), new LabelGraphic.IconGraphic("mdi2f-fullscreen"), () -> {
+                    var selected = w.getSelected().getValue();
+                    if (selected != null && selected.isExternal()) {
+                        selected.getProcess().enterFullScreen();
+                    }
+                });
+        fullScreenButton.visible(Bindings.createBooleanBinding(
+                () -> {
+                    var selected = w.getSelected().getValue();
+                    return selected != null
+                            && selected.isExternal()
+                            && selected.getProcess().supportsFullScreen();
+                },
+                w.getSelected()));
+        buttons.getChildren().add(fullScreenButton.build());
 
         var restartButton = new ButtonComp(
                 AppI18n.observable("reconnect"), new LabelGraphic.IconGraphic("mdi2r-restart"), () -> {
