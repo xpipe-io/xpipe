@@ -40,7 +40,10 @@ public abstract class MicrosoftRdpClient implements ExternalRdpClient {
 
         return new OptionsBuilder()
                 .nameAndDescription("rdpDisplayMode")
-                .addComp(ChoiceComp.ofTranslatable(displayMode, RdpDisplayMode.getClientModes(), false), displayMode)
+                .addComp(
+                        ChoiceComp.ofTranslatable(displayMode, RdpDisplayMode.getClientModes(), false)
+                                .maxWidth(600),
+                        displayMode)
                 .nameAndDescription("rdpUseSystemDisplayScale")
                 .addToggle(useSystemDisplayScale)
                 .bind(
