@@ -161,7 +161,9 @@ public class StoreSection {
                 || allChildren.getList().stream().anyMatch(storeEntrySection -> storeEntrySection.anyMatches(c));
     }
 
-    public void insertSections(List<StoreEntryWrapper> selection, int index, boolean after, boolean topLevel) {
+    public void insertSections(List<StoreEntryWrapper> all, int index, boolean after, boolean topLevel) {
+        // Entries can be removed while a drag is in progress
+        var selection = all.stream().filter(StoreViewState.get()::contains).toList();
         List<StoreSection> l = shownChildren.getList();
         if (l.isEmpty()) {
             for (StoreEntryWrapper section : selection) {
@@ -206,15 +208,11 @@ public class StoreSection {
             var w = selection.get(i);
             w.orderWithIndex(start + (i + 1) * inc);
 
-            var isChildInSelection = selection.stream()
-                    .anyMatch(other ->
-                            StoreViewState.get()
-                                    .getSectionForWrapper(other)
-                                    .orElseThrow()
-                                    .getAllChildren()
-                                    .getList()
-                                    .stream()
-                                    .anyMatch(child -> child.getWrapper().equals(w)));
+            var parent = DataStorage.get().getDefaultDisplayParent(w.getEntry());
+            var category = StoreViewState.get().getActiveCategory().getValue().getCategory();
+            var isChildInSelection = parent.isPresent()
+                    && !DataStorage.get().isRootEntry(w.getEntry(), category)
+                    && selection.stream().anyMatch(other -> other.getEntry().equals(parent.get()));
             if (!isChildInSelection) {
                 DataStorage.get().setPinToTop(w.getEntry(), topLevel);
             }
