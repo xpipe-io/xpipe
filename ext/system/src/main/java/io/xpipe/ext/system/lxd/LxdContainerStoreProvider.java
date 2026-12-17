@@ -26,9 +26,7 @@ public class LxdContainerStoreProvider implements ShellStoreProvider {
         var addr = HostAddress.of(state.getIpv4(), state.getIpv6());
         return parentInfo.append(StoreEntryInformation.of(
                 StoreEntryBadge.ofRunningState(state.getContainerState(), "Running", "Stopped"),
-                StoreEntryBadge.ofDynamicAddress(addr),
-                StoreEntryBadge.ofFailure(
-                        state.getShellMissing() != null && state.getShellMissing() ? "No shell available" : null)));
+                StoreEntryBadge.ofDynamicAddress(addr)));
     }
 
     @Override
@@ -40,7 +38,7 @@ public class LxdContainerStoreProvider implements ShellStoreProvider {
     public boolean shouldShow(StoreSection section) {
         LxdContainerStore s = section.getEntry().getStore().asNeeded();
         var state = s.getState();
-        return Boolean.TRUE.equals(state.getRunning())
+        return "Running".equals(state.getContainerState())
                 || s.getCmd().getStore().getState().isShowNonRunning();
     }
 

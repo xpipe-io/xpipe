@@ -183,6 +183,9 @@ public interface IdentityValue {
         public void checkComplete() throws ValidationException {
             Validators.nonNull(ref);
             Validators.isType(ref, IdentityStore.class);
+            if (DataStorage.get() != null) {
+                DataStorage.get().checkNoDependencyCycle(ref.get());
+            }
             try {
                 ref.getStore().checkComplete();
             } catch (ValidationException e) {

@@ -8,6 +8,7 @@ import java.util.Optional;
 @Getter
 public enum WebtopApp {
     ONE_PASSWORD("1password"),
+    AGY("antigravityCli", "agy"),
     AWS("aws"),
     BITWARDEN("bitwarden"),
     CLAUDE_CODE("claudeCode", "claude-code"),

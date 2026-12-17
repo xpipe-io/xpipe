@@ -13,6 +13,16 @@ public class GlobalBooleanProperty extends SimpleBooleanProperty {
     }
 
     @Override
+    public synchronized void set(boolean newValue) {
+        super.set(newValue);
+    }
+
+    @Override
+    protected synchronized void fireValueChangedEvent() {
+        super.fireValueChangedEvent();
+    }
+
+    @Override
     public synchronized void addListener(InvalidationListener listener) {
         super.addListener(listener);
     }

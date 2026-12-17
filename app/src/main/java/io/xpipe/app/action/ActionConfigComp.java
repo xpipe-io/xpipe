@@ -62,6 +62,7 @@ public class ActionConfigComp extends SimpleRegionBuilder {
         });
 
         var choice = new StoreListChoiceComp<>(
+                null,
                 listProp,
                 DataStore.class,
                 ref -> ActionJacksonMapper.isApplicable(action.getValue().getProvider(), ref.get()),

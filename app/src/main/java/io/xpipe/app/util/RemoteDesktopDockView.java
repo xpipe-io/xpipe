@@ -138,6 +138,23 @@ public class RemoteDesktopDockView implements WindowDockListener {
         entries.remove(e);
     }
 
+    public synchronized void move(RemoteDesktopDockEntry e, RemoteDesktopDockEntry target, boolean after) {
+        if (e.equals(target) || !entries.contains(e) || !entries.contains(target)) {
+            return;
+        }
+
+        entries.remove(e);
+        entries.add(entries.indexOf(target) + (after ? 1 : 0), e);
+    }
+
+    public synchronized void moveTo(RemoteDesktopDockEntry e, int index) {
+        if (!entries.remove(e)) {
+            return;
+        }
+
+        entries.add(Math.clamp(index, 0, entries.size()), e);
+    }
+
     public synchronized void onWindowShow() {
         if (selected != null) {
             show(selected);

@@ -120,6 +120,16 @@ public interface ExternalRdpClient extends PrefsValue, PrefsCapabilityProvider {
         return false;
     }
 
+    // Whether the client applies the screen mode options and can open a session in its own window
+    default boolean supportsDisplayModes() {
+        return false;
+    }
+
+    // A launch into an existing session does not log in again
+    default boolean reusesExistingSession(RdpLaunchConfig configuration) {
+        return false;
+    }
+
     String getWebsite();
 
     default Path writeRdpConfigFile(RdpConfig input) throws Exception {

@@ -1,11 +1,13 @@
 package io.xpipe.app.storage;
 
+import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.core.AppProperties;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.secret.SecretManager;
 import io.xpipe.app.store.*;
 import io.xpipe.app.util.StorePath;
 import io.xpipe.app.util.ThreadHelper;
+import io.xpipe.app.util.ValidationException;
 
 import javafx.util.Pair;
 
@@ -555,6 +557,60 @@ public abstract class DataStorage {
         return l;
     }
 
+    public void checkNoDependencyCycle(DataStoreEntry entry) throws ValidationException {
+        checkNoDependencyCycle(entry.getStore(), entry);
+    }
+
+    // The store does not have to be applied yet to the entries that it is going to be used for
+    public void checkNoDependencyCycle(DataStore store, DataStoreEntry... entries) throws ValidationException {
+        var path = findDependencyCycle(store, entries);
+        if (path.isEmpty()) {
+            return;
+        }
+
+        var chain = Stream.concat(Stream.of(path.getLast()), path.stream())
+                .map(e -> e.getName())
+                .collect(Collectors.joining(" -> "));
+        throw new ValidationException(AppI18n.get("circularReference", chain));
+    }
+
+    public boolean hasDependencyCycle(DataStore store, DataStoreEntry... entries) {
+        return !findDependencyCycle(store, entries).isEmpty();
+    }
+
+    private List<DataStoreEntry> findDependencyCycle(DataStore store, DataStoreEntry... entries) {
+        var path = new ArrayList<DataStoreEntry>();
+        if (store == null) {
+            return path;
+        }
+
+        var targets = Arrays.stream(entries).filter(Objects::nonNull).collect(Collectors.toSet());
+        findDependencyPath(store, targets, new HashSet<>(), path);
+        return path;
+    }
+
+    private boolean findDependencyPath(
+            DataStore store, Set<DataStoreEntry> targets, Set<DataStoreEntry> visited, List<DataStoreEntry> path) {
+        for (DataStoreEntryRef<?> dep : store.getDependencies()) {
+            var entry = dep.get();
+            if (targets.contains(entry)) {
+                path.add(entry);
+                return true;
+            }
+
+            if (!visited.add(entry) || entry.getStore() == null) {
+                continue;
+            }
+
+            path.add(entry);
+            if (findDependencyPath(entry.getStore(), targets, visited, path)) {
+                return true;
+            }
+            path.removeLast();
+        }
+        return false;
+    }
+
     public void updateEntryStore(DataStoreEntry entry, DataStore store) {
         if (entry.getStore() == store) {
             return;
@@ -566,6 +622,7 @@ public abstract class DataStorage {
                 storeMoveCache.put(entry.getStore(), store);
             }
         }
+        var wasOnCycle = hasDependencyCycle(entry.getStore(), entry);
         entry.setStoreInternal(store, false);
         removeFromStoreLookupCaches(entry);
 
@@ -579,6 +636,11 @@ public abstract class DataStorage {
         }
 
         if (storeEntries.containsKey(entry)) {
+            // Forming or breaking a cycle changes the validity of the other entries on it
+            if (wasOnCycle || hasDependencyCycle(store, entry)) {
+                refreshStoreEntries();
+            }
+
             saveAsync();
         }
     }

@@ -62,10 +62,14 @@ public class DataStoreEntryNode<T> {
             var available = targetScope.getPrincipals().stream()
                     .filter(p -> p.isAccessible() || existing.contains(p))
                     .collect(Collectors.toSet());
-            if (!available.isEmpty()) {
+            // A derived scope is treated like an unrestricted one instead of being narrowed.
+            // Someone with access to all principals can encrypt it for the exact scope later on
+            var derived = targetScope.isDerived();
+            if (!derived && !available.isEmpty()) {
                 targetScope = DataStoreAccessScope.of(available);
             } else if (DataStoreAccessScope.encryption().isAllAccessible()) {
                 targetScope = DataStoreAccessScope.encryption();
+                shouldEncrypt = !derived || AppPrefs.get().encryptAllVaultData().get();
             } else {
                 shouldEncrypt = false;
             }

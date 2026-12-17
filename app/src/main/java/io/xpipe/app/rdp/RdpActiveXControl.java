@@ -1,5 +1,6 @@
 package io.xpipe.app.rdp;
 
+import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.issue.TrackEvent;
 
 import com.sun.jna.NativeLibrary;
@@ -11,6 +12,7 @@ import com.sun.jna.ptr.PointerByReference;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.Collectors;
 
 final class RdpActiveXControl {
 
@@ -45,15 +47,12 @@ final class RdpActiveXControl {
                 continue;
             }
 
-            var factory = new RdpActiveXComObject(factoryRef.getValue());
             var controlRef = new PointerByReference();
-            try {
+            try (var factory = new RdpActiveXComObject(factoryRef.getValue())) {
                 // IClassFactory::CreateInstance
                 if (factory.invoke(3, null, IDispatch.IID_IDISPATCH, controlRef) != 0 || controlRef.getValue() == null) {
                     continue;
                 }
-            } finally {
-                factory.Release();
             }
 
             TrackEvent.debug("Using RDP ActiveX control " + clsid.toGuidString() + " of " + library);
@@ -81,7 +80,9 @@ final class RdpActiveXControl {
         return dispatch.getInt("Connected") == 0;
     }
 
-    void connect(RdpActiveXConnectionSettings s) {
+    // The window settings are only set for a standalone window
+    void connect(RdpActiveXConnectionSettings s, int width, int height, int scale, RdpActiveXWindowSettings window) {
+        var multimon = window != null && window.isMultimon();
         dispatch.put("Server", s.getHost());
         if (s.getUsername() != null) {
             dispatch.put("UserName", s.getUsername());
@@ -89,10 +90,16 @@ final class RdpActiveXControl {
         if (s.getDomain() != null) {
             dispatch.put("Domain", s.getDomain());
         }
-        dispatch.put("DesktopWidth", s.getWidth());
-        dispatch.put("DesktopHeight", s.getHeight());
-        if (s.getScale() != 100) {
-            putExtendedProperty("DesktopScaleFactor", s.getScale());
+        dispatch.put("DesktopWidth", width);
+        dispatch.put("DesktopHeight", height);
+        if (window != null) {
+            dispatch.put("FullScreenTitle", window.getTitle());
+            if (window.isFullScreen() && !multimon) {
+                dispatch.put("FullScreen", true);
+            }
+        }
+        if (scale != 100) {
+            putExtendedProperty("DesktopScaleFactor", scale);
             putExtendedProperty("DeviceScaleFactor", 100);
         }
 
@@ -106,18 +113,40 @@ final class RdpActiveXControl {
             putExtendedProperty("RequestUseNewOutputPresenter", new Variant.VARIANT(true));
         }
 
+        if (window == null && !s.isRemoteApp()) {
+            // By default, the control only sends Windows key combinations to the server in full screen, which a
+            // docked session never is. The keyboardhook option still overrides this
+            try (var secured = dispatch.newestChild("SecuredSettings", 3, 2)) {
+                secured.put("KeyboardHookMode", 1);
+            }
+        }
+
         try (var advanced = dispatch.newestChild("AdvancedSettings", 9, 1)) {
             advanced.put("RDPPort", s.getPort());
             advanced.put("EnableCredSspSupport", true);
             // Scale the existing desktop until the server has applied a resolution update, otherwise there are
-            // scrollbars
-            advanced.put("SmartSizing", true);
+            // scrollbars. A spanned desktop already has the size of the window
+            advanced.put("SmartSizing", !multimon);
 
-            RdpActiveXOptions.apply(s.getOptions(), dispatch, advanced);
+            RdpActiveXOptions.apply(
+                    s.getOptions(),
+                    dispatch,
+                    advanced,
+                    (name, value) -> putExtendedProperty(name, new Variant.VARIANT(value)));
 
             if (s.getPreconnectionBlob() != null) {
                 configureHyperv(advanced, s);
             }
+
+            if (window != null) {
+                // The window goes full screen itself instead of the control opening its own window for it. Only then
+                // the control asks to minimize the window, and supports multimon
+                advanced.put("ContainerHandledFullScreen", 1);
+            }
+        }
+
+        if (multimon) {
+            enableMultimon(window.getSelectedMonitors());
         }
 
         if (s.getGatewayHost() != null) {
@@ -143,6 +172,32 @@ final class RdpActiveXControl {
                     new Variant.VARIANT(arguments != null ? arguments : ""),
                     new Variant.VARIANT(false));
         }
+    }
+
+    private void enableMultimon(List<Integer> selectedMonitors) {
+        try {
+            dispatch.put("FullScreen", true);
+            // IMsRdpClientNonScriptable5::put_UseMultimon with VARIANT_TRUE
+            try (var itf = RdpActiveXComObject.query(getPointer(), "{4f6996d5-d7b1-412c-b0ff-063718566907}")) {
+                itf.invokeChecked(53, (short) -1);
+            }
+            if (!selectedMonitors.isEmpty()) {
+                // Otherwise the session gets all screens, regardless of which ones the window covers
+                var ids = selectedMonitors.stream().map(String::valueOf).collect(Collectors.joining(","));
+                putExtendedProperty("SelectedMonitors", new Variant.VARIANT(ids));
+            }
+            TrackEvent.debug("Enabled multiple monitors for RDP session");
+        } catch (Throwable t) {
+            RdpActiveXHost.report(
+                    ErrorEventFactory.fromThrowable("Unable to enable multiple monitors", t).omit());
+        }
+    }
+
+    void setFullScreen(boolean value, boolean smartSizing) {
+        try (var advanced = dispatch.newestChild("AdvancedSettings", 9, 1)) {
+            advanced.put("SmartSizing", smartSizing);
+        }
+        dispatch.put("FullScreen", value);
     }
 
     void disconnect() {
@@ -171,6 +226,11 @@ final class RdpActiveXControl {
                 new Variant.VARIANT(0),
                 new Variant.VARIANT(scale),
                 new Variant.VARIANT(100));
+    }
+
+    // Applies the layout of the local screens that the session uses
+    void syncDisplay() {
+        dispatch.call("SyncSessionDisplaySettings");
     }
 
     private void configureGateway(RdpActiveXConnectionSettings s) {
@@ -214,16 +274,17 @@ final class RdpActiveXControl {
     }
 
     private void putExtendedProperty(String name, Variant.VARIANT value) {
-        // IMsRdpExtendedSettings::put_Property
-        invokeInterface("{302d8188-0052-4807-806a-362b628f9ac5}", 3, name, value);
+        try {
+            // IMsRdpExtendedSettings::put_Property
+            invokeInterface("{302d8188-0052-4807-806a-362b628f9ac5}", 3, name, value);
+        } finally {
+            OleAuto.INSTANCE.VariantClear(value);
+        }
     }
 
     private void invokeInterface(String iid, int slot, String bstr, Object... rest) {
-        var itf = RdpActiveXComObject.query(getPointer(), iid);
-        try {
+        try (var itf = RdpActiveXComObject.query(getPointer(), iid)) {
             itf.invokeWithBstr(slot, bstr, rest);
-        } finally {
-            itf.Release();
         }
     }
 }

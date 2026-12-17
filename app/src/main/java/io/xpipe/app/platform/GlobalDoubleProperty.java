@@ -13,6 +13,16 @@ public class GlobalDoubleProperty extends SimpleDoubleProperty {
     }
 
     @Override
+    public synchronized void set(double newValue) {
+        super.set(newValue);
+    }
+
+    @Override
+    protected synchronized void fireValueChangedEvent() {
+        super.fireValueChangedEvent();
+    }
+
+    @Override
     public synchronized void addListener(InvalidationListener listener) {
         super.addListener(listener);
     }

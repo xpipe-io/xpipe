@@ -71,22 +71,28 @@ public abstract class WindowsRegistry {
 
         private static Boolean libraryLoaded;
 
-        private static synchronized boolean isLibrarySupported() {
-            if (libraryLoaded != null) {
-                return libraryLoaded;
+        private static boolean isLibrarySupported() {
+            Throwable error;
+            synchronized (Local.class) {
+                if (libraryLoaded != null) {
+                    return libraryLoaded;
+                }
+
+                try {
+                    Native.load("Advapi32", Advapi32.class, W32APIOptions.DEFAULT_OPTIONS);
+                    return (libraryLoaded = true);
+                } catch (Throwable t) {
+                    libraryLoaded = false;
+                    error = t;
+                }
             }
 
-            try {
-                Native.load("Advapi32", Advapi32.class, W32APIOptions.DEFAULT_OPTIONS);
-                return (libraryLoaded = true);
-            } catch (Throwable t) {
-                libraryLoaded = false;
-                ErrorEventFactory.fromThrowable(t)
-                        .description("Unable to load native library Advapi32.dll for registry queries."
-                                + " Registry queries will fail and some functionality will be unavailable")
-                        .handle();
-                return false;
-            }
+            // The error handling waits for the platform thread, which can query the registry itself
+            ErrorEventFactory.fromThrowable(error)
+                    .description("Unable to load native library Advapi32.dll for registry queries."
+                            + " Registry queries will fail and some functionality will be unavailable")
+                    .handle();
+            return false;
         }
 
         public void setIntegerValue(int hkey, String key, String valueName, int value) {

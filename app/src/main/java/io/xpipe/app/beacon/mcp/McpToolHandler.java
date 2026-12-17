@@ -19,6 +19,7 @@ import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema;
 import lombok.SneakyThrows;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -39,7 +40,18 @@ public interface McpToolHandler
         var req = new ToolRequest(mcpSyncServerExchange, callToolRequest);
         try {
             req.checkAllowedTool();
-            return handle(req);
+            try {
+                return handle(req);
+            } catch (IOException e) {
+                // A write to a failed command only reports the closed pipe, the actual error is thrown when closing
+                // the stream afterwards
+                for (var suppressed : e.getSuppressed()) {
+                    if (suppressed instanceof ProcessOutputException pex) {
+                        throw pex;
+                    }
+                }
+                throw e;
+            }
         } catch (BeaconClientException | ProcessOutputException e) {
             ErrorEventFactory.fromThrowable(e).expected().omit().handle();
             return errorResult(e);
@@ -164,6 +176,17 @@ public interface McpToolHandler
             if (path == null) {
                 throw new BeaconClientException("Invalid argument for key " + key);
             }
+
+            var dumbMode = sc.getShellDialect().getDumbMode();
+            if (!dumbMode.supportsAnyPossibleInteraction()) {
+                try {
+                    dumbMode.throwIfUnsupported();
+                } catch (UnsupportedOperationException e) {
+                    throw new BeaconClientException(e.getMessage());
+                }
+                throw new BeaconClientException("The shell of this system does not support file paths");
+            }
+
             path = path.resolveTildeHome(sc.view().userHome());
             // Local file operations don't run in the shell, so a relative path would otherwise be resolved against
             // the working directory of XPipe instead of the one of the shell session, which commands use

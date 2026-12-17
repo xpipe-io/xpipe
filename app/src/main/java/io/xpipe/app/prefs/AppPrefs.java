@@ -179,7 +179,7 @@ public final class AppPrefs {
             .requiresRestart(true)
             .build());
     final ObjectProperty<SidebarLocation> sidebarLocation = map(Mapping.builder()
-            .property(new GlobalObjectProperty<>(SidebarLocation.RIGHT))
+            .property(new GlobalObjectProperty<>(SidebarLocation.LEFT))
             .key("sidebarLocation")
             .valueClass(SidebarLocation.class)
             .build());

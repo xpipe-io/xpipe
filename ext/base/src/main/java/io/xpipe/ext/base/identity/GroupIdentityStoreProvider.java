@@ -34,13 +34,6 @@ public abstract class GroupIdentityStoreProvider extends IdentityStoreProvider {
         return !DataStorage.get().getStoreEntries().contains(ref.get());
     }
 
-    // Adding an identity that already contains the edited one would create a loop
-    protected static boolean isSelfOrContainsSelf(DataStoreEntryRef<IdentityStore> ref, DataStoreEntry existing) {
-        return existing != null
-                && (ref.get().equals(existing)
-                        || DataStorage.get().getDependencies(ref.get()).contains(existing.ref()));
-    }
-
     // Unavailable identities are kept in the list so that they are not lost when saving
     protected static SimpleListProperty<DataStoreEntryRef<IdentityStore>> createIdentityList(GroupIdentityStore st) {
         var initialAvailableIdentities = st.getAvailableIdentities();

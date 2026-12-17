@@ -24,7 +24,9 @@ public class AppConfigurationDialog {
         var initial = AppProperties.get().isInitialLaunch();
         // Users of older versions without the agent choice have to be asked once if no installed agent was detected
         var agentSetup = !initial && !AppCache.getBoolean("agentSetupShown", false);
-        if (!initial && !agentSetup) {
+        // New installs start with the default side, only users of older versions are asked once
+        var sidebarSetup = !initial && !AppCache.getBoolean("sidebarSetupShown", false);
+        if (!initial && !agentSetup && !sidebarSetup) {
             return;
         }
 
@@ -34,7 +36,9 @@ public class AppConfigurationDialog {
         }
 
         AppCache.update("agentSetupShown", true);
-        if (agentSetup && AppPrefs.get().agent().getValue() != null) {
+        AppCache.update("sidebarSetupShown", true);
+        var showAgent = initial || (agentSetup && AppPrefs.get().agent().getValue() == null);
+        if (!showAgent && !sidebarSetup) {
             return;
         }
 
@@ -58,12 +62,18 @@ public class AppConfigurationDialog {
                 }
             }
 
-            options.sub(AgentCategory.agentChoice());
-            options.addComp(AgentCategory.agentProxyChoice()
-                    .buildComp()
-                    .hide(Bindings.createBooleanBinding(
-                            () -> AppPrefs.get().agent().getValue() == null,
-                            AppPrefs.get().agent())));
+            if (sidebarSetup) {
+                options.sub(DisplayCategory.sidebarLocationChoice());
+            }
+
+            if (showAgent) {
+                options.sub(AgentCategory.agentChoice());
+                options.addComp(AgentCategory.agentProxyChoice()
+                        .buildComp()
+                        .hide(Bindings.createBooleanBinding(
+                                () -> AppPrefs.get().agent().getValue() == null,
+                                AppPrefs.get().agent())));
+            }
 
             var optionsComp = options.buildComp();
             optionsComp.style("initial-setup");
@@ -76,7 +86,8 @@ public class AppConfigurationDialog {
             scroll.minWidth(650);
             scroll.prefWidth(650);
 
-            var modal = ModalOverlay.of(initial ? "initialSetup" : "agentConfiguration", scroll);
+            var modal = ModalOverlay.of(
+                    initial ? "initialSetup" : sidebarSetup ? "newOptions" : "agentConfiguration", scroll);
             if (initial) {
                 modal.addButton(new ModalButton(
                         "docs",

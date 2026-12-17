@@ -124,18 +124,6 @@ public class IncusContainerStore
                             .orElse(sc.getElevationHandler()));
                 }
                 sc.withShellStateInit(IncusContainerStore.this);
-                sc.onStartupFail(throwable -> {
-                    if (throwable instanceof LicenseRequiredException) {
-                        return;
-                    }
-
-                    var s = getState().toBuilder()
-                            .running(false)
-                            .containerState("Connection failed")
-                            .build();
-                    setState(s);
-                });
-
                 return sc;
             }
 
@@ -192,6 +180,7 @@ public class IncusContainerStore
 
     @Override
     public void pause() throws Exception {
+        stopSessionIfNeeded();
         var view = view();
         view.pause(containerName);
         refreshContainerState();

@@ -10,7 +10,9 @@
     -fx-background-insets: 0;
     -fx-opacity: 0.8;
     -fx-padding: 2 4 2 8;
-    -fx-min-width: 120;
+    -fx-min-width: 200;
+    -fx-pref-width: 200;
+    -fx-max-width: 200;
 }
 
 .remote-desktop-dock .control-buttons {
@@ -45,6 +47,16 @@
 
 .remote-desktop-dock .tab-button:selected .graphic, .remote-desktop-dock .tab-button:hover .graphic {
     -fx-opacity: 1.0;
+}
+
+.remote-desktop-dock .tab-button:drop-before {
+    -fx-border-color: transparent transparent transparent -color-accent-emphasis;
+    -fx-border-width: 1 1 1 14;
+}
+
+.remote-desktop-dock .tab-button:drop-after {
+    -fx-border-color: transparent -color-accent-emphasis transparent transparent;
+    -fx-border-width: 1 14 1 1;
 }
 
 .remote-desktop-dock .dock {

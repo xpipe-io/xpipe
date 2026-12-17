@@ -79,11 +79,25 @@ public abstract class GroupIdentityStore extends IdentityStore {
         return identities.size() == inaccessibleCount + notFoundCount;
     }
 
-    // A scope combined from the identities can contain principals that the writing user can't encrypt for,
-    // which would then lock everyone else out
+    // Accessible to everyone who can access at least one of the identities.
+    // Requiring access to all of them could result in a scope that nobody can access
     @Override
     public DataStoreAccessScope getAccessScope() {
-        return DataStoreAccessScope.encryption();
+        // The scopes of the identities would resolve endlessly on a cycle
+        if (hasSelfEntry() && DataStorage.get().hasDependencyCycle(this, getSelfEntry())) {
+            return DataStoreAccessScope.encryption();
+        }
+
+        // A missing identity might be a local identity of another user, for which the scope would be unrestricted.
+        // Everyone has to arrive at the same scope
+        var scopes = getIdentityUuids().stream()
+                .map(uuid -> DataStorage.get()
+                        .getStoreEntryIfPresent(uuid)
+                        .or(() -> DataStorage.get().getInaccessibleEntry(uuid))
+                        .map(entry -> entry.getAccessScope())
+                        .orElse(DataStoreAccessScope.encryption()))
+                .toList();
+        return DataStoreAccessScope.union(scopes);
     }
 
     protected Optional<DataStoreEntryRef<IdentityStore>> getIfAvailable(UUID uuid) {
@@ -129,39 +143,14 @@ public abstract class GroupIdentityStore extends IdentityStore {
                 && available.stream().allMatch(ref -> DataStorage.get().isInSyncedIdentities(ref.get()));
     }
 
+    // Not limited to the available identities, as those depend on the validity,
+    // which in turn is determined by the dependency cycle check
     @Override
     public List<DataStoreEntryRef<?>> getDependencies() {
-        return getAvailableIdentities().stream()
-                .<DataStoreEntryRef<?>>map(DataStoreEntryRef::asNeeded)
+        return getIdentityUuids().stream()
+                .map(uuid -> DataStorage.get().getStoreEntryIfPresent(uuid))
+                .flatMap(Optional::stream)
+                .<DataStoreEntryRef<?>>map(e -> e.ref())
                 .toList();
-    }
-
-    protected void checkNoSelfReference() throws ValidationException {
-        // An incomplete entry is not available to its parents, which breaks the delegation loop
-        if (hasSelfEntry() && containsIdentity(getSelfEntry().getUuid(), new HashSet<>())) {
-            throw new ValidationException("Identity contains itself");
-        }
-    }
-
-    // Follows the raw uuids instead of the available identities, as those depend on the validity that this determines
-    private boolean containsIdentity(UUID uuid, Set<UUID> visited) {
-        for (var child : getIdentityUuids()) {
-            if (child.equals(uuid)) {
-                return true;
-            }
-
-            if (!visited.add(child)) {
-                continue;
-            }
-
-            var store = DataStorage.get()
-                    .getStoreEntryIfPresent(child)
-                    .map(e -> e.getStore())
-                    .orElse(null);
-            if (store instanceof GroupIdentityStore g && g.containsIdentity(uuid, visited)) {
-                return true;
-            }
-        }
-        return false;
     }
 }

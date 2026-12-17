@@ -1,10 +1,13 @@
 package io.xpipe.app.rdp;
 
+import io.xpipe.app.core.AppDisplayScale;
 import io.xpipe.app.issue.ErrorEvent;
 import io.xpipe.app.issue.ErrorEventFactory;
+import io.xpipe.app.util.Rect;
 import io.xpipe.app.util.ThreadHelper;
 import io.xpipe.app.util.User32Ex;
 
+import com.sun.jna.Memory;
 import com.sun.jna.Native;
 import com.sun.jna.Pointer;
 import com.sun.jna.platform.win32.*;
@@ -15,6 +18,8 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.*;
@@ -25,6 +30,9 @@ public final class RdpActiveXHost {
     private static final int WM_SETFOCUS = 0x0007;
     private static final int WM_TIMER = 0x0113;
     private static final int WM_APP = 0x8000;
+    private static final int WM_DPICHANGED = 0x02E0;
+    private static final int WM_EXITSIZEMOVE = 0x0232;
+    private static final int WM_MOVE = 0x0003;
 
     private static final String HOST_CLASS = "XPipeRdpActiveXHost";
 
@@ -51,8 +59,11 @@ public final class RdpActiveXHost {
     private final Queue<Runnable> tasks = new ConcurrentLinkedQueue<>();
     private final CompletableFuture<Void> ready = new CompletableFuture<>();
     private final Path library;
-    private final int initialWidth;
-    private final int initialHeight;
+    // Otherwise the window is docked or not shown at all
+    private final RdpActiveXStandaloneWindow standalone;
+    private final int width;
+    private final int height;
+    private final int scale;
 
     @Getter
     private volatile boolean closed;
@@ -65,6 +76,11 @@ public final class RdpActiveXHost {
 
     private volatile boolean abandoned;
 
+    private volatile WinDef.HWND dockParent;
+    private volatile Rect screenBounds;
+    private volatile boolean visible;
+    private volatile boolean undocked;
+
     @Setter
     private volatile Runnable loginListener;
 
@@ -72,22 +88,34 @@ public final class RdpActiveXHost {
     private WinDef.HWND axWindow;
     private RdpActiveXControl control;
     private RdpActiveXSession session;
+    private boolean redrawPending;
 
-    private RdpActiveXHost(Path library, int width, int height) {
+    private RdpActiveXHost(Path library, RdpActiveXStandaloneWindow standalone, int width, int height, int scale) {
         this.library = library;
-        this.initialWidth = width;
-        this.initialHeight = height;
+        this.standalone = standalone;
+        this.width = width;
+        this.height = height;
+        this.scale = scale;
     }
 
-    public static RdpActiveXHost create(Path library, int width, int height) throws Exception {
-        var host = new RdpActiveXHost(library, width, height);
+    // A window that is not shown until it is attached to another one
+    public static RdpActiveXHost create(Path library, int width, int height, int scale) throws Exception {
+        return start(new RdpActiveXHost(library, null, width, height, scale));
+    }
+
+    // A standalone window determines the size and scale of the session from its screen
+    public static RdpActiveXHost createStandalone(Path library, RdpActiveXWindowSettings settings) throws Exception {
+        return start(new RdpActiveXHost(library, new RdpActiveXStandaloneWindow(settings), 0, 0, 0));
+    }
+
+    private static RdpActiveXHost start(RdpActiveXHost host) throws Exception {
         var thread = new Thread(host::run, "rdp-activex-host");
         thread.setDaemon(true);
         thread.start();
         try {
             host.await(host.ready, 15);
-        } catch (TimeoutException e) {
-            // The host thread might still finish creating the control later
+        } catch (Exception e) {
+            // The host thread might still finish creating the control later, e.g. after a timeout or an interrupt
             host.abandoned = true;
             host.close();
             throw e;
@@ -115,6 +143,7 @@ public final class RdpActiveXHost {
         }
     }
 
+    // Closes the host if the connection can't be started
     public void connect(RdpActiveXConnectionSettings settings) throws Exception {
         var done = new CompletableFuture<Void>();
         post(() -> {
@@ -125,7 +154,12 @@ public final class RdpActiveXHost {
                 done.completeExceptionally(t);
             }
         });
-        await(done, 30);
+        try {
+            await(done, 30);
+        } catch (Exception e) {
+            close();
+            throw e;
+        }
     }
 
     public boolean startRemoteProgram(String program, String arguments) {
@@ -137,7 +171,17 @@ public final class RdpActiveXHost {
     }
 
     public void focus() {
-        post(() -> User32.INSTANCE.SetFocus(axWindow));
+        post(() -> {
+            if (!isControlFullScreen()) {
+                User32.INSTANCE.SetFocus(axWindow);
+            }
+        });
+    }
+
+    // The session is shown in the full screen window of the control then. Focusing the container would activate the
+    // dock window, which the control answers by activating its full screen window again
+    private boolean isControlFullScreen() {
+        return session != null && session.isControlFullScreen();
     }
 
     public void close() {
@@ -148,7 +192,8 @@ public final class RdpActiveXHost {
     }
 
     public void attach(WinDef.HWND parent) {
-        if (parent.equals(User32.INSTANCE.GetAncestor(window, WinUser.GA_PARENT))) {
+        dockParent = parent;
+        if (undocked || parent.equals(User32.INSTANCE.GetAncestor(window, WinUser.GA_PARENT))) {
             return;
         }
 
@@ -165,7 +210,37 @@ public final class RdpActiveXHost {
         User32.INSTANCE.SetParent(window, parent);
     }
 
+    // The control opens its dialogs, e.g. the connection info, for the top level window of its container, even while
+    // the session is shown in its own full screen window. That would bring the dock window in front of the session, so
+    // the container leaves the dock for that time
+    void setUndocked(boolean value) {
+        if (standalone != null || value == undocked) {
+            return;
+        }
+
+        undocked = value;
+        if (value) {
+            User32.INSTANCE.ShowWindow(window, WinUser.SW_HIDE);
+            User32.INSTANCE.SetParent(window, null);
+            var style = User32.INSTANCE.GetWindowLong(window, User32.GWL_STYLE);
+            User32.INSTANCE.SetWindowLong(window, User32.GWL_STYLE, (style & ~WinUser.WS_CHILD) | WinUser.WS_POPUP);
+        } else if (dockParent != null) {
+            attach(dockParent);
+        }
+
+        // The coordinates are kept when the parent changes, but are relative to another origin then. The window also
+        // has to stay on its screen, as the session gets the size of that one in full screen
+        var bounds = screenBounds;
+        if (bounds != null) {
+            setScreenBounds(bounds.getX(), bounds.getY(), bounds.getW(), bounds.getH());
+        }
+        if (!value && visible) {
+            setVisible(true);
+        }
+    }
+
     public void setScreenBounds(int x, int y, int w, int h) {
+        screenBounds = new Rect(x, y, w, h);
         var point = new WinDef.POINT(x, y);
         var parent = User32.INSTANCE.GetAncestor(window, WinUser.GA_PARENT);
         if (parent != null) {
@@ -183,6 +258,11 @@ public final class RdpActiveXHost {
     }
 
     public void setVisible(boolean visible) {
+        this.visible = visible;
+        if (undocked) {
+            return;
+        }
+
         User32Ex.INSTANCE.ShowWindowAsync(window, visible ? WinUser.SW_SHOWNA : WinUser.SW_HIDE);
     }
 
@@ -206,34 +286,38 @@ public final class RdpActiveXHost {
 
             registerClass();
             var instance = Kernel32.INSTANCE.GetModuleHandle(null);
-            var host = User32.INSTANCE.CreateWindowEx(
-                    WS_EX_TOOLWINDOW,
-                    HOST_CLASS,
-                    "XPipe RDP",
-                    WinUser.WS_POPUP | WinUser.WS_CLIPCHILDREN,
-                    0,
-                    0,
-                    initialWidth,
-                    initialHeight,
-                    null,
-                    null,
-                    instance,
-                    null);
+            var host = standalone != null
+                    ? standalone.create(HOST_CLASS, instance)
+                    : User32.INSTANCE.CreateWindowEx(
+                            WS_EX_TOOLWINDOW,
+                            HOST_CLASS,
+                            "XPipe RDP",
+                            WinUser.WS_POPUP | WinUser.WS_CLIPCHILDREN,
+                            0,
+                            0,
+                            width,
+                            height,
+                            null,
+                            null,
+                            instance,
+                            null);
             if (host == null) {
                 throw new IllegalStateException("Unable to create host window: " + Kernel32.INSTANCE.GetLastError());
             }
             HOSTS.put(Pointer.nativeValue(host.getPointer()), this);
             window = host;
 
+            // The container fills itself white when it paints, which would cover the session until the control paints
+            // again if it did not clip its children
             axWindow = User32.INSTANCE.CreateWindowEx(
                     0,
                     "AtlAxWin",
                     null,
-                    WinUser.WS_CHILD | WinUser.WS_VISIBLE | WinUser.WS_CLIPSIBLINGS,
+                    WinUser.WS_CHILD | WinUser.WS_VISIBLE | WinUser.WS_CLIPSIBLINGS | WinUser.WS_CLIPCHILDREN,
                     0,
                     0,
-                    initialWidth,
-                    initialHeight,
+                    getWidth(),
+                    getHeight(),
                     host,
                     null,
                     instance,
@@ -257,6 +341,10 @@ public final class RdpActiveXHost {
 
             session = new RdpActiveXSession(this, control);
 
+            if (standalone != null) {
+                standalone.show();
+            }
+
             ready.complete(null);
             if (abandoned) {
                 close();
@@ -274,7 +362,58 @@ public final class RdpActiveXHost {
             if (oleInitialized) {
                 Ole32.INSTANCE.OleUninitialize();
             }
+            if (standalone != null) {
+                standalone.dispose();
+            }
         }
+    }
+
+    // Requested from within an event of the control, which should return before its full screen state is changed
+    void setFullScreen(boolean value) {
+        post(() -> applyFullScreen(value));
+    }
+
+    // A docked session has no window of its own to cover the screen, so the control opens one for it. It is left again
+    // with the connection bar or the shortcut of the control
+    public void enterFullScreen() {
+        post(() -> {
+            if (standalone != null) {
+                applyFullScreen(true);
+            } else {
+                session.setFullScreen(true);
+            }
+        });
+    }
+
+    private void applyFullScreen(boolean value) {
+        if (standalone == null || !standalone.setFullScreen(value)) {
+            return;
+        }
+
+        session.setFullScreen(value);
+        layout();
+        standalone.saveState();
+    }
+
+    // Null if the window is not a standalone one
+    RdpActiveXWindowSettings getWindowSettings() {
+        return standalone != null ? standalone.getSettings() : null;
+    }
+
+    boolean isFullScreen() {
+        return standalone != null && standalone.isFullScreen();
+    }
+
+    int getWidth() {
+        return standalone != null ? standalone.getWidth() : width;
+    }
+
+    int getHeight() {
+        return standalone != null ? standalone.getHeight() : height;
+    }
+
+    int getScale() {
+        return standalone != null ? standalone.getSessionScale() : scale;
     }
 
     // A modal error dialog would block the message pump, and the windows sharing input state with this thread with it
@@ -312,6 +451,8 @@ public final class RdpActiveXHost {
         wc.lpfnWndProc = WND_PROC;
         wc.hInstance = Kernel32.INSTANCE.GetModuleHandle(null);
         wc.hbrBackground = blackBrush();
+        // Otherwise the pointer keeps its last shape in the area around the desktop, e.g. the resize arrow
+        wc.hCursor = User32Ex.INSTANCE.LoadCursor(null, new Pointer(WinUser.IDC_ARROW));
         if (User32.INSTANCE.RegisterClassEx(wc).intValue() == 0) {
             throw new IllegalStateException("Unable to register window class: " + Kernel32.INSTANCE.GetLastError());
         }
@@ -326,9 +467,47 @@ public final class RdpActiveXHost {
                     host.drainTasks();
                     return new WinDef.LRESULT(0);
                 }
-                case WinUser.WM_SIZE -> host.onSize(hwnd);
+                case WinUser.WM_SIZE -> {
+                    host.onSize();
+                    // Maximizing by snapping the window does not go through WM_SYSCOMMAND. The value is
+                    // SIZE_MAXIMIZED, and the switch is done once the window has finished maximizing
+                    if (host.standalone != null && host.session != null && wParam.intValue() == 2) {
+                        host.setFullScreen(true);
+                    }
+                }
+                case WinUser.WM_SYSCOMMAND -> {
+                    // Like mstsc, maximizing switches to full screen
+                    if (host.standalone != null
+                            && host.session != null
+                            && (wParam.intValue() & 0xFFF0) == WinUser.SC_MAXIMIZE) {
+                        host.applyFullScreen(true);
+                        return new WinDef.LRESULT(0);
+                    }
+                }
+                case WM_DPICHANGED -> {
+                    if (host.standalone != null) {
+                        host.standalone.onDpiChanged(wParam, lParam);
+                        if (host.session != null) {
+                            host.session.setScale(host.standalone.getSessionScale());
+                        }
+                        return new WinDef.LRESULT(0);
+                    }
+                }
+                // Not only when the window closes, as that does not happen for the ones that are open on exit
+                case WM_EXITSIZEMOVE -> {
+                    if (host.standalone != null) {
+                        host.standalone.saveState();
+                    }
+                }
+                case WM_MOVE -> {
+                    if (host.standalone != null) {
+                        host.standalone.onMoved();
+                    }
+                }
                 case WM_SETFOCUS -> {
-                    User32.INSTANCE.SetFocus(host.axWindow);
+                    if (!host.isControlFullScreen()) {
+                        User32.INSTANCE.SetFocus(host.axWindow);
+                    }
                     return new WinDef.LRESULT(0);
                 }
                 case WM_TIMER -> {
@@ -341,6 +520,9 @@ public final class RdpActiveXHost {
                     return new WinDef.LRESULT(0);
                 }
                 case WinUser.WM_DESTROY -> {
+                    if (host.standalone != null) {
+                        host.standalone.saveState();
+                    }
                     // Destroying the parent window destroys this one without a prior WM_CLOSE
                     host.disconnect();
                     host.closed = true;
@@ -372,17 +554,66 @@ public final class RdpActiveXHost {
         return true;
     }
 
-    private void onSize(WinDef.HWND hwnd) {
+    // A minimized window still reports a small client area, which is not the size the session should get
+    boolean isMinimized() {
+        return (User32.INSTANCE.GetWindowLong(window, User32.GWL_STYLE) & WinUser.WS_MINIMIZE) != 0;
+    }
+
+    private void onSize() {
         if (axWindow == null) {
             return;
         }
 
-        var rect = new WinDef.RECT();
-        User32.INSTANCE.GetClientRect(hwnd, rect);
-        User32.INSTANCE.MoveWindow(axWindow, 0, 0, rect.right - rect.left, rect.bottom - rect.top, true);
+        layout();
         if (session != null) {
             session.onResize();
         }
+    }
+
+    // The control only paints what changed since its last paint and is not asked to paint when its window is moved or
+    // shown again, so it would stay blank until the server sends enough updates. Done once the current change has
+    // finished
+    void redraw() {
+        if (redrawPending) {
+            return;
+        }
+
+        redrawPending = true;
+        post(() -> {
+            redrawPending = false;
+            User32.INSTANCE.RedrawWindow(
+                    window,
+                    null,
+                    null,
+                    new WinDef.DWORD(WinUser.RDW_INVALIDATE | WinUser.RDW_ALLCHILDREN | WinUser.RDW_UPDATENOW));
+        });
+    }
+
+    // Until the session has the size of the window, its desktop is shown centered at its actual size and only scaled
+    // down if it does not fit, instead of being stretched
+    void layout() {
+        if (axWindow == null || isMinimized()) {
+            return;
+        }
+
+        var rect = new WinDef.RECT();
+        User32.INSTANCE.GetClientRect(window, rect);
+        var width = rect.right - rect.left;
+        var height = rect.bottom - rect.top;
+        var shownWidth = width;
+        var shownHeight = height;
+        var remoteWidth = session != null ? session.getRemoteWidth() : 0;
+        var remoteHeight = session != null ? session.getRemoteHeight() : 0;
+        if (remoteWidth > 0 && remoteHeight > 0) {
+            var fit = Math.min((double) width / remoteWidth, (double) height / remoteHeight);
+            // A fixed resolution never changes to the window size, so it can only be scaled to fit
+            var factor = session.isFixedResolution() ? fit : Math.min(1.0, fit);
+            shownWidth = (int) Math.round(remoteWidth * factor);
+            shownHeight = (int) Math.round(remoteHeight * factor);
+        }
+        User32.INSTANCE.MoveWindow(
+                axWindow, (width - shownWidth) / 2, (height - shownHeight) / 2, shownWidth, shownHeight, true);
+        redraw();
     }
 
     private void release() {
@@ -390,6 +621,12 @@ public final class RdpActiveXHost {
             if (session != null) {
                 session.release();
             }
+        } catch (Throwable t) {
+            report(ErrorEventFactory.fromThrowable("Unable to stop listening for RDP ActiveX events", t)
+                    .omit());
+        }
+
+        try {
             if (control != null) {
                 control.release();
             }

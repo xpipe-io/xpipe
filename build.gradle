@@ -228,6 +228,11 @@ def getDaemonJvmArgs() {
         jvmRunArgs += ["-Dprism.order=mtl,es2,sw"]
     }
 
+    // Windows larger than 4096px render blank with metal, see https://bugs.openjdk.org/browse/JDK-8396142
+    if (os.isMacOsX()) {
+        jvmRunArgs += ["-Dprism.maxTextureSize=8192"]
+    }
+
     // JavaFX performance adjustments
     jvmRunArgs += [
             "-Dprism.scrollcacheopt=true",
@@ -287,12 +292,15 @@ def getBaseJPackageReleaseJvmArgs() {
             "-D" + toPropertyName("staging") + "=" + isStage
     ]
 
-    // Otherwise, JNA extracts its native library into the temp directory on every launch
-    jvmRunArgs += [
-            '-Djna.nosys=false',
-            '-Djna.nounpack=true',
-            '-Djna.noclasspath=true'
-    ]
+    // Otherwise, JNA extracts its native library into the temp directory on every launch.
+    // Without the bundled JNA, the native library only exists in the jar
+    if (useBundledJna) {
+        jvmRunArgs += [
+                '-Djna.nosys=false',
+                '-Djna.nounpack=true',
+                '-Djna.noclasspath=true'
+        ]
+    }
 
     if (isFullRelease || isStage) {
         jvmRunArgs += "-XX:+DisableAttachMechanism"

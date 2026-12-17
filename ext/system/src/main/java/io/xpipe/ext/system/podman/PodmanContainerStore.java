@@ -3,6 +3,7 @@ package io.xpipe.ext.system.podman;
 import io.xpipe.app.process.ShellControl;
 import io.xpipe.app.process.ShellControlFunction;
 import io.xpipe.app.process.ShellControlParentStoreFunction;
+import io.xpipe.app.storage.DataStorage;
 import io.xpipe.app.storage.DataStoreEntry;
 import io.xpipe.app.storage.DataStoreEntryRef;
 import io.xpipe.app.store.*;
@@ -69,8 +70,8 @@ public class PodmanContainerStore
     public void start() throws Exception {
         var sc = getCmd().getStore().getHost().getStore().getOrStartSession();
         var view = commandView(sc);
-        view.start(containerName);
-        refreshContainerState(sc);
+        view.start(containerName, getState().getSystemdUnit());
+        refreshAfterAction(sc);
     }
 
     @Override
@@ -78,8 +79,8 @@ public class PodmanContainerStore
         stopSessionIfNeeded();
         var sc = getCmd().getStore().getHost().getStore().getOrStartSession();
         var view = commandView(sc);
-        view.stop(containerName);
-        refreshContainerState(sc);
+        view.stop(containerName, getState().getSystemdUnit());
+        refreshAfterAction(sc);
     }
 
     @Override
@@ -88,7 +89,7 @@ public class PodmanContainerStore
         var sc = getCmd().getStore().getHost().getStore().getOrStartSession();
         var view = commandView(sc);
         view.kill(containerName);
-        refreshContainerState(sc);
+        refreshAfterAction(sc);
     }
 
     @Override
@@ -193,9 +194,6 @@ public class PodmanContainerStore
         var view = new PodmanCommandView(sc).container();
         var displayState = view.queryState(containerName);
         if (displayState.isEmpty()) {
-            var newState =
-                    state.toBuilder().containerState("Removed").running(false).build();
-            setState(newState);
             return;
         }
 
@@ -216,6 +214,16 @@ public class PodmanContainerStore
         var sc = getCmd().getStore().getHost().getStore().getOrStartSession();
         var view = commandView(sc);
         view.restart(containerName, getState().getSystemdUnit());
-        refreshContainerState(sc);
+        refreshAfterAction(sc);
+    }
+
+    // A unit can remove its containers on stop and can manage multiple ones, e.g. for pods,
+    // so only a refresh of the whole list picks up all changes
+    private void refreshAfterAction(ShellControl sc) throws Exception {
+        if (getState().getSystemdUnit() != null) {
+            DataStorage.get().refreshChildrenOrThrow(cmd.get());
+        } else {
+            refreshContainerState(sc);
+        }
     }
 }

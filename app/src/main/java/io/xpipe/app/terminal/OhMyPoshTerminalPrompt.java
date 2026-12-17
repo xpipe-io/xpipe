@@ -192,7 +192,7 @@ public class OhMyPoshTerminalPrompt extends ConfigFileTerminalPrompt {
         } else {
             var configDir = getConfigurationDirectory(sc);
             sc.command(
-                            "curl -s https://ohmyposh.dev/install.sh | sed -E \"s/validate_dependency unzip$//\" | sed -E \"s/install_themes$//\" | bash -s -- -d \""
+                            "curl -s --connect-timeout 10 https://ohmyposh.dev/install.sh | sed -E \"s/validate_dependency unzip$//\" | sed -E \"s/install_themes$//\" | bash -s -- -d \""
                                     + dir + "\" -t \"" + configDir + "\"")
                     .execute();
         }

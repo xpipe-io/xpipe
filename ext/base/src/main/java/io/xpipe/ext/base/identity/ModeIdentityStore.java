@@ -112,7 +112,6 @@ public class ModeIdentityStore extends GroupIdentityStore {
 
     @Override
     public void checkComplete() throws ValidationException {
-        checkNoSelfReference();
         Validators.nonNull(getForMode(IdentityMode.DEFAULT).orElse(null));
         for (var uuid : getIdentityUuids()) {
             var assigned = modes != null

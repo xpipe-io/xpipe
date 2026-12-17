@@ -3,6 +3,7 @@ package io.xpipe.app.update;
 import io.xpipe.app.comp.base.ModalButton;
 import io.xpipe.app.core.AppCache;
 import io.xpipe.app.core.AppProperties;
+import io.xpipe.app.core.AppVersion;
 import io.xpipe.app.core.mode.AppOperationMode;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.issue.TrackEvent;
@@ -45,7 +46,13 @@ public abstract class UpdateHandler {
         var hasUpdated = performedUpdate != null;
         event("Was updated is " + hasUpdated);
         if (hasUpdated) {
-            updateSucceeded = AppProperties.get().getVersion().equals(performedUpdate.getNewVersion());
+            var current = AppVersion.parse(AppProperties.get().getVersion());
+            var target = AppVersion.parse(performedUpdate.getNewVersion());
+            // A newer version than the target means that it was updated by other means in the meantime
+            updateSucceeded = AppProperties.get().getVersion().equals(performedUpdate.getNewVersion())
+                    || (current.isPresent()
+                            && target.isPresent()
+                            && current.get().greaterThan(target.get()));
             AppCache.clear("performedUpdate");
             // On success, the prepared update no longer matches the current version
             // and is cleaned up together with its installer file below

@@ -17,6 +17,7 @@ import io.xpipe.app.process.ShellDialectIcons;
 import io.xpipe.app.process.ShellDialects;
 import io.xpipe.app.storage.DataStoreCategory;
 import io.xpipe.app.storage.DataStoreEntry;
+import io.xpipe.app.storage.DataStoreEntryRef;
 import io.xpipe.app.store.*;
 import io.xpipe.app.util.*;
 
@@ -29,6 +30,7 @@ import lombok.SneakyThrows;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 
@@ -92,8 +94,11 @@ public class ScriptStoreProvider implements DataStoreProvider {
                 st.getTextSource() != null
                         ? st.getTextSource()
                         : ScriptTextSource.InPlace.builder().build());
-        var others =
-                new SimpleListProperty<>(FXCollections.observableArrayList(new ArrayList<>(st.getEffectiveScripts())));
+        // Unusable scripts are kept in the list so that they are not silently removed when saving
+        var others = new SimpleListProperty<>(FXCollections.observableArrayList(
+                st.getScripts() != null
+                        ? st.getScripts().stream().filter(Objects::nonNull).toList()
+                        : List.<DataStoreEntryRef<ScriptStore>>of()));
 
         var textSourceChoice = OptionsChoiceBuilder.builder()
                 .property(textSource)
@@ -156,10 +161,10 @@ public class ScriptStoreProvider implements DataStoreProvider {
                         .documentationLink(DocumentationLink.SCRIPTING_DEPENDENCIES)
                         .addComp(
                                 new StoreListChoiceComp<>(
+                                        model.getExistingEntry(),
                                         others,
                                         ScriptStore.class,
-                                        scriptStore -> !scriptStore.get().equals(model.getExistingEntry())
-                                                && !others.contains(scriptStore),
+                                        scriptStore -> !others.contains(scriptStore),
                                         StoreViewState.get().getAllScriptsCategory(),
                                         DataStoreCreationCategory.SCRIPT),
                                 others)

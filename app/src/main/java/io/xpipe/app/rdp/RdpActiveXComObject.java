@@ -9,10 +9,15 @@ import com.sun.jna.platform.win32.WinNT;
 import com.sun.jna.ptr.PointerByReference;
 
 // For interfaces that are not reachable through IDispatch, so their methods have to be called by vtable slot
-final class RdpActiveXComObject extends Unknown {
+final class RdpActiveXComObject extends Unknown implements AutoCloseable {
 
     RdpActiveXComObject(Pointer p) {
         super(p);
+    }
+
+    @Override
+    public void close() {
+        Release();
     }
 
     static RdpActiveXComObject query(Pointer object, String iid) {

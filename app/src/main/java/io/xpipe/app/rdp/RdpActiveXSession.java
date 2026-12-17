@@ -4,8 +4,10 @@ import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.issue.TrackEvent;
 import io.xpipe.app.util.User32Ex;
 
+import com.sun.jna.platform.win32.COM.COMInvokeException;
 import com.sun.jna.platform.win32.User32;
 import com.sun.jna.platform.win32.WinDef;
+import com.sun.jna.platform.win32.WinUser;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -16,6 +18,7 @@ final class RdpActiveXSession implements RdpActiveXEvents.Listener {
 
     private static final long TIMER_RESIZE = 1;
     private static final long TIMER_POLL = 2;
+    private static final long TIMER_REMOTE_SIZE = 3;
     private static final int MAX_RESIZE_FAILURES = 5;
 
     private final RdpActiveXHost host;
@@ -34,6 +37,13 @@ final class RdpActiveXSession implements RdpActiveXEvents.Listener {
     private long loginFallbackNanos;
     private boolean showWhenConnected;
     private boolean pollFailureReported;
+    // In a window of the control, which it only opens for a docked session
+    private boolean controlFullScreen;
+    private boolean multimon;
+    private boolean resizeFailureReported;
+    private int remoteWidth;
+    private int remoteHeight;
+    private boolean remoteSizeReported;
 
     RdpActiveXSession(RdpActiveXHost host, RdpActiveXControl control) {
         this.host = host;
@@ -48,13 +58,13 @@ final class RdpActiveXSession implements RdpActiveXEvents.Listener {
     }
 
     void connect(RdpActiveXConnectionSettings s) {
-        s = s.toBuilder()
-                .width(toSessionWidth(s.getWidth()))
-                .height(toSessionHeight(s.getHeight()))
-                .build();
-        sentWidth = s.getWidth();
-        sentHeight = s.getHeight();
-        scale = s.getScale();
+        var window = host.getWindowSettings();
+        sentWidth = toSessionWidth(host.getWidth());
+        sentHeight = toSessionHeight(host.getHeight());
+        remoteWidth = sentWidth;
+        remoteHeight = sentHeight;
+        scale = host.getScale();
+        multimon = window != null && window.isMultimon();
         // The basic Hyper-V console has a fixed resolution determined by the guest, so it can only be scaled
         var pcb = s.getPreconnectionBlob();
         fixedResolution = pcb != null && !pcb.contains("EnhancedMode=1");
@@ -64,7 +74,7 @@ final class RdpActiveXSession implements RdpActiveXEvents.Listener {
         // Without a password, the user has to log in on the logon screen of the server
         showWhenConnected = s.getPassword() == null && !s.isRemoteApp();
 
-        control.connect(s);
+        control.connect(s, sentWidth, sentHeight, scale, window);
         started = true;
         startedAt = System.nanoTime();
         User32Ex.INSTANCE.SetTimer(host.getWindow(), TIMER_POLL, 500, null);
@@ -98,8 +108,20 @@ final class RdpActiveXSession implements RdpActiveXEvents.Listener {
         scheduleResize(200);
     }
 
+    void setFullScreen(boolean value) {
+        try {
+            // A spanned desktop already has the size of the window
+            control.setFullScreen(value, !(value && multimon));
+        } catch (Throwable t) {
+            RdpActiveXHost.report(
+                    ErrorEventFactory.fromThrowable("Unable to switch full screen mode", t).omit());
+        }
+    }
+
     void onResize() {
         if (started) {
+            // An early resize can use up all attempts before the display channel is ready
+            resizeFailures = 0;
             scheduleResize(200);
         }
     }
@@ -110,7 +132,39 @@ final class RdpActiveXSession implements RdpActiveXEvents.Listener {
             updateDisplay();
         } else if (id == TIMER_POLL) {
             pollConnectionState();
+        } else if (id == TIMER_REMOTE_SIZE) {
+            User32Ex.INSTANCE.KillTimer(host.getWindow(), TIMER_REMOTE_SIZE);
+            // In case the control does not report the applied resolution
+            if (!remoteSizeReported) {
+                setRemoteSize(sentWidth, sentHeight);
+            }
         }
+    }
+
+    boolean isControlFullScreen() {
+        return controlFullScreen;
+    }
+
+    boolean isFixedResolution() {
+        return fixedResolution;
+    }
+
+    int getRemoteWidth() {
+        return remoteWidth;
+    }
+
+    int getRemoteHeight() {
+        return remoteHeight;
+    }
+
+    private void setRemoteSize(int width, int height) {
+        if (width <= 0 || height <= 0 || (width == remoteWidth && height == remoteHeight)) {
+            return;
+        }
+
+        remoteWidth = width;
+        remoteHeight = height;
+        host.layout();
     }
 
     void disconnect() {
@@ -151,6 +205,44 @@ final class RdpActiveXSession implements RdpActiveXEvents.Listener {
                     .expected());
         }
         host.close();
+    }
+
+    @Override
+    public void onRemoteDesktopSizeChange(int width, int height) {
+        remoteSizeReported = true;
+        setRemoteSize(width, height);
+    }
+
+    @Override
+    public void onEnterFullScreen() {
+        controlFullScreen = host.getWindowSettings() == null;
+        host.setUndocked(controlFullScreen);
+        onResize();
+    }
+
+    @Override
+    public void onLeaveFullScreen() {
+        controlFullScreen = false;
+        host.setUndocked(false);
+        host.redraw();
+        onResize();
+    }
+
+    @Override
+    public void onRequestGoFullScreen() {
+        host.setFullScreen(true);
+    }
+
+    @Override
+    public void onRequestLeaveFullScreen() {
+        host.setFullScreen(false);
+    }
+
+    @Override
+    public void onRequestContainerMinimize() {
+        // Async, as the root window is the dock window of the platform thread when docked
+        User32Ex.INSTANCE.ShowWindowAsync(
+                User32.INSTANCE.GetAncestor(host.getWindow(), WinUser.GA_ROOT), WinUser.SW_MINIMIZE);
     }
 
     @Override
@@ -199,6 +291,11 @@ final class RdpActiveXSession implements RdpActiveXEvents.Listener {
             return;
         }
 
+        // Restoring the window triggers another update
+        if (host.isMinimized()) {
+            return;
+        }
+
         try {
             if (!host.isLoggedIn() || !control.isConnected()) {
                 scheduleResize(1000);
@@ -206,28 +303,44 @@ final class RdpActiveXSession implements RdpActiveXEvents.Listener {
             }
 
             var rect = new WinDef.RECT();
-            User32.INSTANCE.GetClientRect(host.getWindow(), rect);
+            if (controlFullScreen) {
+                rect = RdpActiveXMonitors.getScreenBounds(host.getWindow());
+            } else {
+                User32.INSTANCE.GetClientRect(host.getWindow(), rect);
+            }
             var w = toSessionWidth(rect.right - rect.left);
             var h = toSessionHeight(rect.bottom - rect.top);
             if (w == sentWidth && h == sentHeight) {
                 return;
             }
 
-            control.updateDisplay(w, h, scale);
+            if (multimon && host.isFullScreen()) {
+                // A single size would replace the layout of the monitors. In a normal window, the session is a
+                // single screen of the size of the window instead, so the layout has to be restored afterwards
+                control.syncDisplay();
+            } else {
+                control.updateDisplay(w, h, scale);
+            }
             TrackEvent.trace("Requested RDP session resolution " + w + "x" + h);
             sentWidth = w;
             sentHeight = h;
             resizeFailures = 0;
+            remoteSizeReported = false;
+            User32Ex.INSTANCE.SetTimer(host.getWindow(), TIMER_REMOTE_SIZE, 3000, null);
         } catch (Throwable t) {
-            // Fails transiently until the display channel is ready after login
+            // Fails until the display channel is ready a few seconds after login, and on the Hyper-V lock screen
             resizeFailures++;
-            TrackEvent.trace("RDP session resolution update failed (attempt " + resizeFailures + "): " + t);
+            var code = t instanceof COMInvokeException e && e.getScode() != null
+                    ? " (" + Integer.toHexString(e.getScode()) + ")"
+                    : "";
+            TrackEvent.trace(
+                    "RDP session resolution update failed (attempt " + resizeFailures + "): " + t + code);
             if (resizeFailures < MAX_RESIZE_FAILURES) {
-                scheduleResize(2000);
-            } else {
+                scheduleResize(4000);
+            } else if (!resizeFailureReported) {
+                resizeFailureReported = true;
                 RdpActiveXHost.report(ErrorEventFactory.fromThrowable(
-                                "Dynamic resolution is not supported for this RDP session, falling back to smart sizing",
-                                t)
+                                "Unable to change the resolution of the RDP session", t)
                         .expected()
                         .omit());
             }

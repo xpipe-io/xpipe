@@ -127,18 +127,6 @@ public class LxdContainerStore
                             .orElse(sc.getElevationHandler()));
                 }
                 sc.withShellStateInit(LxdContainerStore.this);
-                sc.onStartupFail(throwable -> {
-                    if (throwable instanceof LicenseRequiredException) {
-                        return;
-                    }
-
-                    var s = getState().toBuilder()
-                            .running(false)
-                            .containerState("Connection failed")
-                            .build();
-                    setState(s);
-                });
-
                 return sc;
             }
 
@@ -195,6 +183,7 @@ public class LxdContainerStore
 
     @Override
     public void pause() throws Exception {
+        stopSessionIfNeeded();
         var view = view();
         view.pause(containerName);
         refreshContainerState();

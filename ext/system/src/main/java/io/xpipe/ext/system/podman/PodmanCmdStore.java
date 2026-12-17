@@ -3,6 +3,7 @@ package io.xpipe.ext.system.podman;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.process.ExecutableLookup;
 import io.xpipe.app.process.ShellControl;
+import io.xpipe.app.storage.DataStorage;
 import io.xpipe.app.storage.DataStoreEntry;
 import io.xpipe.app.storage.DataStoreEntryRef;
 import io.xpipe.app.store.*;
@@ -16,6 +17,7 @@ import lombok.extern.jackson.Jacksonized;
 
 import java.util.List;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 @JsonTypeName("podmanCmd")
 @SuperBuilder
@@ -82,9 +84,7 @@ public class PodmanCmdStore
                 .toList();
     }
 
-    private void updateState(ShellControl host) throws Exception {
-        var out = new PodmanCommandView(host).version();
-
+    private void updateState(String out) {
         // With a remote connection, the output contains a client and a server section with their own versions
         var nameMatcher = Pattern.compile("(?m)^Server:\\s+(.+)$").matcher(out);
         var hasServer = nameMatcher.find();
@@ -107,14 +107,36 @@ public class PodmanCmdStore
         var sc = getHost().getStore().getOrStartSession();
         var view = new PodmanCommandView(sc);
         ExecutableLookup.isSupported(() -> view.isSupported(), sc, "podman", "Podman CLI", host.get());
-        var running = view.isDaemonRunning();
-        if (!running) {
+        var version = view.version();
+        if (version.isEmpty()) {
             setState(getState().toBuilder().running(false).build());
             throw ErrorEventFactory.expected(new IllegalStateException("Podman daemon is not running"));
         }
 
-        updateState(sc);
-        return listContainers(sc);
+        updateState(version.get());
+        var containers = listContainers(sc);
+        markRemovedContainers(containers);
+        return containers;
+    }
+
+    // Leftovers are kept, so their state has to be updated here as the refresh only touches listed containers
+    private void markRemovedContainers(List<DataStoreEntryRef<PodmanContainerStore>> containers) {
+        var names = containers.stream()
+                .map(ref -> ref.getStore().getContainerName())
+                .collect(Collectors.toSet());
+        for (var child : DataStorage.get().getStoreChildren(getSelfEntry())) {
+            if (!(child.getStore() instanceof PodmanContainerStore c) || names.contains(c.getContainerName())) {
+                continue;
+            }
+
+            var state = c.getState();
+            if (!Boolean.FALSE.equals(state.getRunning()) || !"Removed".equals(state.getContainerState())) {
+                c.setState(state.toBuilder()
+                        .containerState("Removed")
+                        .running(false)
+                        .build());
+            }
+        }
     }
 
     @Value

@@ -187,8 +187,6 @@ public class DataStoreEntry extends DataStorageElement {
         }
 
         var storeNode = DataStoreEntryNode.of(store);
-        var validity =
-                store == null ? Validity.LOAD_FAILED : store.isComplete() ? Validity.COMPLETE : Validity.INCOMPLETE;
         var now = Instant.now();
         var entry = new DataStoreEntry(
                 null,
@@ -199,7 +197,7 @@ public class DataStoreEntry extends DataStorageElement {
                 now,
                 now,
                 true,
-                validity,
+                Validity.LOAD_FAILED,
                 null,
                 false,
                 null,
@@ -213,7 +211,25 @@ public class DataStoreEntry extends DataStorageElement {
                 null,
                 null,
                 null);
+        entry.validity = entry.computeValidity(store);
         return entry;
+    }
+
+    private Validity computeValidity(DataStore store) {
+        if (store == null) {
+            return Validity.LOAD_FAILED;
+        }
+
+        return isComplete(store) ? Validity.COMPLETE : Validity.INCOMPLETE;
+    }
+
+    // A store on a dependency cycle can't be used, even if its own configuration is complete
+    private boolean isComplete(DataStore store) {
+        if (DataStorage.get() != null && DataStorage.get().hasDependencyCycle(store, this)) {
+            return false;
+        }
+
+        return store.isComplete();
     }
 
     public static Optional<DataStoreEntry> fromDirectory(Path dir) throws IOException {
@@ -680,9 +696,7 @@ public class DataStoreEntry extends DataStorageElement {
         childrenCache = null;
         storeCache.clear();
         storeCache.putAll(e.storeCache);
-        validity = getStore() == null
-                ? Validity.LOAD_FAILED
-                : getStore().isComplete() ? Validity.COMPLETE : Validity.INCOMPLETE;
+        validity = computeValidity(getStore());
         storePersistentState = e.storePersistentState;
         storePersistentStateNode = e.storePersistentStateNode;
         icon = e.icon;
@@ -714,8 +728,7 @@ public class DataStoreEntry extends DataStorageElement {
         // Keep the existing encryption, it might contain principals that are not accessible to us
         this.storeNode = storeNode != null ? storeNode.with(store) : DataStoreEntryNode.of(store);
         this.provider = DataStoreProvider.byStore(store);
-        this.validity =
-                store != null ? (store.isComplete() ? Validity.COMPLETE : Validity.INCOMPLETE) : Validity.LOAD_FAILED;
+        this.validity = computeValidity(store);
         if (updateTime) {
             lastModified = Instant.now();
         }
@@ -739,6 +752,7 @@ public class DataStoreEntry extends DataStorageElement {
 
         try {
             incrementBusyCounter();
+            DataStorage.get().checkNoDependencyCycle(this);
             getStore().checkComplete();
             if ((getStore() instanceof ValidatableStore l)) {
                 l.validate();
@@ -803,7 +817,7 @@ public class DataStoreEntry extends DataStorageElement {
         }
 
         try {
-            var newComplete = newStore.isComplete();
+            var newComplete = isComplete(newStore);
             if (!newComplete) {
                 var storeChanged = !Objects.equals(getStore(), newStore);
                 var changed = storeChanged || validity != Validity.INCOMPLETE;

@@ -3,6 +3,7 @@ package io.xpipe.app.issue;
 import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.core.mode.AppOperationMode;
 import io.xpipe.app.process.ProcessOutputException;
+import io.xpipe.app.process.ShellSpawnException;
 import io.xpipe.app.util.OsType;
 
 import java.lang.reflect.InvocationTargetException;
@@ -154,6 +155,11 @@ public class ErrorEventFactory {
         if (AppOperationMode.isInShutdownHook()
                 && t instanceof IllegalStateException ise
                 && "Parent shell exited".equals(ise.getMessage())) {
+            b.expected();
+        }
+
+        // And starting a new one in their place can fail as well
+        if (AppOperationMode.isInShutdownHook() && t instanceof ShellSpawnException) {
             b.expected();
         }
 

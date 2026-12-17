@@ -22,9 +22,12 @@ public class DataStoreAccessScope {
     }
 
     public static DataStoreAccessScope merge(List<DataStoreAccessScope> scopes) {
-        var effectiveScopes = scopes.stream().filter(s -> !s.equals(vault())).collect(Collectors.toSet());
+        // Unrestricted scopes don't limit the result. The encryption principal is not part of any restricted scope,
+        // so including them would result in nothing matching
+        var effectiveScopes =
+                scopes.stream().filter(s -> s.isAccessSubRestricted()).toList();
         if (effectiveScopes.isEmpty()) {
-            return DataStoreAccessScope.vault();
+            return scopes.stream().allMatch(s -> s.equals(vault())) ? vault() : encryption();
         }
 
         var matching = DataStorageAccessHandler.getInstance().getAllEncryptionPrincipals().stream()
@@ -33,7 +36,20 @@ public class DataStoreAccessScope {
                             .allMatch(s -> s.getPrincipals().contains(encryptionPrincipal));
                 })
                 .collect(Collectors.toSet());
-        return !matching.isEmpty() ? of(matching) : DataStoreAccessScope.of(Set.of(EncryptionPrincipal.inaccessible()));
+        // A single explicit scope is enough to not widen the result
+        var derived = effectiveScopes.stream().allMatch(s -> s.isDerived());
+        var principals = !matching.isEmpty() ? matching : Set.of(EncryptionPrincipal.inaccessible());
+        return derived ? new Derived(principals) : new DataStoreAccessScope(principals);
+    }
+
+    public static DataStoreAccessScope union(List<DataStoreAccessScope> scopes) {
+        if (scopes.isEmpty() || scopes.stream().anyMatch(s -> !s.isAccessSubRestricted())) {
+            return encryption();
+        }
+
+        var principals =
+                scopes.stream().flatMap(s -> s.getPrincipals().stream()).collect(Collectors.toSet());
+        return new Derived(principals);
     }
 
     public static DataStoreAccessScope getTargetScope(DataStoreAccessScope scope) {
@@ -47,7 +63,8 @@ public class DataStoreAccessScope {
                 })
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        return new DataStoreAccessScope(newPrincipals);
+        var target = new DataStoreAccessScope(newPrincipals);
+        return scope.isDerived() && target.isAccessSubRestricted() ? new Derived(target.getPrincipals()) : target;
     }
 
     private static EncryptionPrincipal getTargetPrincipal(DataStoreAccessScope scope, EncryptionPrincipal principal) {
@@ -99,6 +116,21 @@ public class DataStoreAccessScope {
         return new DataStoreAccessScope(encryptionPrincipals);
     }
 
+    // Combined from other entries, so it can contain principals that no single user has access to.
+    // If it can't be encrypted for, it is widened instead of narrowed to not lock out the other principals.
+    // Equal to a normal scope with the same principals, as a scope read from a secret would otherwise never match
+    private static class Derived extends DataStoreAccessScope {
+
+        private Derived(Set<EncryptionPrincipal> principals) {
+            super(principals);
+        }
+
+        @Override
+        public boolean isDerived() {
+            return true;
+        }
+    }
+
     private final Set<EncryptionPrincipal> principals;
 
     private DataStoreAccessScope(Set<EncryptionPrincipal> principals) {
@@ -115,6 +147,10 @@ public class DataStoreAccessScope {
         } else {
             this.principals = treeSet(principals);
         }
+    }
+
+    public boolean isDerived() {
+        return false;
     }
 
     public boolean isAccessSubRestricted() {

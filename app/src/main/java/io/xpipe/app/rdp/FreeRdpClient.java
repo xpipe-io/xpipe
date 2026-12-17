@@ -189,7 +189,7 @@ public class FreeRdpClient implements ExternalRdpClient {
             });
         }
 
-        b.addLiteral(argument("/v", configuration.getHost()));
+        b.addLiteral(argument("/v", configuration.getBracketedHost()));
 
         // The preconnection blob from the file alone does not enable the Hyper-V console mode
         if (pcb.isPresent()) {

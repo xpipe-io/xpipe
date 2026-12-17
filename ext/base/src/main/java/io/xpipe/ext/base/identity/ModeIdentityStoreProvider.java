@@ -81,10 +81,10 @@ public class ModeIdentityStoreProvider extends GroupIdentityStoreProvider {
 
         var choice =
                 new StoreListChoiceComp<>(
+                        model.getExistingEntry(),
                         identities,
                         IdentityStore.class,
-                        ref -> !isSelfOrContainsSelf(ref, model.getExistingEntry())
-                                && !identities.contains(ref)
+                        ref -> !identities.contains(ref)
                                 && !GroupIdentityStore.isExclusivelyHeld(ref),
                         StoreViewState.get().getAllIdentitiesCategory(),
                         DataStoreCreationCategory.IDENTITY) {

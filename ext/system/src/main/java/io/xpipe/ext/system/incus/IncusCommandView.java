@@ -85,14 +85,12 @@ public class IncusCommandView extends CommandViewBase {
         }
 
         public Optional<ContainerEntry> queryContainerState(String containerName) throws Exception {
-            var l = listContainers();
-            var found = l.stream()
-                    .filter(containerEntry -> (containerEntry.getProject().equals(project)
-                                    || project == null
-                                            && containerEntry.getProject().equals("default"))
-                            && containerEntry.getName().equals(containerName))
+            // The name filter also matches other instances that start with the same name
+            var l = listContainers(
+                    build(commandBuilder -> commandBuilder.add("list", "-f", "json").addQuoted(containerName)));
+            return l.stream()
+                    .filter(containerEntry -> containerEntry.getName().equals(containerName))
                     .findFirst();
-            return found;
         }
 
         public ShellControl exec(String container, String user, Supplier<Boolean> busybox) {
@@ -209,7 +207,8 @@ public class IncusCommandView extends CommandViewBase {
 
     public List<DataStoreEntryRef<IncusContainerStore>> listContainers(DataStoreEntryRef<IncusInstallStore> store)
             throws Exception {
-        return listContainers().stream()
+        return listContainers(build(commandBuilder -> commandBuilder.add("list", "--all-projects", "-f", "json")))
+                .stream()
                 .map(s -> {
                     boolean running = "Running".equals(s.getState());
                     var c = new IncusContainerStore(
@@ -236,9 +235,8 @@ public class IncusCommandView extends CommandViewBase {
         String ipv6Address;
     }
 
-    private List<ContainerEntry> listContainers() throws Exception {
-        try (var c = build(commandBuilder -> commandBuilder.add("list", "--all-projects", "-f", "json"))
-                .start()) {
+    private List<ContainerEntry> listContainers(CommandControl command) throws Exception {
+        try (var c = command.start()) {
             var output = c.readStdoutOrThrow();
             var json = JacksonMapper.getDefault().readTree(output);
             var l = new ArrayList<ContainerEntry>();
@@ -253,29 +251,32 @@ public class IncusCommandView extends CommandViewBase {
                 String ipv4 = null;
                 String ipv6 = null;
                 if (network != null) {
-                    var eth0 = network.get("eth0");
-                    if (eth0 == null && network.size() > 0) {
-                        for (String field : network.propertyNames()) {
-                            if (!field.equals("lo")) {
-                                eth0 = network.required(field);
-                                break;
-                            }
-                        }
-                    }
-
-                    if (eth0 != null) {
-                        var addresses = eth0.required("addresses");
-                        for (JsonNode address : addresses) {
+                    // Interfaces that are created inside the instance, e.g. docker bridges, have no host side
+                    var interfaces = network.propertyNames().stream()
+                            .filter(n -> !n.equals("lo"))
+                            .sorted(Comparator.comparing((String n) -> !n.equals("eth0"))
+                                    .thenComparing(n -> {
+                                        var hostName = network.required(n).path("host_name");
+                                        return !hostName.isString()
+                                                || hostName.stringValue().isEmpty();
+                                    }))
+                            .toList();
+                    for (String field : interfaces) {
+                        for (JsonNode address : network.required(field).path("addresses")) {
                             if (!address.required("scope").stringValue().equals("global")) {
                                 continue;
                             }
 
                             var family = address.required("family").stringValue();
-                            if (family.equals("inet")) {
+                            if (family.equals("inet") && ipv4 == null) {
                                 ipv4 = address.required("address").stringValue();
-                            } else if (family.equals("inet6")) {
+                            } else if (family.equals("inet6") && ipv6 == null) {
                                 ipv6 = address.required("address").stringValue();
                             }
+                        }
+
+                        if (ipv4 != null || ipv6 != null) {
+                            break;
                         }
                     }
                 }

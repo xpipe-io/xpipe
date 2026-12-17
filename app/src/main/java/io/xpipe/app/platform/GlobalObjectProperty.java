@@ -13,6 +13,16 @@ public class GlobalObjectProperty<T> extends SimpleObjectProperty<T> {
     }
 
     @Override
+    public synchronized void set(T newValue) {
+        super.set(newValue);
+    }
+
+    @Override
+    protected synchronized void fireValueChangedEvent() {
+        super.fireValueChangedEvent();
+    }
+
+    @Override
     public synchronized void addListener(InvalidationListener listener) {
         super.addListener(listener);
     }

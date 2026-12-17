@@ -14,13 +14,18 @@ public class RdpLaunchConfigGateway {
     SecretValue password;
     boolean reused;
 
+    // Same check as in RdpLaunchConfig
+    private boolean hasDomain() {
+        return username.matches("[\\p{L}\\p{N}_.-]+\\\\.+");
+    }
+
     public Optional<String> getDomain() {
-        var domain = username.contains("\\") ? username.split("\\\\", 2)[0] : null;
+        var domain = hasDomain() ? username.split("\\\\", 2)[0] : null;
         return Optional.ofNullable(domain);
     }
 
     public String getUsernameWithoutDomain() {
-        if (username.contains("\\")) {
+        if (hasDomain()) {
             return username.split("\\\\", 2)[1];
         } else {
             return username;
