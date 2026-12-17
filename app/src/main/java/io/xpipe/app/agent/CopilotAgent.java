@@ -12,8 +12,10 @@ import lombok.Builder;
 import lombok.extern.jackson.Jacksonized;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Builder
@@ -24,6 +26,7 @@ public class CopilotAgent extends McpCliAgent {
     // These can only be configured in the user settings, which are read on startup
     private static final Map<String, String> STARTUP_SETTINGS = Map.of("tabs.enabled", "false");
     private static final Map<String, String> ORIGINAL_SETTINGS = new HashMap<>();
+    private static final Set<String> APPLIED_SETTINGS = new HashSet<>();
     private static int pendingRestores;
 
     @Override
@@ -81,15 +84,22 @@ public class CopilotAgent extends McpCliAgent {
         synchronized (CopilotAgent.class) {
             if (pendingRestores == 0) {
                 ORIGINAL_SETTINGS.clear();
+                APPLIED_SETTINGS.clear();
                 for (var e : STARTUP_SETTINGS.entrySet()) {
                     host.getShellControl()
                             .command(CommandBuilder.of().add(getExecutable(), "config", e.getKey()))
                             .readStdoutIfPossible()
                             .map(String::strip)
                             .ifPresent(v -> ORIGINAL_SETTINGS.put(e.getKey(), v));
-                    host.getShellControl()
-                            .command(CommandBuilder.of().add(getExecutable(), "config", e.getKey(), e.getValue()))
-                            .execute();
+                    // Older versions don't know the config command or some keys, the launch still works without them
+                    try {
+                        host.getShellControl()
+                                .command(CommandBuilder.of().add(getExecutable(), "config", e.getKey(), e.getValue()))
+                                .execute();
+                        APPLIED_SETTINGS.add(e.getKey());
+                    } catch (Exception ex) {
+                        ErrorEventFactory.fromThrowable(ex).omit().handle();
+                    }
                 }
             }
             pendingRestores++;
@@ -105,7 +115,7 @@ public class CopilotAgent extends McpCliAgent {
                     return;
                 }
 
-                for (var key : STARTUP_SETTINGS.keySet()) {
+                for (var key : APPLIED_SETTINGS) {
                     var original = ORIGINAL_SETTINGS.get(key);
                     var restore = original != null
                             ? CommandBuilder.of().add(getExecutable(), "config", key, original)

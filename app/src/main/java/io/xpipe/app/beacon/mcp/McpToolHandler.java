@@ -19,6 +19,7 @@ import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema;
 import lombok.SneakyThrows;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -39,7 +40,18 @@ public interface McpToolHandler
         var req = new ToolRequest(mcpSyncServerExchange, callToolRequest);
         try {
             req.checkAllowedTool();
-            return handle(req);
+            try {
+                return handle(req);
+            } catch (IOException e) {
+                // A write to a failed command only reports the closed pipe, the actual error is thrown when closing
+                // the stream afterwards
+                for (var suppressed : e.getSuppressed()) {
+                    if (suppressed instanceof ProcessOutputException pex) {
+                        throw pex;
+                    }
+                }
+                throw e;
+            }
         } catch (BeaconClientException | ProcessOutputException e) {
             ErrorEventFactory.fromThrowable(e).expected().omit().handle();
             return errorResult(e);
