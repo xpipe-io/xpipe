@@ -34,7 +34,7 @@ public class StoreEntryInformation {
         }
 
         if (!allFeatures.isEmpty()) {
-            l.add(StoreEntryBadge.ofLicense(osFeature));
+            l.add(StoreEntryBadge.ofLicense(allFeatures.toArray(LicensedFeature[]::new)));
         }
 
         if (s.getShellDialect() != null && !s.getShellDialect().getDumbMode().supportsAnyPossibleInteraction()) {

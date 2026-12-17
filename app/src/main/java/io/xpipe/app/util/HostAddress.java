@@ -115,9 +115,14 @@ public class HostAddress {
         return s.matches("\\d+\\.\\d+\\.\\d+\\.\\d+");
     }
 
-    public HostAddress mergeWithIndex(HostAddress newer) {
+    public HostAddress mergeWithSelection(HostAddress newer) {
+        // The position of an address is not stable if the amount of available addresses changes
+        if (newer.getAvailable().contains(value)) {
+            return new HostAddress(value, newer.getAvailable());
+        }
+
         var index = getSelectedIndex();
-        if (index < newer.getAvailable().size()) {
+        if (index >= 0 && index < newer.getAvailable().size()) {
             return new HostAddress(newer.getAvailable().get(index), newer.getAvailable());
         } else {
             return newer;
