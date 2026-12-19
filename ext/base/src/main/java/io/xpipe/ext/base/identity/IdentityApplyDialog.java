@@ -125,8 +125,7 @@ public class IdentityApplyDialog {
 
         private FilePath getSystemConfigPath(ShellControl sc) throws Exception {
             if (sc.getOsType() == OsType.WINDOWS) {
-                var base = sc.view().getEnvironmentVariableOrThrow("programdata");
-                return FilePath.of(base).join("ssh", "sshd_config");
+                return sc.view().windowsProgramData().join("ssh", "sshd_config");
             }
 
             return FilePath.of("/etc/ssh/sshd_config");

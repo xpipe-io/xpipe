@@ -79,10 +79,7 @@ public abstract class RemoteViewerVncClient implements ExternalVncClient {
     public static Optional<Path> findWindowsInstallation() {
         var roots = new ArrayList<Path>();
         roots.add(AppSystemInfo.ofWindows().getProgramFiles());
-        var x86 = System.getenv("ProgramFiles(x86)");
-        if (x86 != null && !x86.isBlank()) {
-            roots.add(Path.of(x86));
-        }
+        roots.add(AppSystemInfo.ofWindows().getProgramFilesX86());
 
         for (var root : roots) {
             if (!Files.isDirectory(root)) {

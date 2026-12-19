@@ -188,7 +188,7 @@ public class HermesAgent extends McpCliAgent {
         }
 
         if (sc.getOsType() == OsType.WINDOWS) {
-            return FilePath.of(sc.view().getEnvironmentVariableOrThrow("LOCALAPPDATA")).join("hermes");
+            return sc.view().windowsLocalAppData().join("hermes");
         }
         return sc.view().userHome().join(".hermes");
     }

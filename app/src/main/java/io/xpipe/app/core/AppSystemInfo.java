@@ -82,6 +82,8 @@ public abstract class AppSystemInfo {
         private Path documents;
         private Path systemRoot;
         private Path programFiles;
+        private Path programFilesX86;
+        private Path programData;
 
         public Path getSystemRoot() {
             if (systemRoot != null) {
@@ -166,6 +168,50 @@ public abstract class AppSystemInfo {
             return (programFiles = def);
         }
 
+        public Path getProgramFilesX86() {
+            if (programFilesX86 != null) {
+                return programFilesX86;
+            }
+
+            var env = AppSystemInfo.parsePath(System.getenv("ProgramFiles(x86)"));
+            if (env != null) {
+                return (programFilesX86 = env);
+            }
+
+            try {
+                return (programFilesX86 =
+                        Path.of(Shell32Util.getKnownFolderPath(KnownFolders.FOLDERID_ProgramFilesX86)));
+            } catch (Throwable e) {
+                if (!(e instanceof Win32Exception)) {
+                    ErrorEventFactory.fromThrowable(e).handle();
+                }
+            }
+
+            return (programFilesX86 = Path.of("C:\\Program Files (x86)"));
+        }
+
+        public Path getProgramData() {
+            if (programData != null) {
+                return programData;
+            }
+
+            var env = AppSystemInfo.parsePath(System.getenv("ProgramData"));
+            if (env != null) {
+                return (programData = env);
+            }
+
+            // The variable can be missing when we were launched with a restricted environment, e.g. by MCP clients
+            try {
+                return (programData = Path.of(Shell32Util.getKnownFolderPath(KnownFolders.FOLDERID_ProgramData)));
+            } catch (Throwable e) {
+                if (!(e instanceof Win32Exception)) {
+                    ErrorEventFactory.fromThrowable(e).handle();
+                }
+            }
+
+            return (programData = Path.of("C:\\ProgramData"));
+        }
+
         public Path getLocalAppData() {
             if (localAppData != null) {
                 return localAppData;
@@ -181,8 +227,15 @@ public abstract class AppSystemInfo {
                 return (localAppData = dir);
             }
 
-            var def = getUserHome().resolve("AppData").resolve("Local");
-            return def;
+            try {
+                return (localAppData = Path.of(Shell32Util.getKnownFolderPath(KnownFolders.FOLDERID_LocalAppData)));
+            } catch (Throwable e) {
+                if (!(e instanceof Win32Exception)) {
+                    ErrorEventFactory.fromThrowable(e).handle();
+                }
+            }
+
+            return (localAppData = getUserHome().resolve("AppData").resolve("Local"));
         }
 
         public Path getRoamingAppData() {
@@ -200,8 +253,16 @@ public abstract class AppSystemInfo {
                 return (roamingAppData = dir);
             }
 
-            var def = getUserHome().resolve("AppData").resolve("Roaming");
-            return def;
+            try {
+                return (roamingAppData =
+                        Path.of(Shell32Util.getKnownFolderPath(KnownFolders.FOLDERID_RoamingAppData)));
+            } catch (Throwable e) {
+                if (!(e instanceof Win32Exception)) {
+                    ErrorEventFactory.fromThrowable(e).handle();
+                }
+            }
+
+            return (roamingAppData = getUserHome().resolve("AppData").resolve("Roaming"));
         }
 
         public Path getUserHome() {
@@ -409,10 +470,17 @@ public abstract class AppSystemInfo {
 
             if (System.getenv("XDG_RUNTIME_DIR") != null) {
                 return (runtime = Path.of(System.getenv("XDG_RUNTIME_DIR")));
-            } else {
-                // Bad fallback, but we don't want to run any commands to retrieve uids here
-                return (runtime = Path.of("/run/user/1000"));
             }
+
+            // /proc/self is owned by the uid of the current process, so we don't have to run a command to get it
+            try {
+                var uid = Files.getAttribute(Path.of("/proc/self"), "unix:uid");
+                return (runtime = Path.of("/run/user/" + uid));
+            } catch (Exception e) {
+                ErrorEventFactory.fromThrowable(e).omit().expected().handle();
+            }
+
+            return (runtime = Path.of("/run/user/1000"));
         }
 
         @Override

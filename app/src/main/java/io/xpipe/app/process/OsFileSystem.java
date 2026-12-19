@@ -1,5 +1,6 @@
 package io.xpipe.app.process;
 
+import io.xpipe.app.core.AppSystemInfo;
 import io.xpipe.app.util.FilePath;
 import io.xpipe.app.util.OsType;
 
@@ -99,6 +100,10 @@ public interface OsFileSystem {
             var profile = pc.view().getEnvironmentVariable("USERPROFILE");
             if (profile.isPresent()) {
                 return profile.get();
+            }
+
+            if (pc.isLocal()) {
+                return AppSystemInfo.ofWindows().getUserHome().toString();
             }
 
             var name = pc.view().getEnvironmentVariable("USERNAME");

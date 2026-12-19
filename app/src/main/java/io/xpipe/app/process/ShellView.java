@@ -1,5 +1,6 @@
 package io.xpipe.app.process;
 
+import io.xpipe.app.core.AppSystemInfo;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.util.FailableSupplier;
 import io.xpipe.app.util.FilePath;
@@ -13,6 +14,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.function.Function;
 
 public class ShellView {
 
@@ -135,6 +137,31 @@ public class ShellView {
         }
 
         return userHome;
+    }
+
+    public FilePath windowsProgramFiles() throws Exception {
+        return windowsDirectory("ProgramFiles", AppSystemInfo.Windows::getProgramFiles);
+    }
+
+    public FilePath windowsProgramFilesX86() throws Exception {
+        return windowsDirectory("ProgramFiles(x86)", AppSystemInfo.Windows::getProgramFilesX86);
+    }
+
+    public FilePath windowsProgramData() throws Exception {
+        return windowsDirectory("ProgramData", AppSystemInfo.Windows::getProgramData);
+    }
+
+    public FilePath windowsLocalAppData() throws Exception {
+        return windowsDirectory("LOCALAPPDATA", AppSystemInfo.Windows::getLocalAppData);
+    }
+
+    // The local environment variables might be missing, e.g. when launched by MCP clients with a restricted environment
+    private FilePath windowsDirectory(String variable, Function<AppSystemInfo.Windows, Path> local) throws Exception {
+        if (shellControl.isLocal()) {
+            return FilePath.of(local.apply(AppSystemInfo.ofWindows()));
+        }
+
+        return FilePath.of(getEnvironmentVariableOrThrow(variable));
     }
 
     public void moveFile(FilePath source, FilePath dest) throws Exception {
