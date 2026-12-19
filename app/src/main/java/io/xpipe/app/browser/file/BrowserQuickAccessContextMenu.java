@@ -5,10 +5,12 @@ import io.xpipe.app.comp.base.ModalOverlay;
 import io.xpipe.app.core.window.AppDialog;
 import io.xpipe.app.fs.FileEntry;
 import io.xpipe.app.fs.FileKind;
+import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.platform.BooleanAnimationTimer;
 import io.xpipe.app.platform.InputHelper;
 import io.xpipe.app.platform.JfxHelper;
 import io.xpipe.app.prefs.AppPrefs;
+import io.xpipe.app.process.ProcessOutputException;
 import io.xpipe.app.util.BooleanScope;
 import io.xpipe.app.util.ContextMenuWrapper;
 import io.xpipe.app.util.ThreadHelper;
@@ -119,14 +121,19 @@ public class BrowserQuickAccessContextMenu extends ContextMenu {
 
     private List<MenuItem> updateMenuItems(Menu m, BrowserEntry entry, boolean updateInstantly) throws Exception {
         List<FileEntry> list = new ArrayList<>();
-        BooleanScope.executeExclusive(model.getBusy(), () -> {
-            var dir = entry.getRawFileEntry().resolved().getPath();
-            try (var stream = model.getFileSystem().listFiles(model.getFileSystem(), dir)) {
-                var l = stream.toList();
-                // Wait until all files are listed, i.e. do not skip the stream elements
-                list.addAll(l.subList(0, Math.min(l.size(), 150)));
-            }
-        });
+        try {
+            BooleanScope.executeExclusive(model.getBusy(), () -> {
+                var dir = entry.getRawFileEntry().resolved().getPath();
+                try (var stream = model.getFileSystem().listFiles(model.getFileSystem(), dir)) {
+                    var l = stream.toList();
+                    // Wait until all files are listed, i.e. do not skip the stream elements
+                    list.addAll(l.subList(0, Math.min(l.size(), 150)));
+                }
+            });
+        } catch (ProcessOutputException e) {
+            // Usually a directory without read access
+            throw ErrorEventFactory.expected(e);
+        }
 
         var newItems = new ArrayList<MenuItem>();
         if (list.isEmpty()) {
