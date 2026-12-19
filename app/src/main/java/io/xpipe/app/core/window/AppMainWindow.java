@@ -21,10 +21,12 @@ import javafx.beans.binding.Bindings;
 import javafx.beans.property.*;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.Scene;
+import javafx.scene.SnapshotParameters;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCodeCombination;
 import javafx.scene.input.KeyCombination;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.transform.Transform;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
 
@@ -54,6 +56,7 @@ public class AppMainWindow {
 
     private final BooleanProperty windowActive = new SimpleBooleanProperty(false);
     private volatile Instant lastUpdate;
+    private boolean contentSizeApplied;
 
     private AppMainWindow(Stage stage) {
         this.stage = stage;
@@ -120,6 +123,7 @@ public class AppMainWindow {
         AppWindowStyle.setSidebarLocationPseudoClass(scene);
 
         stage.setScene(scene);
+        AppWindowCapture.init(stage);
         if (AppPrefs.get() != null) {
             stage.opacityProperty().bind(PlatformThread.sync(AppPrefs.get().windowOpacity()));
         }
@@ -192,6 +196,7 @@ public class AppMainWindow {
     public synchronized void show() {
         stage.show();
         AppWindowCorners.update(stage);
+        applyContentSize();
 
         if (OsType.ofLocal() == OsType.WINDOWS) {
             var currentControl = new NativeWinWindowControl(stage);
@@ -211,6 +216,24 @@ public class AppMainWindow {
                 AppWindowsShutdown.registerHook(ctrl.getWindowHandle());
             }
         }
+    }
+
+    // The decoration size is only known once the stage is showing
+    private void applyContentSize() {
+        var width = AppProperties.get().getContentWidth();
+        var height = AppProperties.get().getContentHeight();
+        if (width == null || height == null || contentSizeApplied) {
+            return;
+        }
+
+        contentSizeApplied = true;
+        var scene = stage.getScene();
+        stage.setWidth(width + stage.getWidth() - scene.getWidth());
+        stage.setHeight(height + stage.getHeight() - scene.getHeight());
+        // Center the content instead of the window to allow for fixed screen recording areas
+        var bounds = Screen.getPrimary().getBounds();
+        stage.setX(bounds.getMinX() + (bounds.getWidth() - width) / 2 - scene.getX());
+        stage.setY(bounds.getMinY() + (bounds.getHeight() - height) / 2 - scene.getY());
     }
 
     public void hide() {
@@ -337,23 +360,6 @@ public class AppMainWindow {
             });
         }
 
-        stage.getScene().addEventHandler(KeyEvent.KEY_PRESSED, event -> {
-            if (AppProperties.get().isShowcase() && event.getCode().equals(KeyCode.F12)) {
-                var image = stage.getScene().snapshot(null);
-                var awt = AppImages.toAwtImage(image);
-                var file = AppSystemInfo.ofCurrent()
-                        .getUserHome()
-                        .resolve("Desktop", AppNames.ofCurrent().getKebapName() + "-screenshot.png");
-                try {
-                    ImageIO.write(awt, "png", file.toFile());
-                } catch (IOException e) {
-                    ErrorEventFactory.fromThrowable(e).handle();
-                }
-                TrackEvent.debug("Screenshot taken");
-                event.consume();
-            }
-        });
-
         TrackEvent.debug("Window listeners added");
     }
 
@@ -379,11 +385,9 @@ public class AppMainWindow {
         int defWidth = 1520;
         int defHeight = 800;
 
-        if (AppProperties.get().isShowcase()) {
-            stage.setX((double) (1920 - defWidth) / 2 - 8);
-            stage.setY((double) (1080 - defHeight) / 2 - 31);
-            stage.setWidth(defWidth + (2 * 8));
-            stage.setHeight(defHeight + 31 + 8);
+        if (AppProperties.get().getContentWidth() != null) {
+            stage.setWidth(AppProperties.get().getContentWidth());
+            stage.setHeight(AppProperties.get().getContentHeight());
             return;
         }
 
@@ -419,7 +423,7 @@ public class AppMainWindow {
             return;
         }
 
-        if (AppProperties.get().isShowcase()) {
+        if (AppProperties.get().getContentWidth() != null) {
             return;
         }
 
@@ -442,7 +446,7 @@ public class AppMainWindow {
             return null;
         }
 
-        if (AppProperties.get().isShowcase()) {
+        if (AppProperties.get().getContentWidth() != null) {
             return null;
         }
 

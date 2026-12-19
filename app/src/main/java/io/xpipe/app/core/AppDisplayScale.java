@@ -32,6 +32,11 @@ public class AppDisplayScale {
             if (allScreensDefault) {
                 defaultUiScale = true;
             }
+
+            var renderScale = AppProperties.get().getRenderScale();
+            if (renderScale != null) {
+                defaultUiScale = renderScale == 1.0;
+            }
         } catch (Exception e) {
             ErrorEventFactory.fromThrowable(e).omit().expected().handle();
         }
@@ -70,6 +75,11 @@ public class AppDisplayScale {
 
     // The scale XPipe's own UI is rendered at
     public static double getUiScale() {
+        var renderScale = AppProperties.get().getRenderScale();
+        if (renderScale != null) {
+            return renderScale;
+        }
+
         var s = getConfiguredUiScale();
         if (s != null) {
             var i = Math.clamp(s, 25, 300);

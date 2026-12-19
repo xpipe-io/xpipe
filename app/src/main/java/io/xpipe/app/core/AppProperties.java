@@ -22,6 +22,8 @@ import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Instant;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Value
 public class AppProperties {
@@ -41,7 +43,9 @@ public class AppProperties {
     Path defaultReleaseDataDir;
     Path defaultDataDir;
     Path dataBinDir;
-    boolean showcase;
+    Integer contentWidth;
+    Integer contentHeight;
+    Double renderScale;
     AppVersion canonicalVersion;
     boolean locatePtb;
     boolean locatorVersionCheck;
@@ -158,9 +162,20 @@ public class AppProperties {
                 .filter(path ->
                         !path.equals(AppSystemInfo.ofCurrent().getUserHome().resolve(".xpipe-ptb")))
                 .orElse(defaultDataDir);
-        showcase = Optional.ofNullable(System.getProperty(AppNames.propertyName("showcase")))
-                .map(Boolean::parseBoolean)
-                .orElse(false);
+        var contentSize = Optional.ofNullable(System.getProperty(AppNames.propertyName("contentSize")))
+                .map(s -> Pattern.compile("(\\d+)x(\\d+)(?:@(\\d+(?:\\.\\d+)?)x?)?").matcher(s.strip()))
+                .filter(Matcher::matches);
+        contentWidth = contentSize
+                .map(m -> Integer.parseInt(m.group(1)))
+                .orElse(null);
+        contentHeight = contentSize
+                .map(m -> Integer.parseInt(m.group(2)))
+                .orElse(null);
+        renderScale = contentSize
+                .filter(m -> m.group(3) != null)
+                .map(m -> Double.parseDouble(m.group(3)))
+                .filter(d -> d > 0)
+                .orElse(null);
         canonicalVersion = AppVersion.parse(version)
                 .orElseThrow(() -> new IllegalStateException("Invalid version " + version));
         locatePtb = Optional.ofNullable(System.getProperty(AppNames.propertyName("locatorUsePtbInstallation")))
