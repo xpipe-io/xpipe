@@ -34,6 +34,10 @@ public class ShellFileSystem implements FileSystem {
         this.shellControl = shellControl;
     }
 
+    public static ShellFileSystem of(ShellControl shellControl) {
+        return shellControl.isLocal() ? new LocalShellFileSystem(shellControl) : new ShellFileSystem(shellControl);
+    }
+
     @Override
     public boolean hasAccurateProgress() {
         return true;
@@ -249,10 +253,6 @@ public class ShellFileSystem implements FileSystem {
 
     @Override
     public InputStream openInput(FilePath file) throws Exception {
-        if (shellControl.isLocal()) {
-            return new BufferedInputStream(Files.newInputStream(file.asLocalPath()));
-        }
-
         return shellControl
                 .getShellDialect()
                 .getFileReadCommand(shellControl, file.toString())
@@ -261,10 +261,6 @@ public class ShellFileSystem implements FileSystem {
 
     @Override
     public OutputStream openOutput(FilePath file, long totalBytes) throws Exception {
-        if (shellControl.isLocal()) {
-            return new BufferedOutputStream(Files.newOutputStream(file.asLocalPath()));
-        }
-
         var cmd =
                 shellControl.getShellDialect().createStreamFileWriteCommand(shellControl, file.toString(), totalBytes);
         return cmd.startExternalStdin();

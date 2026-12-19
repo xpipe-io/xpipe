@@ -31,7 +31,7 @@ public class FsReadExchange extends BeaconInterface<FsReadExchange.Request> {
     @SneakyThrows
     public Object handle(HttpExchange exchange, Request msg) {
         var shell = AppBeaconServer.get().getCache().getRunningShellSession(msg.getStore());
-        var fs = new ShellFileSystem(shell.getControl());
+        var fs = ShellFileSystem.of(shell.getControl());
 
         if (!msg.getPath().isAbsolute()) {
             throw new BeaconClientException("File path " + msg.getPath() + " is not absolute");

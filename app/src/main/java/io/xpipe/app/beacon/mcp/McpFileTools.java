@@ -35,7 +35,7 @@ public final class McpFileTools {
         return McpTools.tool("read_file.json", req -> {
             var sc = req.getShellControl("system", false);
             var path = req.getFilePath(sc, "path");
-            var fs = new ShellFileSystem(sc);
+            var fs = ShellFileSystem.of(sc);
 
             if (!fs.fileExists(path)) {
                 // A directory is not a file, which would otherwise be reported as not existing
@@ -110,7 +110,7 @@ public final class McpFileTools {
         return McpTools.tool("list_files.json", req -> {
             var sc = req.getShellControl("system", false);
             var path = req.getFilePath(sc, "path");
-            var fs = new ShellFileSystem(sc);
+            var fs = ShellFileSystem.of(sc);
 
             checkDirectory(fs, path);
             try (var stream = fs.listFiles(fs, path)) {
@@ -125,7 +125,7 @@ public final class McpFileTools {
             var recursive = req.getOptionalBooleanArgument("recursive").orElse(false);
             var sc = req.getShellControl("system", false);
             var path = req.getFilePath(sc, "path");
-            var fs = new ShellFileSystem(sc);
+            var fs = ShellFileSystem.of(sc);
 
             checkDirectory(fs, path);
             var regex = Pattern.compile(DataStorageQuery.toRegex(pattern));
@@ -176,7 +176,7 @@ public final class McpFileTools {
         return McpTools.tool("get_file_info.json", req -> {
             var sc = req.getShellControl("system", false);
             var path = req.getFilePath(sc, "path");
-            var fs = new ShellFileSystem(sc);
+            var fs = ShellFileSystem.of(sc);
 
             if (!fs.fileExists(path) && !fs.directoryExists(path)) {
                 throw new BeaconClientException("Path " + path + " does not exist");
@@ -233,7 +233,7 @@ public final class McpFileTools {
                     : null;
             var sc = req.getShellControl("system", true);
             var path = req.getFilePath(sc, "path");
-            var fs = new ShellFileSystem(sc);
+            var fs = ShellFileSystem.of(sc);
 
             if (fs.fileExists(path)) {
                 throw new BeaconClientException("File " + path + " already exists");
@@ -259,7 +259,7 @@ public final class McpFileTools {
             var content = req.getStringArgument("content", true);
             var sc = req.getShellControl("system", true);
             var path = req.getFilePath(sc, "path");
-            var fs = new ShellFileSystem(sc);
+            var fs = ShellFileSystem.of(sc);
 
             checkParentDirectory(fs, path);
             checkWritable(sc, fs, path);
@@ -301,7 +301,7 @@ public final class McpFileTools {
         return McpTools.tool("create_directory.json", req -> {
             var sc = req.getShellControl("system", true);
             var path = req.getFilePath(sc, "path");
-            var fs = new ShellFileSystem(sc);
+            var fs = ShellFileSystem.of(sc);
 
             if (fs.directoryExists(path)) {
                 throw new BeaconClientException("Directory " + path + " already exists");
@@ -325,8 +325,8 @@ public final class McpFileTools {
             var targetControl = req.getShellControl(targetStore);
             var sourcePath = req.getFilePath(sourceControl, "source_path");
             var targetPath = req.getFilePath(targetControl, "target_path");
-            var sourceFs = new ShellFileSystem(sourceControl);
-            var targetFs = new ShellFileSystem(targetControl);
+            var sourceFs = ShellFileSystem.of(sourceControl);
+            var targetFs = ShellFileSystem.of(targetControl);
 
             var source = sourceFs.getFileInfo(sourceFs, sourcePath)
                     .orElseThrow(() -> new BeaconClientException("Path " + sourcePath + " does not exist"));

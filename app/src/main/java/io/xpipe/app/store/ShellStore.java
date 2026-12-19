@@ -64,7 +64,7 @@ public interface ShellStore
     @Override
     default FileSystem createFileSystem() throws Exception {
         var func = shellFunction();
-        return new ShellFileSystem(func.control());
+        return ShellFileSystem.of(func.control());
     }
 
     ShellControlFunction shellFunction();
