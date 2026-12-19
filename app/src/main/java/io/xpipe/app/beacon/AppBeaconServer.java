@@ -8,6 +8,7 @@ import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.issue.TrackEvent;
 import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.util.DocumentationLink;
+import io.xpipe.app.util.GlobalTimer;
 import io.xpipe.app.util.OsType;
 
 import com.sun.net.httpserver.HttpExchange;
@@ -24,8 +25,13 @@ import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributeView;
+import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -73,6 +79,7 @@ public class AppBeaconServer {
             INSTANCE.initAuthSecret();
             INSTANCE.start();
             INSTANCE.testConnection();
+            INSTANCE.scheduleAuthFileRefresh();
             TrackEvent.withInfo("Started http server")
                     .tag("port", INSTANCE.getPort())
                     .build()
@@ -151,10 +158,7 @@ public class AppBeaconServer {
             var id = UUID.randomUUID().toString();
             Files.createFile(file);
             created = true;
-            if (OsType.ofLocal() != OsType.WINDOWS) {
-                Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
-            }
-            Files.writeString(file, id);
+            writeAuthFile(file, id);
             localLockFileChannel = channel;
             localLockFileLock = lock;
             localAuthSecret = id;
@@ -168,7 +172,52 @@ public class AppBeaconServer {
         }
     }
 
-    private void deleteAuthSecret() {
+    private static void writeAuthFile(Path file, String secret) throws IOException {
+        if (OsType.ofLocal() != OsType.WINDOWS) {
+            Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
+        }
+        Files.writeString(file, secret);
+    }
+
+    private void scheduleAuthFileRefresh() {
+        GlobalTimer.scheduleUntil(Duration.ofMinutes(15), false, () -> {
+            if (INSTANCE != this) {
+                return true;
+            }
+
+            return !refreshAuthFile();
+        });
+    }
+
+    // Temp cleaners like the macOS dirhelper delete files that haven't been accessed for a few days
+    private synchronized boolean refreshAuthFile() {
+        // Synchronized with the deletion to not recreate the file during shutdown
+        if (!running) {
+            return false;
+        }
+
+        var file = AppProperties.get().getBeaconAuthFile();
+        try {
+            if (Files.exists(file)) {
+                var now = FileTime.from(Instant.now());
+                Files.getFileAttributeView(file, BasicFileAttributeView.class).setTimes(now, now, null);
+                return true;
+            }
+
+            AppLocalTemp.getLocalTempDataDirectory();
+            Files.createFile(file);
+            writeAuthFile(file, localAuthSecret);
+            TrackEvent.withInfo("Recreated deleted beacon auth file")
+                    .tag("file", file)
+                    .build()
+                    .handle();
+        } catch (IOException e) {
+            ErrorEventFactory.fromThrowable(e).omit().expected().handle();
+        }
+        return true;
+    }
+
+    private synchronized void deleteAuthSecret() {
         // The auth file might belong to another instance if we failed to initialize ours
         if (localAuthSecret == null) {
             return;
