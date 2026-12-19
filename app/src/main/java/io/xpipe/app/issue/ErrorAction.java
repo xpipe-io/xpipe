@@ -66,7 +66,9 @@ public interface ErrorAction {
         @Override
         public boolean handle(ErrorEvent event) {
             if (!event.isReportable()
-                    || (AppProperties.get() != null && AppProperties.get().isDevelopmentEnvironment())
+                    || (AppProperties.get() != null
+                            && (AppProperties.get().isDevelopmentEnvironment()
+                                    || !AppProperties.get().isFullVersion()))
                     || (LicenseProvider.get() != null && !LicenseProvider.get().shouldReportError())) {
                 return true;
             }

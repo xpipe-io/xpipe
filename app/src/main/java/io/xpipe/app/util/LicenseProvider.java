@@ -22,6 +22,8 @@ public abstract class LicenseProvider {
 
     public abstract String getLicenseId();
 
+    public abstract String getLicenseTypeId();
+
     public abstract ObservableValue<String> licenseTitle();
 
     public abstract LicensedFeature getFeature(String id);

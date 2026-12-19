@@ -2,6 +2,7 @@ package io.xpipe.app.rdp;
 
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.issue.TrackEvent;
+import io.xpipe.app.util.RdpConfig;
 import io.xpipe.app.util.User32Ex;
 
 import com.sun.jna.platform.win32.COM.COMInvokeException;
@@ -68,6 +69,9 @@ final class RdpActiveXSession implements RdpActiveXEvents.Listener {
         // The basic Hyper-V console has a fixed resolution determined by the guest, so it can only be scaled
         var pcb = s.getPreconnectionBlob();
         fixedResolution = pcb != null && !pcb.contains("EnhancedMode=1");
+        if (!fixedResolution && !multimon && !s.isRemoteApp()) {
+            applyConfiguredResolution(s.getOptions());
+        }
         // Hyper-V consoles don't fire the login event. Otherwise, the server can also show its own logon screen, e.g.
         // after a wrong password without NLA
         loginFallbackNanos = TimeUnit.SECONDS.toNanos(pcb != null ? 5 : 15);
@@ -78,6 +82,41 @@ final class RdpActiveXSession implements RdpActiveXEvents.Listener {
         started = true;
         startedAt = System.nanoTime();
         User32Ex.INSTANCE.SetTimer(host.getWindow(), TIMER_POLL, 500, null);
+    }
+
+    // Like mstsc, the session still follows the window size unless it is scaled or not resized dynamically, as
+    // saved .rdp files always contain a resolution
+    private void applyConfiguredResolution(RdpConfig options) {
+        var width = getOption(options, "desktopwidth");
+        var height = getOption(options, "desktopheight");
+        if (width <= 0 || height <= 0) {
+            return;
+        }
+
+        if (getOption(options, "smart sizing") != 1 && getOption(options, "dynamic resolution") != 0) {
+            return;
+        }
+
+        sentWidth = toSessionWidth(width);
+        sentHeight = toSessionHeight(height);
+        remoteWidth = sentWidth;
+        remoteHeight = sentHeight;
+        fixedResolution = true;
+        host.layout();
+    }
+
+    private static int getOption(RdpConfig options, String key) {
+        if (options == null) {
+            return -1;
+        }
+
+        try {
+            return options.get(key)
+                    .map(v -> Integer.parseInt(v.getValue().strip()))
+                    .orElse(-1);
+        } catch (NumberFormatException e) {
+            return -1;
+        }
     }
 
     // Programs can only be started in a logged in session

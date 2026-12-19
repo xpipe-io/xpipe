@@ -94,7 +94,7 @@ public class AppDownloads {
             req.put("uuid", AppProperties.get().getUuid().toString());
             req.put("version", AppProperties.get().getVersion());
             req.put("first", first);
-            req.put("license", LicenseProvider.get().getLicenseId());
+            req.put("license", LicenseProvider.get().getLicenseTypeId());
             req.put("dist", AppDistributionType.get().getId());
             req.put(
                     "lang",
