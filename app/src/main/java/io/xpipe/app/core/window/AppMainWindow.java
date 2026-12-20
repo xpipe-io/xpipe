@@ -17,6 +17,7 @@ import io.xpipe.app.util.NativeWinWindowControl;
 import io.xpipe.app.util.OsType;
 
 import javafx.application.Platform;
+import javafx.beans.InvalidationListener;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.*;
 import javafx.geometry.Rectangle2D;
@@ -227,6 +228,31 @@ public class AppMainWindow {
         }
 
         contentSizeApplied = true;
+        var scene = stage.getScene();
+        resizeToContent(width, height);
+
+        // On Linux, the decoration size is reported asynchronously after showing, which shrinks the content.
+        // A content size change while the window size stays the same means that the decoration size changed
+        var appliedWidth = new SimpleDoubleProperty(stage.getWidth());
+        var appliedHeight = new SimpleDoubleProperty(stage.getHeight());
+        InvalidationListener listener = obs -> {
+            if (stage.getWidth() != appliedWidth.get() || stage.getHeight() != appliedHeight.get()) {
+                return;
+            }
+
+            if (scene.getWidth() == width && scene.getHeight() == height) {
+                return;
+            }
+
+            resizeToContent(width, height);
+            appliedWidth.set(stage.getWidth());
+            appliedHeight.set(stage.getHeight());
+        };
+        scene.widthProperty().addListener(listener);
+        scene.heightProperty().addListener(listener);
+    }
+
+    private void resizeToContent(int width, int height) {
         var scene = stage.getScene();
         stage.setWidth(width + stage.getWidth() - scene.getWidth());
         stage.setHeight(height + stage.getHeight() - scene.getHeight());
