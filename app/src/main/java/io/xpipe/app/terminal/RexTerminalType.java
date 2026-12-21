@@ -132,12 +132,20 @@ public class RexTerminalType implements ExternalApplicationType.MacApplication, 
     private void showSession(String sessionId) {
         try {
             var name = getInstalledAppName();
-            if (name.isPresent()) {
-                // AppleScript session ids are prefixed with the app's host id, which the CLI doesn't know
-                try (ShellControl pc = LocalShell.getShell().start()) {
-                    pc.osascriptCommand("tell application \"%s\" to show (first session whose id ends with \"/%s\")"
-                                    .formatted(name.get(), sessionId))
-                            .execute();
+            if (name.isEmpty()) {
+                return;
+            }
+
+            // AppleScript session ids are prefixed with the app's host id, which the CLI doesn't know
+            var script = "tell application \"%s\" to show (first session whose id ends with \"/%s\")"
+                    .formatted(name.get(), sessionId);
+            try (ShellControl pc = LocalShell.getShell().start()) {
+                // A freshly started app does not list any sessions until it has loaded them
+                for (int i = 0; i < 20; i++) {
+                    if (pc.osascriptCommand(script).executeAndCheck()) {
+                        return;
+                    }
+                    ThreadHelper.sleep(250);
                 }
             }
         } catch (Exception e) {
@@ -163,12 +171,16 @@ public class RexTerminalType implements ExternalApplicationType.MacApplication, 
             }
 
             // Other devices can be attached to the server as well, we only want the app on this system
+            // The server also keeps listing the client of an app that was quit, in the lost state
             var kind = info.get("kind");
             var transport = principal.get("transport");
+            var state = client.get("connection_state");
             if (kind != null
                     && "app".equals(kind.asString())
                     && transport != null
-                    && "unix".equals(transport.asString())) {
+                    && "unix".equals(transport.asString())
+                    && state != null
+                    && "connected".equals(state.asString())) {
                 return Optional.of(id.asString());
             }
         }
@@ -186,26 +198,40 @@ public class RexTerminalType implements ExternalApplicationType.MacApplication, 
     // The app refuses actions from other clients unless remote control is enabled in its settings.
     private SelectResult selectWindow(CommandBuilder base, String sessionId, String windowId) {
         try {
-            var client = findAppClient(base);
-            if (client.isEmpty()) {
-                return SelectResult.FAILED;
-            }
+            // The action needs a running app with a window, which can take a moment if we have to start it
+            for (int i = 0; i < 40; i++) {
+                var client = findAppClient(base);
+                if (client.isPresent()) {
+                    try (var cc = LocalShell.getShell()
+                            .command(CommandBuilder.of()
+                                    .add(base)
+                                    .add("-C", client.get())
+                                    .add("do", "session.select")
+                                    .add("session_id=" + sessionId)
+                                    .add("window_id=" + windowId))
+                            .start()) {
+                        var out = cc.readStdoutAndStderr();
+                        if (cc.getExitCode() == 0) {
+                            return SelectResult.SELECTED;
+                        }
 
-            try (var cc = LocalShell.getShell()
-                    .command(CommandBuilder.of()
-                            .add(base)
-                            .add("-C", client.get())
-                            .add("do", "session.select")
-                            .add("session_id=" + sessionId)
-                            .add("window_id=" + windowId))
-                    .start()) {
-                var out = cc.readStdoutAndStderr();
-                if (cc.getExitCode() == 0) {
-                    return SelectResult.SELECTED;
+                        if (out[1].contains("Remote Control")) {
+                            return SelectResult.REFUSED;
+                        }
+
+                        if (!out[1].contains("no window") && !out[1].contains("reconnect")) {
+                            return SelectResult.FAILED;
+                        }
+                    }
                 }
 
-                return out[1].contains("Remote Control") ? SelectResult.REFUSED : SelectResult.FAILED;
+                if (i == 0) {
+                    // Starts the app if needed and makes it open a window if it has none
+                    focus();
+                }
+                ThreadHelper.sleep(250);
             }
+            return SelectResult.FAILED;
         } catch (Exception e) {
             ErrorEventFactory.fromThrowable(e).omit().handle();
             return SelectResult.FAILED;
@@ -460,10 +486,6 @@ public class RexTerminalType implements ExternalApplicationType.MacApplication, 
         if (selected != SelectResult.SELECTED) {
             // This can only show the session with the tab that the app selected last
             showSession(sessionId);
-            // The action fails if the app is not running or has no window, which is the case now
-            if (windowId.isPresent() && selected == SelectResult.FAILED) {
-                selectWindowOrAsk(base, sessionId, windowId.get());
-            }
         }
 
         // Activation requests of the app itself can be refused while another app is active, open -a is not
