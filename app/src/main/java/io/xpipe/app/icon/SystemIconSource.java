@@ -13,6 +13,7 @@ import com.fasterxml.jackson.annotation.JsonTypeName;
 import lombok.Builder;
 import lombok.Value;
 import lombok.extern.jackson.Jacksonized;
+import org.apache.commons.io.FileUtils;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -108,8 +109,14 @@ public interface SystemIconSource {
         @Override
         public void refresh() throws Exception {
             var dir = SystemIconManager.getPoolPath().resolve(id);
+            // Older versions cloned the full repository, which can be very large
+            if (Files.exists(dir)
+                    && !Files.exists(dir.resolve(".git").resolve("info").resolve("sparse-checkout"))) {
+                FileUtils.deleteDirectory(dir.toFile());
+            }
+
             if (!Files.exists(dir)) {
-                ProcModuleProvider.get().cloneRepositoryShallow(remote, dir);
+                ProcModuleProvider.get().cloneRepositoryShallow(remote, dir, "*.svg");
             } else {
                 ProcModuleProvider.get().pullRepository(dir);
             }

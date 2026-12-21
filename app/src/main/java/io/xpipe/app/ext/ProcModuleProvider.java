@@ -95,7 +95,7 @@ public abstract class ProcModuleProvider {
 
     public abstract ModalOverlay createNetworkScanModal();
 
-    public abstract void cloneRepositoryShallow(String url, Path target) throws Exception;
+    public abstract void cloneRepositoryShallow(String url, Path target, String sparsePattern) throws Exception;
 
     public abstract void pullRepository(Path target) throws Exception;
 

@@ -161,7 +161,7 @@ public interface ScriptCollectionSource {
             if (Files.exists(getLocalPath())) {
                 ProcModuleProvider.get().pullRepository(getLocalPath());
             } else {
-                ProcModuleProvider.get().cloneRepositoryShallow(url, getLocalPath());
+                ProcModuleProvider.get().cloneRepositoryShallow(url, getLocalPath(), null);
             }
         }
 
