@@ -640,12 +640,6 @@ public final class AppPrefs {
     private final PrefsHandler extensionHandler = new PrefsHandlerImpl();
 
     private AppPrefs() {
-        enableMcpServer.addListener((observable, oldValue, newValue) -> {
-            if (newValue) {
-                enableHttpApi.set(true);
-            }
-        });
-
         httpProxy.addListener((observable, oldValue, newValue) -> {
             // Values set while loading don't come from the user
             if (!localInitialized || newValue == null) {
@@ -1046,10 +1040,6 @@ public final class AppPrefs {
 
         if (sshVerboseOutput.get()) {
             sshVerboseOutput.set(false);
-        }
-
-        if (enableMcpServer.get()) {
-            enableHttpApi.set(true);
         }
 
         if (hibernateBehaviour.getValue() != null

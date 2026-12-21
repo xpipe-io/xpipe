@@ -308,7 +308,7 @@ public class AppBeaconServer {
     }
 
     private boolean handleCorsHeaders(HttpExchange exchange) throws IOException {
-        if (AppPrefs.get().enableHttpApi().get()) {
+        if (AppPrefs.get().enableHttpApi().get() || AppPrefs.get().enableMcpServer().get()) {
             exchange.getResponseHeaders().add("Access-Control-Allow-Origin", "*");
             // The Authorization header is not covered by the wildcard and has to be listed explicitly
             exchange.getResponseHeaders().add("Access-Control-Allow-Headers", "*, Authorization");
