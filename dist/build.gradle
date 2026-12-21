@@ -8,7 +8,7 @@ buildscript {
 
 plugins {
     id 'org.beryx.jlink' version '4.2.0'
-    id("com.netflix.nebula.ospackage") version "14.0.2"
+    id("com.netflix.nebula.ospackage") version "14.0.3"
     id 'org.gradle.crypto.checksum' version '1.4.0'
     id 'signing'
 }
