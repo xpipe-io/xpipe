@@ -1,9 +1,11 @@
 package io.xpipe.app.agent;
 
 import io.xpipe.app.beacon.mcp.AppMcpServer;
+import io.xpipe.app.comp.base.TextFieldComp;
 import io.xpipe.app.core.AppNames;
 import io.xpipe.app.fs.ShellFileSystem;
 import io.xpipe.app.issue.ErrorEventFactory;
+import io.xpipe.app.platform.OptionsBuilder;
 import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.process.ShellControl;
 import io.xpipe.app.util.FilePath;
@@ -11,8 +13,13 @@ import io.xpipe.app.util.OsType;
 import io.xpipe.app.util.ThreadHelper;
 import io.xpipe.app.webtop.WebtopApp;
 
+import javafx.beans.property.Property;
+import javafx.beans.property.SimpleStringProperty;
+
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import lombok.Builder;
+import lombok.EqualsAndHashCode;
+import lombok.Value;
 import lombok.extern.jackson.Jacksonized;
 
 import java.util.List;
@@ -21,12 +28,31 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
+@Value
+@EqualsAndHashCode(callSuper = false)
 @Builder
 @Jacksonized
 @JsonTypeName("hermesAgent")
 public class HermesAgent extends McpCliAgent {
 
     private static final Map<UUID, String> ACTIVE_PROFILES = new ConcurrentHashMap<>();
+
+    String profile;
+
+    @SuppressWarnings("unused")
+    static OptionsBuilder createOptions(Property<HermesAgent> property) {
+        var profile = new SimpleStringProperty(property.getValue().getProfile());
+
+        return new OptionsBuilder()
+                .nameAndDescription("hermesProfile")
+                .documentationLink("https://hermesagent.com/docs/user-guide/profiles")
+                .addComp(
+                        new TextFieldComp(profile)
+                                .apply(struc -> struc.setPromptText("sysadmin"))
+                                .maxWidth(600),
+                        profile)
+                .bind(() -> HermesAgent.builder().profile(profile.get()).build(), property);
+    }
 
     @Override
     public String getExecutable() {
@@ -86,7 +112,14 @@ public class HermesAgent extends McpCliAgent {
         var sc = configuration.getHost().getShellControl();
         // Registered first, as the cleanup of stale profiles runs at the same time and would delete it otherwise
         ACTIVE_PROFILES.put(configuration.getMcpSession(), profile);
-        sc.command(CommandBuilder.of().add(getExecutable(), "profile", "create", profile, "--clone", "--no-alias"))
+        var create = CommandBuilder.of().add(getExecutable(), "profile", "create", profile, "--clone", "--no-alias");
+        // Hermes clones its active profile by default
+        if (this.profile != null && !this.profile.isBlank()) {
+            create.add("--clone-from").addLiteral(this.profile.strip());
+        }
+        sc.command(create)
+                .withExceptionConverter(e -> ErrorEventFactory.expectedIfContains(
+                        e, "Source profile", "Invalid profile name", "is not a valid profile name"))
                 .execute();
 
         // Passing the session as an argument would make it visible in the process list,
