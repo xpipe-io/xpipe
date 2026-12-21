@@ -9,7 +9,7 @@ XPipe detected that you are running %s. As a result, you might run into a few pr
 All artifacts of every release are automatically uploaded and analyzed on [VirusTotal](https://virustotal.com), so uploading the release you downloaded to VirusTotal should instantly show complete analysis results. From there you should be able to get a more accurate overview of the threat level of XPipe to you.
 You can also find the analysis results listed at the bottom of every release on GitHub, i.e. at [https://github.com/xpipe-io/xpipe/releases/tag/%s](https://github.com/xpipe-io/xpipe/releases/tag/%s)
 
-Furthermore, you can find detailed information about the security model of XPipe at [https://docs.xpipe.io/security](https://docs.xpipe.io/security). This can help you assess the risk if you are feeling uneasy about turning any protection off.
+Furthermore, you can find detailed information about the security model of XPipe at [https://docs.xpipe.io/reference/security](https://docs.xpipe.io/reference/security). This can help you assess the risk if you are feeling uneasy about turning any protection off.
 
 ### What you can do
 

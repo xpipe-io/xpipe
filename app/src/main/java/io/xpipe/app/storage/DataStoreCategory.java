@@ -314,6 +314,8 @@ public class DataStoreCategory extends DataStorageElement {
         name = newCategory.getName();
         parentCategory = newCategory.getParentCategory();
         orderIndex = newCategory.getOrderIndex();
+        // Built-in categories are created independently on every instance, so the creation times differ
+        created = newCategory.getCreated();
         icon = newCategory.getIcon();
         config = newCategory.getConfig();
         notifyUpdate(false, true);

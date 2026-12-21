@@ -48,7 +48,6 @@ public enum DocumentationLink {
     NETBIRD_DAEMON("guide/netbird#daemon"),
     TELEPORT("guide/teleport"),
     LXC("guide/lxc"),
-    APPLE_CONTAINERS("guide/apple-containers"),
     PODMAN("guide/podman"),
     KVM("guide/kvm"),
     KVM_VNC("guide/kvm#vnc-access"),

@@ -702,6 +702,7 @@ public class DataStoreEntry extends DataStorageElement {
         icon = e.icon;
         categoryUuid = e.categoryUuid;
         orderIndex = e.orderIndex;
+        created = e.created;
         template = e.template;
         color = e.color;
         notesNode = e.notesNode;

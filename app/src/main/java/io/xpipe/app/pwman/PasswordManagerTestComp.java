@@ -74,7 +74,7 @@ public class PasswordManagerTestComp extends SimpleRegionBuilder {
                                 () -> {
                                     var p = prefs.passwordManager().getValue();
                                     return p != null
-                                            ? (showName ? p.getId() + " - " : "") + p.getKeyPlaceholder()
+                                            ? (showName ? AppI18n.get(p.getId()) + " - " : "") + p.getKeyPlaceholder()
                                             : "?";
                                 },
                                 prefs.passwordManager(),

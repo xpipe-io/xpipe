@@ -102,7 +102,7 @@ public class AppLogs {
                         continue;
                     }
 
-                    FileUtils.forceDelete(path.toFile());
+                    FileUtils.deleteQuietly(path.toFile());
                 }
             } catch (Exception ex) {
                 // It can happen that another instance is running that is locking a log file

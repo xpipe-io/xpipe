@@ -34,7 +34,7 @@ public abstract class DataStorageElement {
     protected String name;
 
     @Getter
-    protected final Instant created;
+    protected Instant created;
 
     @Getter
     protected Instant lastUsed;
