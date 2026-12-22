@@ -8,14 +8,14 @@
 
 ## About
 
-XPipe is a connection hub that allows you to access your entire server infrastructure from your local desktop. It works on top of your installed command-line programs like SSH, docker, or others, and does not require any setup on your remote systems. It integrates with your favourite text editors, terminals, shells, VNC/RDP clients, password managers, and command-line tools. The platform is designed to be extensible, allowing anyone to add easily support for more tools or to implement custom functionality through a modular extension system.
+XPipe is a connection hub that allows you to access your entire server infrastructure from your local desktop. It works on top of your installed command-line programs like SSH, docker, or others, and does not require any setup on your remote systems. It integrates with your favourite text editors, terminals, shells, VNC/RDP clients, password managers, and command-line tools. The platform is designed to be extensible, allowing anyone to easily add support for more tools or to implement custom functionality through a modular extension system.
 
 It currently supports:
 
 - [SSH](https://docs.xpipe.io/guide/ssh) connections, config files, and tunnels
 - [Docker](https://docs.xpipe.io/guide/docker) + compose, [Podman](https://docs.xpipe.io/guide/podman), [LXD](https://docs.xpipe.io/guide/lxc), and [incus](https://docs.xpipe.io/guide/lxc) containers
 - [Proxmox PVE](https://docs.xpipe.io/guide/proxmox), [Hyper-V](https://docs.xpipe.io/guide/hyperv), [KVM](https://docs.xpipe.io/guide/kvm), and [VMware Player/Workstation/Fusion](https://docs.xpipe.io/guide/vmware) virtual machines
-- [Tailscale](https://docs.xpipe.io/guide/tailscale), [Netbird](https://docs.xpipe.io/guide/netbird), and [Teleport](https://docs.xpipe.io/guide/teleport) connections
+- [Tailscale](https://docs.xpipe.io/guide/tailscale), [Netbird](https://docs.xpipe.io/guide/netbird), [WireGuard](https://docs.xpipe.io/guide/wireguard), and [Teleport](https://docs.xpipe.io/guide/teleport) connections
 - [AWS](https://docs.xpipe.io/guide/aws) and [Hetzner Cloud](https://docs.xpipe.io/guide/hcloud) servers
 - [RDP](https://docs.xpipe.io/guide/rdp) + gateways and [VNC](https://docs.xpipe.io/guide/vnc) connections
 - Windows Subsystem for Linux, Cygwin, and MSYS2 environments
@@ -126,14 +126,43 @@ It currently supports:
 
 ![scripts](https://github.com/xpipe-io/.github/raw/main/img/scripts_shadow.png)
 
+## Reusable identities
+
+- Define an identity with a username and a password, SSH key, agent, or hardware security key once and reuse it across many connections
+- Retrieve identities directly from your password manager, including passwords, SSH keys via its agent, or both combined
+- Switch between identity modes for all connections at once, e.g. to work as a read-only user by default and only switch to an admin user when needed
+- Generate new SSH keys and apply an identity to a remote system, so key rotations only take a few clicks
+- Keep identities local or sync them via git, and create multi identities to let each team member connect to shared systems with their own login
+
+![identities](https://github.com/xpipe-io/.github/raw/main/img/identities_shadow.png)
+
+## Remote desktop
+
+- Comes with a built-in RDP client on Windows, plus integrations for external RDP clients on other systems
+- Includes an integrated VNC client on all platforms
+- Tunnels RDP and VNC connections over SSH, eliminating the need for exposed RDP/VNC ports
+- Supports SSH X11 forwarding, including a bridge to WSL on Windows
+- Run coherent desktop applications remotely via the uniform desktop application system for RDP, VNC, and X11 forwards
+
+![Remote desktop](https://github.com/xpipe-io/.github/raw/main/img/remote_desktop_shadow.png)
+
+## AI agents
+
+- Works out of the box with Claude Code, Codex CLI, GitHub Copilot CLI, OpenCode, Hermes, and other common terminal agents
+- Opens an agent session to any remote system with one click, preconfigured so that the agent knows it is working on that system
+- Sessions are isolated to the systems you pick, the agent only gets a shell and never sees your connection credentials
+- Can automatically log in as a separate, less privileged user in agent mode through identity modes
+- Multi-agent sessions give an agent access to many systems at once
+- Also includes an MCP server that you can enable to use XPipe from your own MCP clients
+
+![AI agents](https://github.com/xpipe-io/.github/raw/main/img/agents.png)
+
 ## And much more
 
 - You can synchronize your vault across multiple systems and share it with other team members via your own self-hosted git repository
 - All data is stored exclusively on your systems in a cryptographically secure vault. You can also choose to increase security by using a custom master passphrase for further encryption
-- XPipe is able to retrieve secrets automatically from your installed password manager and doesn't have store secrets itself
+- XPipe is able to retrieve secrets automatically from your installed password manager and doesn't have to store secrets itself
 - There are no servers involved, all your information stays on your systems. The XPipe application does not send any personal or sensitive information to outside services
-- XPipe has an integrated MCP server that you can enable. This allows you to easily use all of XPipe's features from an AI agent
-- Run coherent desktop applications remotely via the uniform desktop application system in XPipe for RDP, VNC, and X11 forwards
 - Securely tunnel and automatically open remote services with one click with the services integration
 
 # Downloads
@@ -157,19 +186,19 @@ If you don't like installers, you can also use a portable version that is packag
 Alternatively, you can also use the following package managers:
 - [choco](https://community.chocolatey.org/packages/xpipe) to install it with `choco install xpipe`.
 - [winget](https://github.com/microsoft/winget-cli) to install it with `winget install xpipe-io.xpipe --source winget`.
-- [scoop](https://github.com/microsoft/winget-cli) to install it with `scoop install extras/xpipe`.
+- [scoop](https://github.com/ScoopInstaller/Extras/blob/master/bucket/xpipe.json) to install it with `scoop install extras/xpipe`.
 
 ## macOS
 
 Installers are the easiest way to get started and come with an optional automatic update functionality:
 
-- [MacOS .pkg Installer (x86-64)](https://github.com/xpipe-io/xpipe/releases/latest/download/xpipe-installer-macos-x86_64.pkg)
-- [MacOS .pkg Installer (ARM 64)](https://github.com/xpipe-io/xpipe/releases/latest/download/xpipe-installer-macos-arm64.pkg)
+- [macOS .pkg Installer (x86-64)](https://github.com/xpipe-io/xpipe/releases/latest/download/xpipe-installer-macos-x86_64.pkg)
+- [macOS .pkg Installer (ARM 64)](https://github.com/xpipe-io/xpipe/releases/latest/download/xpipe-installer-macos-arm64.pkg)
 
 If you don't like installers, you can also use a portable version that is packaged as an archive:
 
-- [MacOS .dmg Portable (x86-64)](https://github.com/xpipe-io/xpipe/releases/latest/download/xpipe-portable-macos-x86_64.dmg)
-- [MacOS .dmg Portable (ARM 64)](https://github.com/xpipe-io/xpipe/releases/latest/download/xpipe-portable-macos-arm64.dmg)
+- [macOS .dmg Portable (x86-64)](https://github.com/xpipe-io/xpipe/releases/latest/download/xpipe-portable-macos-x86_64.dmg)
+- [macOS .dmg Portable (ARM 64)](https://github.com/xpipe-io/xpipe/releases/latest/download/xpipe-portable-macos-arm64.dmg)
 
 Alternatively, you can also use [Homebrew](https://github.com/xpipe-io/homebrew-tap) to install XPipe with `brew install --cask xpipe-io/tap/xpipe`.
 
@@ -194,6 +223,8 @@ The following debian installers are available:
 Note that you should use apt to install the package with `sudo apt install <file>` as other package managers, for example dpkg,
 are not able to resolve and install any dependency packages.
 
+There is also an official apt repository available at https://apt.xpipe.io/ that you can add to install and upgrade XPipe through apt directly.
+
 ### RHEL-based distros
 
 The rpm releases are signed with the GPG key https://xpipe.io/signatures/0xDD3E0AD0.asc.
@@ -203,6 +234,8 @@ The following rpm installers are available:
 
 - [Linux .rpm Installer (x86-64)](https://github.com/xpipe-io/xpipe/releases/latest/download/xpipe-installer-linux-x86_64.rpm)
 - [Linux .rpm Installer (ARM 64)](https://github.com/xpipe-io/xpipe/releases/latest/download/xpipe-installer-linux-arm64.rpm)
+
+There is also an official rpm repository available at https://rpm.xpipe.io/ that you can add to install and upgrade XPipe through your package manager directly.
 
 ### Arch
 
@@ -232,7 +265,7 @@ In case you prefer to use an archive version that you can extract anywhere, you 
 
 XPipe is a desktop application first and foremost. It requires a full desktop environment to function with various installed applications such as terminals, editors, shells, CLI tools, and more. So there is no true web-based interface for XPipe.
 
-Since it might make sense however to access your XPipe environment from the web, there is also a so-called webtop docker container image for XPipe. [XPipe Webtop](https://github.com/xpipe-io/xpipe-webtop) is a web-based desktop environment that can be run in a container and accessed from a browser via KasmVNC. The desktop environment comes with XPipe and various terminals and editors preinstalled and configured. This image is also available for Kasm Workspaces in the [XPipe Kasm Registry](https://github.com/xpipe-io/kasm-registry).
+Since it might make sense however to access your XPipe environment from the web, there is also a so-called webtop docker container image for XPipe. [XPipe Webtop](https://github.com/xpipe-io/xpipe-webtop) is a web-based desktop environment that can be run in a container and accessed from a browser via Selkies and WebRTC. The desktop environment comes with XPipe and various terminals and editors preinstalled and configured.
 
 # Further information
 
@@ -246,12 +279,11 @@ See [CONTRIBUTING.md](/CONTRIBUTING.md) for details.
 
 XPipe follows an open core model, which essentially means that the main application is open source while certain other components are not. This mainly concerns the features only available in the homelab/professional plan and the shell handling library implementation. Furthermore, some CI pipelines and tests that run on private servers are also not included in the open repository.
 
-The distributed XPipe application consists out of two parts:
-- The open-source core that you can find this repository. It is licensed under the [Apache License 2.0](/LICENSE.md).
+The distributed XPipe application consists of two parts:
+- The open-source core that you can find in this repository. It is licensed under the [Apache License 2.0](/LICENSE.md).
 - The closed-source extensions, mostly for homelab/professional plan features, which are not included in this repository
 
 Additional features are available in the homelab/professional plan. For more details see https://xpipe.io/pricing.
-If your enterprise puts great emphasis on having access to the full source code, there are also full source-available enterprise options available.
 
 ## Documentation
 
