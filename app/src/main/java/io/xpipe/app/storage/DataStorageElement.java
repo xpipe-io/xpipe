@@ -97,19 +97,6 @@ public abstract class DataStorageElement {
         }
     }
 
-    public Instant getStorageCreationDate() {
-        if (!Files.exists(directory)) {
-            return Instant.now();
-        }
-
-        try {
-            return Files.getLastModifiedTime(directory).toInstant();
-        } catch (IOException e) {
-            ErrorEventFactory.fromThrowable(e).handle();
-            return Instant.now();
-        }
-    }
-
     public void setExpanded(boolean expanded) {
         var changed = expanded != this.expanded;
         if (!changed) {
