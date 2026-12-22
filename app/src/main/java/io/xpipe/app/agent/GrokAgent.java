@@ -1,6 +1,7 @@
 package io.xpipe.app.agent;
 
 import io.xpipe.app.beacon.mcp.AppMcpServer;
+import io.xpipe.app.platform.OptionsBuilder;
 import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.process.SystemState;
@@ -9,16 +10,43 @@ import io.xpipe.app.update.AppDistributionType;
 import io.xpipe.app.util.OsType;
 import io.xpipe.app.webtop.WebtopApp;
 
+import javafx.beans.property.Property;
+import javafx.beans.property.SimpleBooleanProperty;
+
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import lombok.Builder;
+import lombok.EqualsAndHashCode;
+import lombok.Value;
 import lombok.extern.jackson.Jacksonized;
 
 import java.util.List;
 
+@Value
+@EqualsAndHashCode(callSuper = false)
 @Builder
 @Jacksonized
 @JsonTypeName("grokCli")
 public class GrokAgent extends McpCliAgent {
+
+    boolean relaxIsolation;
+    boolean webAccess;
+
+    @SuppressWarnings("unused")
+    static OptionsBuilder createOptions(Property<GrokAgent> property) {
+        var relaxIsolation = new SimpleBooleanProperty(property.getValue().isRelaxIsolation());
+        var webAccess = new SimpleBooleanProperty(property.getValue().isWebAccess());
+        return new OptionsBuilder()
+                .nameAndDescription("agentRelaxIsolation")
+                .addToggle(relaxIsolation)
+                .nameAndDescription("agentWebAccess")
+                .addToggle(webAccess)
+                .bind(
+                        () -> GrokAgent.builder()
+                                .relaxIsolation(relaxIsolation.get())
+                                .webAccess(webAccess.get())
+                                .build(),
+                        property);
+    }
 
     @Override
     public String getExecutable() {
@@ -65,26 +93,26 @@ public class GrokAgent extends McpCliAgent {
         if (host.supportsLocalSandbox()
                 && host.getShellControl().getOsType() != OsType.WINDOWS
                 && (host.getProxy() != null || !isLocalSandboxUnavailable())) {
-            // Restrict local file access to the working directory
-            command.add("--sandbox", "strict");
+            // Restrict local file access to the working directory. Memories are stored in the Grok home directory,
+            // which is only writable with the workspace profile
+            command.add("--sandbox", relaxIsolation ? "workspace" : "strict");
         }
-        command
-                // Subagents might not be bound by the tool restrictions
-                .add("--no-subagents")
-                .add("--disallowed-tools")
-                .addQuoted(String.join(
-                        ",",
-                        "run_terminal_cmd",
-                        "read_file",
-                        "search_replace",
-                        "hashline_edit",
-                        "apply_patch",
-                        "edit_notebook",
-                        "write",
-                        "delete_file",
-                        "grep",
-                        "glob",
-                        "list_dir"));
+        // The option to disallow tools is ignored in interactive sessions, but deny rules always apply, also to subagents
+        for (var tool : relaxIsolation ? List.of("Bash") : List.of("Bash", "Read", "Edit", "Grep")) {
+            command.add("--deny", tool);
+        }
+        if (relaxIsolation) {
+            command.fixedEnvironment("GROK_MEMORY", "1")
+                    // Local file changes have to be confirmed, regardless of the user settings
+                    .add("--permission-mode", "default");
+        }
+        if (webAccess) {
+            // Only the web search is enabled by default
+            command.fixedEnvironment("GROK_WEB_FETCH", "1");
+        } else {
+            // This also disables fetching web pages
+            command.add("--disable-web-search");
+        }
         for (var tool : getAllowedTools(configuration)) {
             command.add("--allow").addQuoted(getMcpToolPermissionName(configuration, tool));
         }

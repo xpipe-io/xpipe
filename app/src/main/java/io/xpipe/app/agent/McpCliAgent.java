@@ -158,6 +158,15 @@ public abstract class McpCliAgent implements ExternalAgent, ExternalApplicationT
     protected abstract CommandBuilder createCommand(AgentLaunchConfig configuration, AgentHost host)
             throws Exception;
 
+    // Relaxes the local isolation to the extent that the agent needs to use its own memories and skills
+    public boolean isRelaxIsolation() {
+        return false;
+    }
+
+    public boolean isWebAccess() {
+        return false;
+    }
+
     protected boolean useUniqueMcpServerName() {
         return false;
     }
@@ -217,7 +226,10 @@ public abstract class McpCliAgent implements ExternalAgent, ExternalApplicationT
     }
 
     protected String createSystemPrompt(AgentLaunchConfig configuration) {
-        return AgentPrompts.createSystemPrompt(
+        var prompt = AgentPrompts.createSystemPrompt(
                 configuration, getMcpServerName(configuration), getAllowedTools(configuration));
+        return prompt
+                + (isRelaxIsolation() ? AgentPrompts.createMemoryPrompt() : "")
+                + (isWebAccess() ? AgentPrompts.createWebPrompt() : "");
     }
 }

@@ -1,21 +1,49 @@
 package io.xpipe.app.agent;
 
 import io.xpipe.app.beacon.mcp.AppMcpServer;
+import io.xpipe.app.platform.OptionsBuilder;
 import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.util.JacksonMapper;
 import io.xpipe.app.webtop.WebtopApp;
 
+import javafx.beans.property.Property;
+import javafx.beans.property.SimpleBooleanProperty;
+
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import tools.jackson.databind.node.ArrayNode;
 import lombok.Builder;
+import lombok.EqualsAndHashCode;
+import lombok.Value;
 import lombok.extern.jackson.Jacksonized;
 
 import java.util.List;
 
+@Value
+@EqualsAndHashCode(callSuper = false)
 @Builder
 @Jacksonized
 @JsonTypeName("openCode")
 public class OpenCodeAgent extends McpCliAgent {
+
+    boolean relaxIsolation;
+    boolean webAccess;
+
+    @SuppressWarnings("unused")
+    static OptionsBuilder createOptions(Property<OpenCodeAgent> property) {
+        var relaxIsolation = new SimpleBooleanProperty(property.getValue().isRelaxIsolation());
+        var webAccess = new SimpleBooleanProperty(property.getValue().isWebAccess());
+        return new OptionsBuilder()
+                .nameAndDescription("agentRelaxIsolation")
+                .addToggle(relaxIsolation)
+                .nameAndDescription("agentWebAccess")
+                .addToggle(webAccess)
+                .bind(
+                        () -> OpenCodeAgent.builder()
+                                .relaxIsolation(relaxIsolation.get())
+                                .webAccess(webAccess.get())
+                                .build(),
+                        property);
+    }
 
     @Override
     public String getExecutable() {
@@ -92,6 +120,14 @@ public class OpenCodeAgent extends McpCliAgent {
         var permissions = root.putArray("permissions");
         addPermission(permissions, "*", "deny");
         addPermission(permissions, "question", "allow");
+        if (relaxIsolation) {
+            // There are no built-in memories
+            addPermission(permissions, "skill", "allow");
+        }
+        if (webAccess) {
+            addPermission(permissions, "webfetch", "ask");
+            addPermission(permissions, "websearch", "ask");
+        }
         addPermission(permissions, serverName + "_*", "ask");
         for (var tool : getAllowedTools(configuration)) {
             addPermission(permissions, serverName + "_" + tool, "allow");

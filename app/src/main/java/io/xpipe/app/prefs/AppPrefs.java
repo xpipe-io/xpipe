@@ -66,8 +66,8 @@ public final class AppPrefs {
         INSTANCE = new AppPrefs();
         PrefsProvider.getAll().forEach(prov -> prov.addPrefs(INSTANCE.extensionHandler));
         INSTANCE.loadLocal();
-        INSTANCE.fixLocalValues();
         INSTANCE.localInitialized = true;
+        INSTANCE.fixLocalValues();
     }
 
     public static void initSynced() {
@@ -1045,6 +1045,14 @@ public final class AppPrefs {
         if (hibernateBehaviour.getValue() != null
                 && !hibernateBehaviour.getValue().isAvailable()) {
             hibernateBehaviour.setValue(null);
+        }
+
+        // Prior to 25.5, enabling the MCP server also enabled the HTTP API, so it might not have been enabled on purpose
+        if (!AppCache.getBoolean("httpApiReset", false)) {
+            enableHttpApi.set(false);
+            // Otherwise, the old value would be loaded again if we don't exit properly
+            save();
+            AppCache.update("httpApiReset", true);
         }
 
         if (AppDistributionType.get() == AppDistributionType.WEBTOP) {

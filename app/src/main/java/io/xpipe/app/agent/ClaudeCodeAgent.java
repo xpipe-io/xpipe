@@ -1,20 +1,48 @@
 package io.xpipe.app.agent;
 
 import io.xpipe.app.beacon.mcp.AppMcpServer;
+import io.xpipe.app.platform.OptionsBuilder;
 import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.util.JacksonMapper;
 import io.xpipe.app.webtop.WebtopApp;
 
+import javafx.beans.property.Property;
+import javafx.beans.property.SimpleBooleanProperty;
+
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import lombok.Builder;
+import lombok.EqualsAndHashCode;
+import lombok.Value;
 import lombok.extern.jackson.Jacksonized;
 
 import java.util.List;
 
+@Value
+@EqualsAndHashCode(callSuper = false)
 @Builder
 @Jacksonized
 @JsonTypeName("claudeCode")
 public class ClaudeCodeAgent extends McpCliAgent {
+
+    boolean relaxIsolation;
+    boolean webAccess;
+
+    @SuppressWarnings("unused")
+    static OptionsBuilder createOptions(Property<ClaudeCodeAgent> property) {
+        var relaxIsolation = new SimpleBooleanProperty(property.getValue().isRelaxIsolation());
+        var webAccess = new SimpleBooleanProperty(property.getValue().isWebAccess());
+        return new OptionsBuilder()
+                .nameAndDescription("agentRelaxIsolation")
+                .addToggle(relaxIsolation)
+                .nameAndDescription("agentWebAccess")
+                .addToggle(webAccess)
+                .bind(
+                        () -> ClaudeCodeAgent.builder()
+                                .relaxIsolation(relaxIsolation.get())
+                                .webAccess(webAccess.get())
+                                .build(),
+                        property);
+    }
 
     @Override
     public String getExecutable() {
@@ -52,13 +80,33 @@ public class ClaudeCodeAgent extends McpCliAgent {
         command.add("--mcp-config")
                 .addFile(mcpConfig)
                 .add("--strict-mcp-config")
-                .add("--restricted")
                 .add("--append-system-prompt-file")
-                .addFile(systemPrompt)
-                // The local built-in tools would operate on the wrong system, so the agent has to use the MCP tools
-                .add("--disallowedTools")
-                .addQuoted("Bash,PowerShell,Read,Edit,Write,NotebookEdit,Glob,Grep")
-                .add("--allowedTools")
+                .addFile(systemPrompt);
+        // The local built-in tools would operate on the wrong system, so the agent has to use the MCP tools
+        if (relaxIsolation) {
+            // The restricted mode ignores personal skills, and memories are accessed with the normal file tools.
+            // Skills can contain shell commands that are run when they are loaded
+            var settings = host.writeFile("{\"disableSkillShellExecution\": true}", "settings.json");
+            command.add("--settings")
+                    .addFile(settings)
+                    // Web access and local file access outside the memories have to be confirmed,
+                    // regardless of the user settings
+                    .add("--permission-mode", "default")
+                    .add("--disallowedTools")
+                    .addQuoted("Bash,PowerShell,Monitor,Workflow,NotebookEdit,Glob,Grep"
+                            + (webAccess ? "" : ",WebFetch,WebSearch"));
+        } else {
+            command.add("--restricted");
+            if (webAccess) {
+                // The restricted mode only includes the web fetch tool if it is listed, which excludes all unlisted tools
+                command.add("--tools")
+                        .addQuoted("Agent,AskUserQuestion,EnterPlanMode,ExitPlanMode,Skill,ToolSearch,WebFetch,WebSearch");
+            }
+            command.add("--disallowedTools")
+                    .addQuoted("Bash,PowerShell,Read,Edit,Write,NotebookEdit,Glob,Grep"
+                            + (webAccess ? "" : ",WebFetch,WebSearch"));
+        }
+        command.add("--allowedTools")
                 .addQuoted(String.join(
                         ",",
                         getAllowedTools(configuration).stream()

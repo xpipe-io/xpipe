@@ -4,6 +4,7 @@ import io.xpipe.app.action.AbstractAction;
 import io.xpipe.app.action.ActionProvider;
 import io.xpipe.app.agent.AgentProxyManager;
 import io.xpipe.app.agent.AgentSessionTracker;
+import io.xpipe.app.agent.WarpAgent;
 import io.xpipe.app.beacon.AppBeaconServer;
 import io.xpipe.app.beacon.BlobManager;
 import io.xpipe.app.beacon.mcp.AppMcpServer;
@@ -222,6 +223,7 @@ public class AppBaseMode extends AppOperationMode {
         TrackEvent.withInfo("Base mode shutdown started").build();
         AbstractAction.reset();
         AppMcpServer.reset();
+        WarpAgent.reset();
         WorkspaceManager.reset();
         RemoteDesktopWindow.reset();
         RdpWindowsCredentials.reset();

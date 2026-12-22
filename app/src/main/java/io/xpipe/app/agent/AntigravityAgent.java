@@ -1,22 +1,50 @@
 package io.xpipe.app.agent;
 
 import io.xpipe.app.beacon.mcp.AppMcpServer;
+import io.xpipe.app.platform.OptionsBuilder;
 import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.util.JacksonMapper;
 import io.xpipe.app.webtop.WebtopApp;
 
+import javafx.beans.property.Property;
+import javafx.beans.property.SimpleBooleanProperty;
+
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import lombok.Builder;
+import lombok.EqualsAndHashCode;
+import lombok.Value;
 import lombok.extern.jackson.Jacksonized;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
+@Value
+@EqualsAndHashCode(callSuper = false)
 @Builder
 @Jacksonized
 @JsonTypeName("antigravityCli")
 public class AntigravityAgent extends McpCliAgent {
+
+    boolean relaxIsolation;
+    boolean webAccess;
+
+    @SuppressWarnings("unused")
+    static OptionsBuilder createOptions(Property<AntigravityAgent> property) {
+        var relaxIsolation = new SimpleBooleanProperty(property.getValue().isRelaxIsolation());
+        var webAccess = new SimpleBooleanProperty(property.getValue().isWebAccess());
+        return new OptionsBuilder()
+                .nameAndDescription("agentRelaxIsolation")
+                .addToggle(relaxIsolation)
+                .nameAndDescription("agentWebAccess")
+                .addToggle(webAccess)
+                .bind(
+                        () -> AntigravityAgent.builder()
+                                .relaxIsolation(relaxIsolation.get())
+                                .webAccess(webAccess.get())
+                                .build(),
+                        property);
+    }
 
     @Override
     public String getExecutable() {
@@ -117,7 +145,7 @@ public class AntigravityAgent extends McpCliAgent {
         return mapper.writeValueAsString(root);
     }
 
-    private String createSettings(AgentLaunchConfig configuration, AgentHost host) {
+    private String createSettings(AgentLaunchConfig configuration, AgentHost host) throws Exception {
         var mapper = JacksonMapper.getDefault();
         var root = mapper.createObjectNode();
         // The MCP configuration of the directory is not loaded until the user confirms a trust dialog
@@ -130,8 +158,25 @@ public class AntigravityAgent extends McpCliAgent {
         }
         // The local built-in tools can't be disabled, and they would operate on the wrong system
         var deny = permissions.putArray("deny");
-        for (var action : List.of("command", "read_file", "write_file", "read_url", "execute_url")) {
+        for (var action : List.of("command", "execute_url")) {
             deny.add(action + "(*)");
+        }
+        if (relaxIsolation) {
+            // Deny rules can't have exceptions. Without one, file access outside the working directory has to be confirmed
+            var home = host.getShellControl().view().userHome();
+            for (var dir : List.of(
+                    ".agents/skills",
+                    ".gemini/skills",
+                    ".gemini/config/skills",
+                    ".gemini/antigravity-cli/skills")) {
+                allow.add("read_file(" + home.join(dir) + ")");
+            }
+        } else {
+            deny.add("read_file(*)").add("write_file(*)");
+        }
+        if (!webAccess) {
+            // There is no permission for the web search
+            deny.add("read_url(*)");
         }
         return mapper.writeValueAsString(root);
     }

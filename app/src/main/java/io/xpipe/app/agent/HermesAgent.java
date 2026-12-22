@@ -8,12 +8,14 @@ import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.platform.OptionsBuilder;
 import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.process.ShellControl;
+import io.xpipe.app.process.ShellDialects;
 import io.xpipe.app.util.FilePath;
 import io.xpipe.app.util.OsType;
 import io.xpipe.app.util.ThreadHelper;
 import io.xpipe.app.webtop.WebtopApp;
 
 import javafx.beans.property.Property;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleStringProperty;
 
 import com.fasterxml.jackson.annotation.JsonTypeName;
@@ -23,6 +25,7 @@ import lombok.Value;
 import lombok.extern.jackson.Jacksonized;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -38,10 +41,14 @@ public class HermesAgent extends McpCliAgent {
     private static final Map<UUID, String> ACTIVE_PROFILES = new ConcurrentHashMap<>();
 
     String profile;
+    boolean relaxIsolation;
+    boolean webAccess;
 
     @SuppressWarnings("unused")
     static OptionsBuilder createOptions(Property<HermesAgent> property) {
         var profile = new SimpleStringProperty(property.getValue().getProfile());
+        var relaxIsolation = new SimpleBooleanProperty(property.getValue().isRelaxIsolation());
+        var webAccess = new SimpleBooleanProperty(property.getValue().isWebAccess());
 
         return new OptionsBuilder()
                 .nameAndDescription("hermesProfile")
@@ -51,7 +58,17 @@ public class HermesAgent extends McpCliAgent {
                                 .apply(struc -> struc.setPromptText("sysadmin"))
                                 .maxWidth(600),
                         profile)
-                .bind(() -> HermesAgent.builder().profile(profile.get()).build(), property);
+                .nameAndDescription("agentRelaxIsolation")
+                .addToggle(relaxIsolation)
+                .nameAndDescription("agentWebAccess")
+                .addToggle(webAccess)
+                .bind(
+                        () -> HermesAgent.builder()
+                                .profile(profile.get())
+                                .relaxIsolation(relaxIsolation.get())
+                                .webAccess(webAccess.get())
+                                .build(),
+                        property);
     }
 
     @Override
@@ -82,9 +99,11 @@ public class HermesAgent extends McpCliAgent {
                 .add("--source", "tool")
                 // Native mode is the only way to hide the banner
                 .add("--native")
-                // Only the MCP toolset, none of the built-in local tools
+                // Only the MCP toolset and optionally memories, skills, and web access, none of the other built-in tools
                 .add("-t")
-                .addQuoted("mcp-" + getMcpServerName(configuration))
+                .addQuoted("mcp-" + getMcpServerName(configuration)
+                        + (relaxIsolation ? ",memory,skills" : "")
+                        + (webAccess ? ",web" : ""))
                 // The gateway only connects MCP servers of new profiles in its periodic housekeeping.
                 // This takes the place of an initial prompt, as only one can be passed
                 .add("-q")
@@ -122,6 +141,12 @@ public class HermesAgent extends McpCliAgent {
                         e, "Source profile", "Invalid profile name", "is not a valid profile name"))
                 .execute();
 
+        if (relaxIsolation) {
+            // With this enabled, the agent could run local commands by creating and viewing a skill
+            setProfileConfig(sc, profile, "skills.inline_shell", "false");
+            linkMemoryDirectories(sc, profile);
+        }
+
         // Passing the session as an argument would make it visible in the process list,
         // so it is written to the profile environment and referenced from the configuration
         var envFile = getHermesHome(sc).join("profiles", profile, ".env");
@@ -156,6 +181,60 @@ public class HermesAgent extends McpCliAgent {
         setProfileConfig(sc, profile, "timeouts.tools.sequential_call", "0");
         setProfileConfig(sc, profile, "timeouts.tools.concurrent_batch", "0");
         return profile;
+    }
+
+    // The memories and skills of a clone are copies that are lost on deletion, so use the ones of the source profile
+    // directly. Hermes locks and reloads the files for each change, so multiple sessions can share them
+    private void linkMemoryDirectories(ShellControl sc, String profile) throws Exception {
+        var sourceProfile = getSourceProfileDirectory(sc);
+        var targetProfile = getHermesHome(sc).join("profiles", profile);
+
+        // Hermes installs its bundled skills on launch, and clones don't keep the opt-out of the source profile
+        var skillsOptOut = ".no-bundled-skills";
+        if (sc.view().fileExists(sourceProfile.join(skillsOptOut))) {
+            sc.view().touch(targetProfile.join(skillsOptOut));
+        }
+
+        for (var name : List.of("memories", "skills")) {
+            var source = sourceProfile.join(name);
+            var link = targetProfile.join(name);
+            sc.view().mkdir(source);
+            sc.view().deleteDirectory(link);
+            // In contrast to symbolic links, junctions don't require elevation on Windows
+            if (sc.getShellDialect() == ShellDialects.CMD) {
+                sc.command(CommandBuilder.of()
+                                .add("mklink", "/J")
+                                .addFile(link.toWindows())
+                                .addFile(source.toWindows()))
+                        .execute();
+            } else if (ShellDialects.isPowershell(sc)) {
+                sc.command(CommandBuilder.of()
+                                .add("New-Item", "-ItemType", "Junction", "-Path")
+                                .addCmdletFile(link.toWindows())
+                                .add("-Target")
+                                .addCmdletFile(source.toWindows()))
+                        .execute();
+            } else {
+                sc.getShellDialect()
+                        .symbolicLink(sc, link.toString(), source.toString())
+                        .execute();
+            }
+        }
+    }
+
+    private FilePath getSourceProfileDirectory(ShellControl sc) throws Exception {
+        var home = getHermesHome(sc);
+        var name = profile != null ? profile.strip() : "";
+        if (name.isEmpty()) {
+            var activeFile = home.join("active_profile");
+            name = sc.view().fileExists(activeFile)
+                    ? sc.view().readTextFile(activeFile).strip()
+                    : "";
+        }
+
+        // The default profile is the home directory itself, all others are stored in lowercase
+        name = name.toLowerCase(Locale.ROOT);
+        return name.isEmpty() || name.equals("default") ? home : home.join("profiles", name);
     }
 
     private void setProfileConfig(ShellControl sc, String profile, String key, String value) throws Exception {
@@ -202,6 +281,15 @@ public class HermesAgent extends McpCliAgent {
             // The gateway keeps files of deleted profiles open until it exits, so the directory might remain
             var dir = profiles.join(name);
             if (sc.view().fileExists(tombstone) && sc.view().directoryExists(dir)) {
+                if (ShellDialects.isPowershell(sc)) {
+                    // Older PowerShell versions also delete the contents of linked directories.
+                    // This only removes links or empty directories
+                    for (var link : List.of("memories", "skills")) {
+                        var arg = sc.getShellDialect()
+                                .cmdletFileArgument(dir.join(link).toString());
+                        sc.command("[System.IO.Directory]::Delete(" + arg + ")").executeAndCheck();
+                    }
+                }
                 sc.getShellDialect().deleteFileOrDirectory(sc, dir.toString()).executeAndCheck();
             }
         } catch (Exception e) {

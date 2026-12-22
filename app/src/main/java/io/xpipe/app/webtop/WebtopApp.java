@@ -37,6 +37,7 @@ public enum WebtopApp {
     VSCODE("vscode"),
     VSCODIUM("vsCodium", "vscodium"),
     WARP("warp"),
+    WARP_AGENT("warpAgentCli", "warp-agent-cli"),
     WEZTERM("wezterm"),
     ZED("zed"),
     ZELLIJ("zellij");

@@ -1,20 +1,48 @@
 package io.xpipe.app.agent;
 
 import io.xpipe.app.beacon.mcp.AppMcpServer;
+import io.xpipe.app.platform.OptionsBuilder;
 import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.util.JacksonMapper;
 import io.xpipe.app.webtop.WebtopApp;
 
+import javafx.beans.property.Property;
+import javafx.beans.property.SimpleBooleanProperty;
+
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import lombok.Builder;
+import lombok.EqualsAndHashCode;
+import lombok.Value;
 import lombok.extern.jackson.Jacksonized;
 
 import java.util.List;
 
+@Value
+@EqualsAndHashCode(callSuper = false)
 @Builder
 @Jacksonized
 @JsonTypeName("junie")
 public class JunieAgent extends McpCliAgent {
+
+    boolean relaxIsolation;
+    boolean webAccess;
+
+    @SuppressWarnings("unused")
+    static OptionsBuilder createOptions(Property<JunieAgent> property) {
+        var relaxIsolation = new SimpleBooleanProperty(property.getValue().isRelaxIsolation());
+        var webAccess = new SimpleBooleanProperty(property.getValue().isWebAccess());
+        return new OptionsBuilder()
+                .nameAndDescription("agentRelaxIsolation")
+                .addToggle(relaxIsolation)
+                .nameAndDescription("agentWebAccess")
+                .addToggle(webAccess)
+                .bind(
+                        () -> JunieAgent.builder()
+                                .relaxIsolation(relaxIsolation.get())
+                                .webAccess(webAccess.get())
+                                .build(),
+                        property);
+    }
 
     @Override
     public String getExecutable() {
@@ -86,7 +114,6 @@ public class JunieAgent extends McpCliAgent {
                 "Edit",
                 "Glob",
                 "Grep",
-                "WebFetch",
                 "Agent",
                 "bash",
                 "open",
@@ -105,8 +132,13 @@ public class JunieAgent extends McpCliAgent {
                 "search_paths_by_glob",
                 "grep_search",
                 "search_contents_by_grep",
-                "agent_skill_read_doc",
                 "spawn_subagent");
+        if (!relaxIsolation) {
+            blocked += "|agent_skill_read_doc";
+        }
+        if (!webAccess) {
+            blocked += "|WebFetch|WebSearch";
+        }
         // The exit codes work in both sh and cmd, which run the hooks
         var block = hooks.putArray("PreToolUse").addObject();
         block.put("matcher", "^(" + blocked + ")$");

@@ -2,13 +2,19 @@ package io.xpipe.app.agent;
 
 import io.xpipe.app.beacon.mcp.AppMcpServer;
 import io.xpipe.app.issue.ErrorEventFactory;
+import io.xpipe.app.platform.OptionsBuilder;
 import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.util.JacksonMapper;
 import io.xpipe.app.util.ThreadHelper;
 import io.xpipe.app.webtop.WebtopApp;
 
+import javafx.beans.property.Property;
+import javafx.beans.property.SimpleBooleanProperty;
+
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import lombok.Builder;
+import lombok.EqualsAndHashCode;
+import lombok.Value;
 import lombok.extern.jackson.Jacksonized;
 
 import java.util.HashMap;
@@ -18,6 +24,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+@Value
+@EqualsAndHashCode(callSuper = false)
 @Builder
 @Jacksonized
 @JsonTypeName("copilotCli")
@@ -28,6 +36,26 @@ public class CopilotAgent extends McpCliAgent {
     private static final Map<String, String> ORIGINAL_SETTINGS = new HashMap<>();
     private static final Set<String> APPLIED_SETTINGS = new HashSet<>();
     private static int pendingRestores;
+
+    boolean relaxIsolation;
+    boolean webAccess;
+
+    @SuppressWarnings("unused")
+    static OptionsBuilder createOptions(Property<CopilotAgent> property) {
+        var relaxIsolation = new SimpleBooleanProperty(property.getValue().isRelaxIsolation());
+        var webAccess = new SimpleBooleanProperty(property.getValue().isWebAccess());
+        return new OptionsBuilder()
+                .nameAndDescription("agentRelaxIsolation")
+                .addToggle(relaxIsolation)
+                .nameAndDescription("agentWebAccess")
+                .addToggle(webAccess)
+                .bind(
+                        () -> CopilotAgent.builder()
+                                .relaxIsolation(relaxIsolation.get())
+                                .webAccess(webAccess.get())
+                                .build(),
+                        property);
+    }
 
     @Override
     public String getExecutable() {
@@ -62,7 +90,7 @@ public class CopilotAgent extends McpCliAgent {
         var command = CommandBuilder.of()
                 // Keep the terminal title set by XPipe
                 .fixedEnvironment("COPILOT_DISABLE_TERMINAL_TITLE", "true")
-                // Only the MCP tools below are available, so this approves just those.
+                // Only the tools below are available, so this approves just those.
                 // It also trusts the working directory, which would otherwise be asked for on first launch
                 .fixedEnvironment("COPILOT_ALLOW_ALL", "true")
                 .add(getExecutable())
@@ -72,7 +100,10 @@ public class CopilotAgent extends McpCliAgent {
                 .addQuoted("--available-tools="
                         + getAllowedTools(configuration).stream()
                                 .map(tool -> "mcp:" + server + "-" + tool)
-                                .collect(Collectors.joining(",")));
+                                .collect(Collectors.joining(","))
+                        // Memories are stored in the GitHub account, so this doesn't need any local file access
+                        + (relaxIsolation ? ",skill,store_memory" : "")
+                        + (webAccess ? ",web_fetch" : ""));
         if (configuration.getInitialPrompt() != null) {
             command.add("-i").addLiteral(configuration.getInitialPrompt());
         }
