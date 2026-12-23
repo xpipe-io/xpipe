@@ -1,5 +1,6 @@
 package io.xpipe.app.terminal;
 
+import io.xpipe.app.beacon.AppBeaconServer;
 import io.xpipe.app.beacon.BeaconClientException;
 import io.xpipe.app.beacon.BeaconServerException;
 import io.xpipe.app.core.AppNames;
@@ -37,6 +38,11 @@ public class TerminalLauncherManager {
 
     public static void submitAsync(
             UUID request, ProcessControl processControl, TerminalInitScriptConfig config, FilePath directory) {
+        // The terminal calls the CLI to query the launch
+        if (AppBeaconServer.get() != null) {
+            AppBeaconServer.get().refreshAuthFile();
+        }
+
         synchronized (entries) {
             var req = entries.get(request);
             if (req == null) {

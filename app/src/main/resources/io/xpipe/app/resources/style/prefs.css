@@ -33,6 +33,10 @@
     -fx-padding: -25 25 0 0;
 }
 
+.initial-setup.prefs-container > .separator {
+    -fx-padding: 18 0 -10 0;
+}
+
 .prefs .prefs-container.options-comp > .options-comp {
     -fx-padding: 0 0 0 14;
 }

@@ -244,6 +244,7 @@ public class FreeRdpClient implements ExternalRdpClient {
                 AppInstallation.ofCurrent().getCliExecutablePath().toString());
         b.fixedEnvironment("ASKPASS_PREFIX", "[FreeRDP]");
         if (AppBeaconServer.get() != null) {
+            AppBeaconServer.get().refreshAuthFile();
             b.fixedEnvironment("XPIPE_BEACON_PORT", "" + AppBeaconServer.get().getPort());
         }
 

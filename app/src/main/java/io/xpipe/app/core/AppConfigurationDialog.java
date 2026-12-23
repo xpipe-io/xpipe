@@ -1,5 +1,6 @@
 package io.xpipe.app.core;
 
+import io.xpipe.app.comp.RegionBuilder;
 import io.xpipe.app.comp.base.ModalButton;
 import io.xpipe.app.comp.base.ModalOverlay;
 import io.xpipe.app.comp.base.ScrollComp;
@@ -48,6 +49,7 @@ public class AppConfigurationDialog {
             if (initial) {
                 options.sub(PersonalizationCategory.languageChoice())
                         .sub(PersonalizationCategory.themeChoice())
+                        .addComp(RegionBuilder.hseparator())
                         .sub(TerminalCategory.terminalChoice(false));
 
                 if (OsType.ofLocal() != OsType.WINDOWS
@@ -55,9 +57,12 @@ public class AppConfigurationDialog {
                     options.sub(TerminalCategory.terminalMultiplexer());
                 }
 
+                options.addComp(RegionBuilder.hseparator());
                 options.sub(EditorCategory.editorChoice());
+                options.addComp(RegionBuilder.hseparator());
                 options.sub(PasswordManagerCategory.passwordManagerChoice());
                 if (OsType.ofLocal() == OsType.WINDOWS) {
+                    options.addComp(RegionBuilder.hseparator());
                     options.sub(RdpCategory.rdpClientChoice());
                 }
             }
@@ -67,6 +72,9 @@ public class AppConfigurationDialog {
             }
 
             if (showAgent) {
+                if (initial || sidebarSetup) {
+                    options.addComp(RegionBuilder.hseparator());
+                }
                 options.sub(AgentCategory.agentChoice());
                 options.addComp(AgentCategory.agentProxyChoice()
                         .buildComp()

@@ -129,7 +129,7 @@ public class CopilotAgent extends McpCliAgent {
                                 .execute();
                         APPLIED_SETTINGS.add(e.getKey());
                     } catch (Exception ex) {
-                        ErrorEventFactory.fromThrowable(ex).omit().handle();
+                        ErrorEventFactory.fromThrowable(ex).omit().expected().handle();
                     }
                 }
             }

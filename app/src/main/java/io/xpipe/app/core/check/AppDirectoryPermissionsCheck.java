@@ -1,5 +1,6 @@
 package io.xpipe.app.core.check;
 
+import io.xpipe.app.core.AppSystemInfo;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.util.OsType;
 
@@ -8,6 +9,7 @@ import org.apache.commons.io.FileUtils;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 
 public class AppDirectoryPermissionsCheck {
 
@@ -18,6 +20,13 @@ public class AppDirectoryPermissionsCheck {
         }
 
         try {
+            FileUtils.forceMkdir(dataDirectory.toFile());
+            // Directories outside the user home might be shared with other users on purpose
+            var userHome = AppSystemInfo.ofCurrent().getUserHome().normalize();
+            if (dataDirectory.normalize().startsWith(userHome)) {
+                restrictToOwner(dataDirectory);
+            }
+
             var testDirectory = dataDirectory.resolve("permissions_check");
 
             // Maybe we have a broken leftover from a previous attempt?
@@ -25,7 +34,6 @@ public class AppDirectoryPermissionsCheck {
                 return;
             }
 
-            FileUtils.forceMkdir(dataDirectory.toFile());
             FileUtils.forceMkdir(testDirectory.toFile());
             if (!Files.exists(testDirectory)) {
                 throw new IOException("Directory creation in " + dataDirectory + " failed silently");
@@ -48,6 +56,19 @@ public class AppDirectoryPermissionsCheck {
                                 + "In case you use cloud storage, verify that your cloud storage is working and you are logged in.";
             }
             ErrorEventFactory.fromThrowable(message, e).term().expected().handle();
+        }
+    }
+
+    private static void restrictToOwner(Path dir) {
+        if (OsType.ofLocal() == OsType.WINDOWS) {
+            return;
+        }
+
+        try {
+            Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("rwx------"));
+        } catch (Exception e) {
+            // Not all file systems support POSIX permissions
+            ErrorEventFactory.fromThrowable(e).omit().expected().handle();
         }
     }
 }
