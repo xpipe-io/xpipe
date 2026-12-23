@@ -2,6 +2,7 @@ package io.xpipe.ext.base.script;
 
 import io.xpipe.app.action.ActionProvider;
 import io.xpipe.app.hub.action.StoreAction;
+import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.storage.DataStoreEntryRef;
 import io.xpipe.app.store.ShellStore;
 
@@ -26,7 +27,9 @@ public class RunBackgroundScriptActionProvider implements ActionProvider {
             var sc = ref.getStore().getOrStartSession();
             var script = scriptStore.getStore().assembleScriptChain(sc, false);
             if (script != null) {
-                sc.command(script).execute();
+                sc.command(script)
+                        .withExceptionConverter(ErrorEventFactory::expected)
+                        .execute();
             }
         }
 

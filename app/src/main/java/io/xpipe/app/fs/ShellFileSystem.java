@@ -128,6 +128,7 @@ public class ShellFileSystem implements FileSystem {
                         .addIf(recursive, "-R")
                         .addLiteral(mode)
                         .addFile(path))
+                .withExceptionConverter(ErrorEventFactory::expected)
                 .execute();
     }
 
@@ -139,6 +140,7 @@ public class ShellFileSystem implements FileSystem {
                         .addIf(recursive, "-R")
                         .addLiteral(uid)
                         .addFile(path))
+                .withExceptionConverter(ErrorEventFactory::expected)
                 .execute();
     }
 
@@ -150,6 +152,7 @@ public class ShellFileSystem implements FileSystem {
                         .addIf(recursive, "-R")
                         .addLiteral(gid)
                         .addFile(path))
+                .withExceptionConverter(ErrorEventFactory::expected)
                 .execute();
     }
 
