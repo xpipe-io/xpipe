@@ -6,6 +6,7 @@ import io.xpipe.app.comp.RegionBuilder;
 import io.xpipe.app.ext.ProcModuleProvider;
 import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.PlatformThread;
+import io.xpipe.app.storage.DataStorage;
 import io.xpipe.app.storage.DataStoreEntry;
 import io.xpipe.app.storage.DataStoreEntryRef;
 import io.xpipe.app.store.FileSystemStore;
@@ -65,7 +66,11 @@ public class ContextualFileReferenceChoiceComp extends RegionBuilder<HBox> {
 
     @Override
     public HBox createSimple() {
-        var path = previousFileReferences.isEmpty() ? createTextField() : createComboBox();
+        var suggestions = new ArrayList<>(previousFileReferences);
+        if (sync != null) {
+            suggestions.addAll(sync.getExistingFiles());
+        }
+        var path = suggestions.isEmpty() ? createTextField() : createComboBox(suggestions);
         var busy = new SimpleBooleanProperty();
         var fileBrowseButton = new ButtonComp(null, new FontIcon("mdi2f-folder-open-outline"), () -> {
             var replacement = ProcModuleProvider.get().replace(fileSystem.getValue());
@@ -119,20 +124,26 @@ public class ContextualFileReferenceChoiceComp extends RegionBuilder<HBox> {
         return layout.build();
     }
 
-    private BaseRegionBuilder<?, ?> createComboBox() {
-        var allFiles = new ArrayList<>(previousFileReferences);
-        allFiles.addAll(sync != null ? sync.getExistingFiles() : List.of());
-        var items = allFiles.stream()
-                .map(previousFileReference -> previousFileReference.getPath().toString())
-                .toList();
+    private BaseRegionBuilder<?, ?> createComboBox(List<PreviousFileReference> suggestions) {
+        var items = FXCollections.<String>observableArrayList();
+        // The suggestions are all local files, and the file system can change while this is shown
+        fileSystem.subscribe(fs -> {
+            var local = fs == null || fs.get().equals(DataStorage.get().local());
+            var available = local
+                    ? suggestions.stream().map(ref -> ref.getPath().toString()).toList()
+                    : List.<String>of();
+            PlatformThread.runLaterIfNeeded(() -> {
+                // The combo box clears its value if the selected item is removed
+                var current = filePath.getValue();
+                items.setAll(available);
+                filePath.setValue(current);
+            });
+        });
         var prop = new SimpleStringProperty();
         Listeners.subscribeWeak(prop, filePath, (p, s) -> PlatformThread.runLaterIfNeeded(() -> {
             p.set(s != null ? s.toString() : null);
         }));
-        prop.addListener((observable, oldValue, newValue) -> {
-            filePath.setValue(parsePath(newValue));
-        });
-        var combo = new ComboTextFieldComp(prop, FXCollections.observableList(items), () -> {
+        var combo = new ComboTextFieldComp(prop, items, () -> {
             return new ListCell<>() {
                 @Override
                 protected void updateItem(String item, boolean empty) {
@@ -141,7 +152,7 @@ public class ContextualFileReferenceChoiceComp extends RegionBuilder<HBox> {
                         return;
                     }
 
-                    var display = allFiles.stream()
+                    var display = suggestions.stream()
                             .filter(ref -> ref.path.toString().equals(item))
                             .findFirst()
                             .map(previousFileReference -> previousFileReference.getDisplayName())
@@ -155,6 +166,20 @@ public class ContextualFileReferenceChoiceComp extends RegionBuilder<HBox> {
                     return filePath.getValue() != null ? filePath.getValue().toString() : null;
                 },
                 filePath));
+        combo.apply(struc -> {
+            // The combo box updates its value on every key press, so wait until a typed path is complete
+            prop.addListener((observable, oldValue, newValue) -> {
+                if (!struc.isFocused() || items.contains(newValue)) {
+                    filePath.setValue(parsePath(newValue));
+                }
+            });
+
+            struc.focusedProperty().addListener((observable, oldValue, newValue) -> {
+                if (!newValue) {
+                    filePath.setValue(parsePath(prop.getValue()));
+                }
+            });
+        });
         combo.hgrow();
         return combo;
     }

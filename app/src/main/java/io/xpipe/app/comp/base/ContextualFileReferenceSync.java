@@ -190,8 +190,13 @@ public class ContextualFileReferenceSync {
                 return;
             }
 
-            files.add(new ContextualFileReferenceChoiceComp.PreviousFileReference(
-                    path.getFileName().toString() + " (Git)", path));
+            // These are only synced alongside a private key
+            var name = path.getFileName().toString();
+            if (name.endsWith(".pub") || name.endsWith(".ppk")) {
+                return;
+            }
+
+            files.add(new ContextualFileReferenceChoiceComp.PreviousFileReference(name + " (Git)", path));
         });
         return files;
     }
