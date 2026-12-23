@@ -101,7 +101,7 @@ public class BrowserTransferModel {
         try {
             FileUtils.forceDelete(item.getLocalFile().toFile());
         } catch (IOException e) {
-            ErrorEventFactory.fromThrowable(e).handle();
+            ErrorEventFactory.fromThrowable(e).expected().handle();
         }
     }
 

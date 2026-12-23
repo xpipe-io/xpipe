@@ -1,6 +1,7 @@
 package io.xpipe.app.rdp;
 
 import io.xpipe.app.core.AppDisplayScale;
+import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.prefs.ExternalApplicationType;
 import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.process.LocalShell;
@@ -21,6 +22,13 @@ public class RemoteDesktopAppRdpClient implements ExternalApplicationType.MacApp
 
     @Override
     public void launch(RdpLaunchConfig configuration) throws Exception {
+        if (!isAvailable()) {
+            var ex = new IllegalStateException(getApplicationName() + " is not installed");
+            ErrorEventFactory.preconfigure(
+                    ErrorEventFactory.fromThrowable(ex).expected().link(getWebsite()));
+            throw ex;
+        }
+
         var optimizeHidpi = AppDisplayScale.getScreenScale() >= 2.0
                 && configuration.getConfig().get("ForceHiDpiOptimizations").isEmpty();
         var adjusted = optimizeHidpi
