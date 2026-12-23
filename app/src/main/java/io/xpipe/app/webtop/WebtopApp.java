@@ -29,6 +29,7 @@ public enum WebtopApp {
     WIREGUARD("wireguard", "wireguard", true),
     OPENBAO("openBao", "openbao"),
     OPENCODE("openCode", "opencode"),
+    PI("piAgent", "pi"),
     PROTON_PASS("protonPass", "proton-pass"),
     QWEN_CODE("qwenCode", "qwen-code"),
     TAILSCALE("tailscale", "tailscale", true),

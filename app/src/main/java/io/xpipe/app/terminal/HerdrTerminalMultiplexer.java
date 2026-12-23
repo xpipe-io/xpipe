@@ -57,6 +57,9 @@ public class HerdrTerminalMultiplexer implements TerminalMultiplexer {
         if (agent instanceof GrokAgent) {
             return "grok";
         }
+        if (agent instanceof PiAgent) {
+            return "pi";
+        }
         return null;
     }
 

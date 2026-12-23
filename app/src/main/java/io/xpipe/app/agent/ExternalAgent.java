@@ -47,6 +47,7 @@ public interface ExternalAgent extends PrefsValue, PrefsCapabilityProvider {
         l.add(GrokAgent.class);
         l.add(QwenAgent.class);
         l.add(OpenCodeAgent.class);
+        l.add(PiAgent.class);
         l.add(HermesAgent.class);
         l.add(JunieAgent.class);
         l.add(AntigravityAgent.class);
