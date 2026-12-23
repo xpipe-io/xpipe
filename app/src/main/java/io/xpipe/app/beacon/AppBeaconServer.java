@@ -57,6 +57,7 @@ public class AppBeaconServer {
 
     private FileChannel localLockFileChannel;
     private FileLock localLockFileLock;
+    private RandomAccessFile localAuthFileHandle;
 
     private AppBeaconServer(int port) {
         this.port = port;
@@ -162,6 +163,7 @@ public class AppBeaconServer {
             localLockFileChannel = channel;
             localLockFileLock = lock;
             localAuthSecret = id;
+            holdAuthFile(file);
         } catch (Exception ex) {
             if (created) {
                 Files.deleteIfExists(file);
@@ -179,6 +181,20 @@ public class AppBeaconServer {
         Files.writeString(file, secret);
     }
 
+    // On Windows, other processes can't delete a file while it is opened without delete sharing. NIO channels allow
+    // deletion, and a file lock would also prevent clients from reading the file
+    private void holdAuthFile(Path file) {
+        if (OsType.ofLocal() != OsType.WINDOWS) {
+            return;
+        }
+
+        try {
+            localAuthFileHandle = new RandomAccessFile(file.toFile(), "r");
+        } catch (IOException e) {
+            ErrorEventFactory.fromThrowable(e).omit().expected().handle();
+        }
+    }
+
     private void scheduleAuthFileRefresh() {
         GlobalTimer.scheduleUntil(Duration.ofMinutes(15), false, () -> {
             if (INSTANCE != this) {
@@ -190,7 +206,7 @@ public class AppBeaconServer {
     }
 
     // Temp cleaners like the macOS dirhelper delete files that haven't been accessed for a few days
-    private synchronized boolean refreshAuthFile() {
+    public synchronized boolean refreshAuthFile() {
         // Synchronized with the deletion to not recreate the file during shutdown
         if (!running) {
             return false;
@@ -207,6 +223,7 @@ public class AppBeaconServer {
             AppLocalTemp.getLocalTempDataDirectory();
             Files.createFile(file);
             writeAuthFile(file, localAuthSecret);
+            holdAuthFile(file);
             TrackEvent.withInfo("Recreated deleted beacon auth file")
                     .tag("file", file)
                     .build()
@@ -225,6 +242,9 @@ public class AppBeaconServer {
 
         var file = AppProperties.get().getBeaconAuthFile();
         try {
+            if (localAuthFileHandle != null) {
+                localAuthFileHandle.close();
+            }
             Files.deleteIfExists(file);
             if (localLockFileLock != null) {
                 localLockFileLock.release();
