@@ -124,7 +124,11 @@ public class SecretQueryProgress {
         var ref = new SecretReference(storeId, firstSeenIndex);
         var sup = suppliers.get(firstSeenIndex);
         var shouldCache = shouldCache(sup, prompt);
-        var wasLastPrompt = firstSeenIndex == seenHandledPrompts.size() - 1;
+        // If a code was queried after the password, the code might have been wrong instead of the password
+        // Such code prompts can be handled by a filter, in which case they are not part of the handled prompts
+        var lastSeen = seenAllPrompts.getLast();
+        var codeSeenAfter = !lastSeen.equals(prompt) && SecretManager.isMfaCodePrompt(lastSeen);
+        var wasLastPrompt = firstSeenIndex == seenHandledPrompts.size() - 1 && !codeSeenAfter;
 
         // Check whether we can have user inputs
         if (!interactive && sup.requiresUserInteraction()) {
@@ -159,14 +163,14 @@ public class SecretQueryProgress {
                     return null;
                 }
 
-                return cached.get().getSecret();
+                return complete(sup, cached.get(), prompt);
             }
         }
 
         SecretQueryResult r;
         countDown.pause();
         try {
-            r = sup.query(prompt, forceFocus);
+            r = sup.queryCacheable(prompt, forceFocus);
         } finally {
             countDown.resume();
         }
@@ -178,6 +182,22 @@ public class SecretQueryProgress {
 
         if (shouldCache) {
             SecretManager.cache(ref, r.getSecret(), sup.cacheDuration());
+        }
+        return complete(sup, r, prompt);
+    }
+
+    private SecretValue complete(SecretQuery query, SecretQueryResult cacheable, String prompt) {
+        SecretQueryResult r;
+        countDown.pause();
+        try {
+            r = query.complete(cacheable, prompt, forceFocus);
+        } finally {
+            countDown.resume();
+        }
+
+        if (r.getState() != SecretQueryState.NORMAL) {
+            state = r.getState();
+            return null;
         }
         return r.getSecret();
     }

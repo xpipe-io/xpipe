@@ -76,9 +76,53 @@ public class SecretManager {
         return false;
     }
 
+    public static boolean isMfaCodePrompt(String prompt) {
+        // Connection, user, and host names can contain any of the terms below
+        // The format is [name] [ssh] (user@host) prompt for ssh and [name] prompt or [name] [sudo] prompt for sudo
+        // The server can also use brackets in its own prompt text
+        var sshPrefix = "[ssh] ";
+        var start = prompt.indexOf(sshPrefix);
+        var l = (start != -1
+                        ? prompt.substring(start + sshPrefix.length())
+                        : prompt.replaceFirst("^(\\[[^\\]]*] )+", ""))
+                .strip()
+                .replaceFirst("^\\([^)]*@[^)]*\\) ", "")
+                .toLowerCase(Locale.ROOT)
+                .replace("one-time password", "otp")
+                .replace("one time password", "otp");
+
+        // Prompts like "Password & verification code" expect the password as well
+        if (l.contains("password") || l.contains("passphrase")) {
+            return false;
+        }
+
+        var terms = List.of(
+                "code",
+                "otp",
+                "2fa",
+                "mfa",
+                "token",
+                "one-time",
+                "authenticator",
+                "second factor",
+                "yubikey for",
+                "new pin");
+        return terms.stream().anyMatch(l::contains);
+    }
+
     public static SecretValue retrieve(
             SecretRetrievalStrategy strategy, String prompt, UUID secretId, int sub, boolean interactive) {
-        if (!strategy.expectsQuery()) {
+        return retrieve(strategy, SecretQueryType.BASE, prompt, secretId, sub, interactive);
+    }
+
+    public static SecretValue retrieve(
+            SecretRetrievalStrategy strategy,
+            SecretQueryType type,
+            String prompt,
+            UUID secretId,
+            int sub,
+            boolean interactive) {
+        if (!strategy.expectsQuery(type)) {
             return null;
         }
 
@@ -86,7 +130,7 @@ public class SecretManager {
         var p = expectAskpass(
                 uuid,
                 secretId,
-                List.of(strategy.query()),
+                List.of(strategy.query(type)),
                 SecretQuery.prompt(false),
                 List.of(),
                 List.of(),

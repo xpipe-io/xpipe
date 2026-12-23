@@ -54,7 +54,7 @@ public class SecretCustomCommandStrategy implements SecretRetrievalStrategy {
     }
 
     @Override
-    public SecretQuery query() {
+    public SecretQuery query(SecretQueryType type) {
         return new SecretQuery() {
             @Override
             public SecretQueryResult query(String prompt, boolean forceFocus) {

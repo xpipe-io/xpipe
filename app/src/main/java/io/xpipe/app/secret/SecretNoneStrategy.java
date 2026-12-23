@@ -8,11 +8,12 @@ import lombok.Value;
 public class SecretNoneStrategy implements SecretRetrievalStrategy {
 
     @Override
-    public SecretQuery query() {
+    public SecretQuery query(SecretQueryType type) {
         return null;
     }
 
-    public boolean expectsQuery() {
+    @Override
+    public boolean expectsQuery(SecretQueryType type) {
         return false;
     }
 }

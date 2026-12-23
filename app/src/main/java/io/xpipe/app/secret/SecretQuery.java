@@ -122,6 +122,15 @@ public interface SecretQuery {
 
     SecretQueryResult query(String prompt, boolean forceFocus);
 
+    // Only this part of the secret is cached, one-time parts are added afterwards in complete()
+    default SecretQueryResult queryCacheable(String prompt, boolean forceFocus) {
+        return query(prompt, forceFocus);
+    }
+
+    default SecretQueryResult complete(SecretQueryResult cacheable, String prompt, boolean forceFocus) {
+        return cacheable;
+    }
+
     Duration cacheDuration();
 
     boolean retryOnFail();
