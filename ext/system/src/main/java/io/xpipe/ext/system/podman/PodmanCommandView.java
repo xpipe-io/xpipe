@@ -308,7 +308,7 @@ public class PodmanCommandView extends CommandViewBase {
                     .elevated(
                             userUnit
                                     ? ElevationFunction.none()
-                                    : ElevationFunction.ifNotRoot(ElevationFunction.elevated("podman")));
+                                    : ElevationFunction.elevated("podman"));
         }
 
         public String port(String container) throws Exception {

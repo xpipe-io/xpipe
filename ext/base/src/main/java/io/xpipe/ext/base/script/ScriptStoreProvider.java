@@ -46,7 +46,10 @@ public class ScriptStoreProvider implements DataStoreProvider {
         var enabled = new SimpleBooleanProperty(initialState.isEnabled());
         Listeners.subscribeWeak(enabled, sec.getWrapper().getPersistentState(), (e, ignored) -> {
             EnabledStoreState s = sec.getWrapper().getEntry().getStorePersistentState();
-            e.set(s.isEnabled());
+            // The state is also reset when the store can't be loaded anymore
+            if (s != null) {
+                e.set(s.isEnabled());
+            }
         });
 
         var toggle = StoreToggleComp.<StatefulDataStore<EnabledStoreState>>enableToggle(

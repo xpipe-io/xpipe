@@ -97,7 +97,11 @@ public class StoreToggleComp extends SimpleRegionBuilder {
 
         var entry = section.getEntry();
         Listeners.listenWeak(val, section.getWrapper().getPersistentState(), (v, ignored) -> {
-            v.set(mapper.apply(entry.getStore().asNeeded()));
+            // The state is also reset when the store can't be loaded anymore
+            var store = entry.getStore();
+            if (store != null) {
+                v.set(mapper.apply(store.asNeeded()));
+            }
         });
 
         return t;

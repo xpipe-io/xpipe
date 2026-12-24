@@ -230,6 +230,14 @@ public class CompressMenuProvider implements BrowserMenuBranchProvider {
         }
 
         @Override
+        @SneakyThrows
+        public boolean isActive(BrowserFileSystemTabModel model) {
+            // Windows uses Compress-Archive instead
+            var sc = model.getFileSystem().getShell().orElseThrow();
+            return sc.getOsType() == OsType.WINDOWS || sc.view().isInPath("zip", true);
+        }
+
+        @Override
         protected String getExtension() {
             return "zip";
         }

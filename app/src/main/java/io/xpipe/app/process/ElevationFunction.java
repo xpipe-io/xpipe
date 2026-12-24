@@ -5,34 +5,6 @@ import io.xpipe.app.util.OsType;
 
 public interface ElevationFunction {
 
-    static ElevationFunction ifNotRoot(ElevationFunction function) {
-        return new ElevationFunction() {
-            @Override
-            public String getPrefix() {
-                return function.getPrefix();
-            }
-
-            @Override
-            public boolean isSpecified() {
-                return true;
-            }
-
-            @Override
-            public boolean apply(ShellControl shellControl) throws Exception {
-                if (shellControl.getOsType() == OsType.WINDOWS) {
-                    return false;
-                }
-
-                var isRoot = shellControl.view().isRoot();
-                if (isRoot) {
-                    return false;
-                }
-
-                return function.apply(shellControl);
-            }
-        };
-    }
-
     static ElevationFunction of(String prefix, FailableFunction<ShellControl, Boolean, Exception> f) {
         return new ElevationFunction() {
             @Override
@@ -65,8 +37,10 @@ public interface ElevationFunction {
             }
 
             @Override
-            public boolean apply(ShellControl shellControl) {
-                return true;
+            public boolean apply(ShellControl shellControl) throws Exception {
+                // Sudo might not be installed if we are already root.
+                // This still applies on Windows, where elevating checks for administrator rights
+                return !shellControl.view().isRoot();
             }
         };
     }
