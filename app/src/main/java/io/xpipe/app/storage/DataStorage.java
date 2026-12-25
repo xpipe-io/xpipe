@@ -372,6 +372,8 @@ public abstract class DataStorage {
     }
 
     public void carryOverEntryMetadata(DataStoreEntry entry, DataStoreEntry newEntry) {
+        newEntry.created = entry.getCreated();
+
         var icon = entry.getIcon();
         if (icon != null && newEntry.getIcon() == null) {
             newEntry.setIcon(icon, true);
