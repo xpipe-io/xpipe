@@ -19,6 +19,7 @@ import io.xpipe.app.storage.DataStoreEntry;
 import io.xpipe.app.terminal.TerminalExitBehavior;
 import io.xpipe.app.terminal.TerminalLaunch;
 import io.xpipe.app.util.FilePath;
+import io.xpipe.app.util.LombokHelper;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -56,6 +57,10 @@ public abstract class McpCliAgent implements ExternalAgent, ExternalApplicationT
         var sc = AgentProxyManager.getShellControl(proxy);
         if (proxy != null) {
             AgentProxyManager.prepareMcpAccess(proxy, sc);
+            // Proxies are not cleaned up on startup as that would require connecting to them
+            for (var c : ExternalAgent.getClasses()) {
+                ((ExternalAgent) LombokHelper.build(c)).prepareProxy(proxy);
+            }
         }
 
         var agentDir = proxy != null

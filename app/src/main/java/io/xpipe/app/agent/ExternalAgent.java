@@ -4,6 +4,8 @@ import io.xpipe.app.core.AppCache;
 import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.core.AppProperties;
 import io.xpipe.app.prefs.*;
+import io.xpipe.app.storage.DataStoreEntryRef;
+import io.xpipe.app.store.ShellStore;
 import io.xpipe.app.terminal.TerminalLaunch;
 import io.xpipe.app.util.LombokHelper;
 import io.xpipe.app.webtop.WebtopApp;
@@ -56,6 +58,9 @@ public interface ExternalAgent extends PrefsValue, PrefsCapabilityProvider {
     }
 
     default void checkLaunchable() throws Exception {}
+
+    // Called for all agents when any agent is launched on the proxy
+    default void prepareProxy(DataStoreEntryRef<ShellStore> proxy) {}
 
     TerminalLaunch prepareLaunch(AgentLaunchConfig configuration) throws Exception;
 

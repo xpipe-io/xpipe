@@ -173,6 +173,8 @@ public class AppBaseMode extends AppOperationMode {
                     AgentProxyManager.init();
                     TerminalDockHubManager.init();
                     RemoteDesktopWindow.init();
+                    shellLoaded.await();
+                    WarpAgent.init();
                     TrackEvent.info("File/Terminal initialization thread completed");
                 },
                 () -> {

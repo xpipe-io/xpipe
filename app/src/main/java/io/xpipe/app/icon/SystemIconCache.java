@@ -15,6 +15,7 @@ import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.security.MessageDigest;
 import java.util.*;
@@ -73,10 +74,9 @@ public class SystemIconCache {
                 for (var icon : baseIcons) {
                     var schemeFile = target.resolve(icon.getName() + ".scheme");
                     if (refreshChecksum(icon.getFile(), target, icon.getName(), false)) {
-                        if (Files.exists(schemeFile)) {
-                            var scheme = Files.readString(schemeFile);
-                            var schemeValue = ImageColorScheme.valueOf(scheme.toUpperCase(Locale.ROOT));
-                            colorSchemeMap.put(icon.getName(), schemeValue);
+                        var cachedScheme = readColorScheme(schemeFile);
+                        if (cachedScheme.isPresent()) {
+                            colorSchemeMap.put(icon.getName(), cachedScheme.get());
                             continue;
                         }
                     }
@@ -159,6 +159,19 @@ public class SystemIconCache {
         } catch (Exception e) {
             ErrorEventFactory.fromThrowable(e).handle();
         }
+    }
+
+    private static Optional<ImageColorScheme> readColorScheme(Path file) throws IOException {
+        if (!Files.exists(file)) {
+            return Optional.empty();
+        }
+
+        // The file can be empty or corrupt if a previous write was interrupted. Files.readString would throw for
+        // malformed content
+        var content = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+        return Arrays.stream(ImageColorScheme.values())
+                .filter(scheme -> scheme.name().equalsIgnoreCase(content))
+                .findFirst();
     }
 
     private static boolean refreshChecksum(Path source, Path dir, String name, boolean dark) throws Exception {

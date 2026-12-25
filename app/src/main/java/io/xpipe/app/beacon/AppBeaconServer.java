@@ -21,12 +21,14 @@ import java.io.RandomAccessFile;
 import java.net.HttpURLConnection;
 import java.net.Inet4Address;
 import java.net.InetSocketAddress;
+import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributeView;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
@@ -57,6 +59,7 @@ public class AppBeaconServer {
 
     private FileChannel localLockFileChannel;
     private FileLock localLockFileLock;
+    private Object localLockFileKey;
     private RandomAccessFile localAuthFileHandle;
 
     private AppBeaconServer(int port) {
@@ -156,12 +159,14 @@ public class AppBeaconServer {
                 throw new IOException("Beacon lock file " + lockFile + " is held by another running instance");
             }
 
+            var lockFileKey = getFileKey(lockFile);
             var id = UUID.randomUUID().toString();
             Files.createFile(file);
             created = true;
             writeAuthFile(file, id);
             localLockFileChannel = channel;
             localLockFileLock = lock;
+            localLockFileKey = lockFileKey;
             localAuthSecret = id;
             holdAuthFile(file);
         } catch (Exception ex) {
@@ -212,6 +217,8 @@ public class AppBeaconServer {
             return false;
         }
 
+        refreshLockFile();
+
         var file = AppProperties.get().getBeaconAuthFile();
         try {
             if (Files.exists(file)) {
@@ -220,7 +227,6 @@ public class AppBeaconServer {
                 return true;
             }
 
-            AppLocalTemp.getLocalTempDataDirectory();
             Files.createFile(file);
             writeAuthFile(file, localAuthSecret);
             holdAuthFile(file);
@@ -232,6 +238,51 @@ public class AppBeaconServer {
             ErrorEventFactory.fromThrowable(e).omit().expected().handle();
         }
         return true;
+    }
+
+    // A lock on a deleted file doesn't apply to a new file at the same path. Other starting instances would then be able
+    // to acquire the lock and delete our auth file
+    private void refreshLockFile() {
+        var lockFile = AppProperties.get().getBeaconLockFile();
+        try {
+            if (Files.exists(lockFile) && Objects.equals(getFileKey(lockFile), localLockFileKey)) {
+                // On Linux and macOS, the lock is released when any other handle to the file is closed, which also
+                // happens when setting the file times. Accessing it with the existing channel updates them as well
+                localLockFileChannel.write(ByteBuffer.allocate(1), 0);
+                localLockFileChannel.read(ByteBuffer.allocate(1), 0);
+                return;
+            }
+
+            // The directory might have been deleted as well
+            AppLocalTemp.getLocalTempDataDirectory();
+            var channel = new RandomAccessFile(lockFile.toFile(), "rw").getChannel();
+            try {
+                var lock = channel.tryLock();
+                if (lock == null) {
+                    throw new IOException("Beacon lock file " + lockFile + " is held by another running instance");
+                }
+
+                var lockFileKey = getFileKey(lockFile);
+                localLockFileChannel.close();
+                localLockFileChannel = channel;
+                localLockFileLock = lock;
+                localLockFileKey = lockFileKey;
+            } catch (Exception ex) {
+                channel.close();
+                throw ex;
+            }
+            TrackEvent.withInfo("Recreated deleted beacon lock file")
+                    .tag("file", lockFile)
+                    .build()
+                    .handle();
+        } catch (IOException e) {
+            ErrorEventFactory.fromThrowable(e).omit().expected().handle();
+        }
+    }
+
+    // This is null on Windows, where the lock file can't be deleted while it is opened
+    private static Object getFileKey(Path file) throws IOException {
+        return Files.readAttributes(file, BasicFileAttributes.class).fileKey();
     }
 
     private synchronized void deleteAuthSecret() {
