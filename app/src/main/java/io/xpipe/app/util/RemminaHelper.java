@@ -71,31 +71,27 @@ public class RemminaHelper {
         var h = (mainStage != null ? Math.round(mainStage.getHeight()) : 780) - 38;
         // Use window size as remmina's autosize is broken
         var maximize = "0"; // AppMainWindow.get().getStage().isMaximized() ? "1" : "0";
-        var viewMode = getViewModeLine(mainStage);
 
         // Use a unique name per launch so that launches with the same title don't overwrite each other's file
         var file = AppLocalTemp.getLocalTempDataDirectory("remmina").resolve(UUID.randomUUID() + ".remmina");
 
-        var gateway = new ArrayList<String>();
-        if (configuration.getGateway() != null) {
-            gateway.add("gateway_server=" + configuration.getGateway().getHost());
-            if (configuration.getGateway().getUsername() != null) {
-                gateway.add("gateway_username=" + configuration.getGateway().getUsernameWithoutDomain());
-                if (configuration.getGateway().getDomain().isPresent()) {
-                    gateway.add("gateway_domain="
-                            + configuration.getGateway().getDomain().get());
-                }
+        var additional = new ArrayList<String>();
+        getViewModeLine(mainStage).ifPresent(additional::add);
+        var gateway = configuration.getGateway();
+        if (gateway != null) {
+            additional.add("gateway_server=" + escapeValue(gateway.getHost()));
+            if (gateway.getUsername() != null) {
+                additional.add("gateway_username=" + escapeValue(gateway.getUsernameWithoutDomain()));
+                gateway.getDomain().ifPresent(s -> additional.add("gateway_domain=" + escapeValue(s)));
             }
-            if (configuration.getGateway().getPassword() != null) {
-                gateway.add("gateway_password="
-                        + RemminaHelper.encryptPassword(
-                                        configuration.getGateway().getPassword())
-                                .orElse(""));
+            if (gateway.getPassword() != null) {
+                additional.add(
+                        "gateway_password=" + encryptPassword(gateway.getPassword()).orElse(""));
             }
         }
-
-        var optionsString =
-                options != null ? options.lines().filter(s -> !s.isBlank()).collect(Collectors.joining("\n")) : "";
+        if (options != null) {
+            options.lines().filter(s -> !s.isBlank()).forEach(additional::add);
+        }
 
         var string = """
                      [remmina]
@@ -109,21 +105,20 @@ public class RemminaHelper {
                      scale=2
                      window_width=%s
                      window_height=%s
-                     window_maximize=%s%s%s%s
+                     window_maximize=%s
+                     %s
                      """.formatted(
-                        configuration.getTitle(),
-                        configuration.getUsernameWithoutDomain(),
-                        configuration.getDomain().orElse(""),
-                        configuration.getBracketedHost() + ":" + configuration.getPort(),
+                        escapeValue(configuration.getTitle()),
+                        escapeValue(configuration.getUsernameWithoutDomain()),
+                        escapeValue(configuration.getDomain().orElse("")),
+                        escapeValue(configuration.getBracketedHost() + ":" + configuration.getPort()),
                         configuration.getPassword() != null
                                 ? encryptPassword(configuration.getPassword()).orElse("")
                                 : "",
                         w,
                         h,
                         maximize,
-                        viewMode,
-                        !gateway.isEmpty() ? "\n" + String.join("\n", gateway) : "",
-                        !optionsString.isEmpty() ? "\n" + optionsString : "");
+                        String.join("\n", additional));
         Files.createDirectories(file.getParent());
         Files.writeString(file, string);
         return file;
@@ -140,10 +135,12 @@ public class RemminaHelper {
         var h = (mainStage != null ? Math.round(mainStage.getHeight()) : 780) - 38;
         // Use window size as remmina's autosize is broken
         var maximize = "0"; // AppMainWindow.get().getStage().isMaximized() ? "1" : "0";
-        var viewMode = getViewModeLine(mainStage);
 
-        var optionsString =
-                options != null ? options.lines().filter(s -> !s.isBlank()).collect(Collectors.joining("\n")) : "";
+        var additional = new ArrayList<String>();
+        getViewModeLine(mainStage).ifPresent(additional::add);
+        if (options != null) {
+            options.lines().filter(s -> !s.isBlank()).forEach(additional::add);
+        }
 
         var string = """
                      [remmina]
@@ -155,24 +152,32 @@ public class RemminaHelper {
                      colordepth=32
                      window_width=%s
                      window_height=%s
-                     window_maximize=%s%s%s
+                     window_maximize=%s
+                     %s
                      """.formatted(
-                        configuration.getTitle(),
-                        configuration.retrieveUsername().orElse(""),
-                        configuration.getBracketedHost() + ":" + configuration.getPort(),
+                        escapeValue(configuration.getTitle()),
+                        escapeValue(configuration.retrieveUsername().orElse("")),
+                        escapeValue(configuration.getBracketedHost() + ":" + configuration.getPort()),
                         password != null ? password : "",
                         w,
                         h,
                         maximize,
-                        viewMode,
-                        !optionsString.isEmpty() ? "\n" + optionsString : "");
+                        String.join("\n", additional));
         Files.createDirectories(file.getParent());
         Files.writeString(file, string);
         return file;
     }
 
+    private static String escapeValue(String value) {
+        // Values are read with GLib key files
+        return value.replace("\\", "\\\\")
+                .replace("\n", "\\n")
+                .replace("\r", "\\r")
+                .replace("\t", "\\t");
+    }
+
     // Start in fullscreen if XPipe is fullscreen. 4 is the viewport fullscreen mode, which is the default fullscreen mode
-    private static String getViewModeLine(Stage mainStage) {
-        return mainStage != null && mainStage.isFullScreen() ? "\nviewmode=4" : "";
+    private static Optional<String> getViewModeLine(Stage mainStage) {
+        return mainStage != null && mainStage.isFullScreen() ? Optional.of("viewmode=4") : Optional.empty();
     }
 }
