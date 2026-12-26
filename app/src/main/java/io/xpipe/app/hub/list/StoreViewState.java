@@ -2,6 +2,7 @@ package io.xpipe.app.hub.list;
 
 import io.xpipe.app.core.AppCache;
 import io.xpipe.app.core.AppI18n;
+import io.xpipe.app.core.AppLayoutModel;
 import io.xpipe.app.core.AppSizeBreakpoints;
 import io.xpipe.app.core.mode.AppOperationMode;
 import io.xpipe.app.hub.category.StoreCategoryDrag;
@@ -116,6 +117,7 @@ public class StoreViewState {
     private StoreSection currentTopLevelSection;
 
     private StoreViewState() {
+        initBusyListener();
         initContent();
         addListeners();
     }
@@ -485,6 +487,17 @@ public class StoreViewState {
 
         sortMode.addListener((observable, oldValue, newValue) -> {
             batchModeSelection.getList().clear();
+        });
+    }
+
+    private void initBusyListener() {
+        // Don't use the effective busy state as that stays active for sessions that are enabled but can't start
+        var connectionsBusy = AppLayoutModel.get().getConnectionsBusy();
+        allEntries.getList().addListener((ListChangeListener<? super StoreEntryWrapper>) c -> {
+            while (c.next()) {
+                c.getRemoved().forEach(wrapper -> connectionsBusy.remove(wrapper.getBusy()));
+                c.getAddedSubList().forEach(wrapper -> connectionsBusy.add(wrapper.getBusy()));
+            }
         });
     }
 

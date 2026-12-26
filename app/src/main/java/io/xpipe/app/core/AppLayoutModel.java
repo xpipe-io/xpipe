@@ -13,6 +13,7 @@ import io.xpipe.app.hub.list.StoreLayoutComp;
 import io.xpipe.app.hub.list.StoreViewState;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.issue.UserReportComp;
+import io.xpipe.app.platform.AnyBooleanProperty;
 import io.xpipe.app.platform.LabelGraphic;
 import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.PlatformThread;
@@ -67,6 +68,10 @@ public class AppLayoutModel {
     @Getter
     // Set by the update check timer
     private final BooleanProperty ptbAvailable = new GlobalBooleanProperty();
+
+    @Getter
+    // Filled once the connections are loaded, which happens after the entries are created
+    private final AnyBooleanProperty connectionsBusy = new AnyBooleanProperty();
 
     @Getter
     private final BooleanProperty portraitLayoutCollapsed = new SimpleBooleanProperty();
@@ -264,13 +269,15 @@ public class AppLayoutModel {
                                 TerminalDockHubManager.get().hideDock();
                             });
                         },
-                        new KeyCodeCombination(KeyCode.DIGIT1, KeyCombination.SHORTCUT_DOWN)),
+                        new KeyCodeCombination(KeyCode.DIGIT1, KeyCombination.SHORTCUT_DOWN),
+                        connectionsBusy),
                 new Entry(
                         AppI18n.observable("browser"),
                         new LabelGraphic.IconGraphic("mdi2f-file-cabinet"),
                         new BrowserFullSessionComp(BrowserFullSessionModel.DEFAULT),
                         null,
-                        new KeyCodeCombination(KeyCode.DIGIT2, KeyCombination.SHORTCUT_DOWN)),
+                        new KeyCodeCombination(KeyCode.DIGIT2, KeyCombination.SHORTCUT_DOWN),
+                        BrowserFullSessionModel.DEFAULT.getAnyBusy()),
                 new Entry(
                         AppI18n.observable("settings"),
                         new LabelGraphic.IconGraphic("mdsmz-miscellaneous_services"),
@@ -358,7 +365,18 @@ public class AppLayoutModel {
             LabelGraphic icon,
             BaseRegionBuilder<?, ?> comp,
             Runnable action,
-            KeyCombination combination) {}
+            KeyCombination combination,
+            ObservableValue<Boolean> busy) {
+
+        public Entry(
+                ObservableValue<String> name,
+                LabelGraphic icon,
+                BaseRegionBuilder<?, ?> comp,
+                Runnable action,
+                KeyCombination combination) {
+            this(name, icon, comp, action, combination, null);
+        }
+    }
 
     @Value
     @NonFinal

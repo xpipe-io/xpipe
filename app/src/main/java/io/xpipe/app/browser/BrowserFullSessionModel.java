@@ -1,6 +1,7 @@
 package io.xpipe.app.browser;
 
 import io.xpipe.app.browser.file.BrowserFileSystemTabModel;
+import io.xpipe.app.platform.AnyBooleanProperty;
 import io.xpipe.app.platform.GlobalObjectProperty;
 import io.xpipe.app.browser.file.BrowserHistorySavedState;
 import io.xpipe.app.browser.file.BrowserHistoryTabModel;
@@ -42,9 +43,17 @@ public class BrowserFullSessionModel extends BrowserAbstractSessionModel<Browser
     private final ObservableMap<BrowserSessionTab, BrowserSessionTab> splits = FXCollections.observableHashMap();
     private final ObservableValue<BrowserSessionTab> effectiveRightTab = createEffectiveRightTab();
     private final SequencedSet<BrowserSessionTab> previousTabs = new LinkedHashSet<>();
+    // Whether a tab is being opened or any open tab is busy
+    private final AnyBooleanProperty anyBusy = new AnyBooleanProperty();
 
     public BrowserFullSessionModel() {
+        anyBusy.add(busy);
         sessionEntries.addListener((ListChangeListener<? super BrowserSessionTab>) c -> {
+            while (c.next()) {
+                c.getRemoved().forEach(tab -> anyBusy.remove(tab.getBusy()));
+                c.getAddedSubList().forEach(tab -> anyBusy.add(tab.getBusy()));
+            }
+
             var v = globalPinnedTab.getValue();
             if (v != null && !c.getList().contains(v)) {
                 globalPinnedTab.setValue(null);

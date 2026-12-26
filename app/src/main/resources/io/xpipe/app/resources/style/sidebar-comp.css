@@ -39,7 +39,7 @@
     -fx-background-color: -color-accent-emphasis;
 }
 
-.sidebar-comp .sidebar-button:selected .indicator {
+.sidebar-comp .sidebar-button:selected .indicator, .sidebar-comp .sidebar-button:busy .indicator {
     -fx-background-radius: 8;
     -fx-background-insets: 17 1 15 2;
     -fx-background-color: -color-accent-fg;

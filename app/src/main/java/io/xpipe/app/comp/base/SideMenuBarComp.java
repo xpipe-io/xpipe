@@ -16,6 +16,11 @@ import io.xpipe.app.update.UpdateHandler;
 import io.xpipe.app.util.Hyperlinks;
 import io.xpipe.app.util.ThreadHelper;
 
+import javafx.animation.Animation;
+import javafx.animation.Interpolator;
+import javafx.animation.KeyFrame;
+import javafx.animation.KeyValue;
+import javafx.animation.Timeline;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.Property;
 import javafx.collections.ListChangeListener;
@@ -24,6 +29,7 @@ import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.layout.*;
+import javafx.util.Duration;
 
 import lombok.AllArgsConstructor;
 
@@ -155,6 +161,38 @@ public class SideMenuBarComp extends RegionBuilder<VBox> {
         return vbox;
     }
 
+    private void pulseWhileBusy(Region stack, Region indicator, AppLayoutModel.Entry e) {
+        var busy = PseudoClass.getPseudoClass("busy");
+
+        // Limit the frame rate as this can run for a long time, e.g. for file transfers
+        var timeline = new Timeline(
+                20,
+                new KeyFrame(Duration.ZERO, new KeyValue(indicator.opacityProperty(), 0.0)),
+                new KeyFrame(
+                        Duration.millis(800), new KeyValue(indicator.opacityProperty(), 1.0, Interpolator.EASE_BOTH)));
+        timeline.setAutoReverse(true);
+        timeline.setCycleCount(Animation.INDEFINITE);
+
+        Runnable update = () -> {
+            // A running animation is referenced by the toolkit and would retain the indicator
+            var pulse = stack.getScene() != null && e.busy().getValue() && !Objects.equals(value.getValue(), e);
+            stack.pseudoClassStateChanged(busy, pulse);
+            if (pulse) {
+                if (timeline.getStatus() != Animation.Status.RUNNING) {
+                    // The first frame is only applied with a delay, so prevent a short flash
+                    indicator.setOpacity(0.0);
+                    timeline.play();
+                }
+            } else {
+                timeline.stop();
+                indicator.setOpacity(1.0);
+            }
+        };
+        Listeners.attachWithScene(stack, e.busy(), ignored -> PlatformThread.runLaterIfNeeded(update));
+        Listeners.attachWithScene(stack, value, ignored -> PlatformThread.runLaterIfNeeded(update));
+        stack.sceneProperty().subscribe(ignored -> update.run());
+    }
+
     private BaseRegionBuilder<?, ?> createStyle(AppLayoutModel.Entry e, IconButtonComp b, boolean highlight) {
         var selected = PseudoClass.getPseudoClass("selected");
 
@@ -191,6 +229,10 @@ public class SideMenuBarComp extends RegionBuilder<VBox> {
             Listeners.subscribeWeak(struc, value, (s, entry) -> {
                 s.pseudoClassStateChanged(selected, entry == e || highlight);
             });
+
+            if (e.busy() != null) {
+                pulseWhileBusy(struc, indicatorRegion, e);
+            }
         });
         stack.style("sidebar-button");
         return stack;
