@@ -90,8 +90,7 @@ public class AppModifiedStage extends Stage {
         }
 
         if (AppPrefs.get() == null || AppPrefs.get().theme().getValue() == null) {
-            stage.getScene().getRoot().pseudoClassStateChanged(PseudoClass.getPseudoClass("seamless-frame"), false);
-            stage.getScene().getRoot().pseudoClassStateChanged(PseudoClass.getPseudoClass("separate-frame"), true);
+            setSeamlessFrame(stage, false);
             return;
         }
 
@@ -99,28 +98,24 @@ public class AppModifiedStage extends Stage {
             switch (OsType.ofLocal()) {
                 case OsType.Linux ignored -> {
                     var scene = stage.getScene();
-                    var theme = AppPrefs.get().theme().getValue();
+                    var dark = AppPrefs.get().theme().getValue().isDark();
                     var isMainWindow = AppMainWindow.get() != null && AppMainWindow.get().getStage() == stage;
                     var useSystemColors = isMainWindow
                             && AppSystemInfo.ofLinux().isKde()
                             && !AppPrefs.get().performanceMode().get();
-                    var color = (useSystemColors ? KdeWindowColors.read() : Optional.<KdeWindowColors>empty())
-                            // Our frame content is styled for the theme, so it would not be readable otherwise.
-                            // Both colors have to fit, the frame mode should not change with the focus
-                            .filter(c -> theme.isDark() ? c.isDark() : c.isLight())
-                            .map(c -> stage.isFocused() ? c.getActiveTitleBar() : c.getInactiveTitleBar());
-                    var seamlessFrame = color.isPresent();
+                    var color = useSystemColors
+                            ? KdeWindowColors.read()
+                                    .flatMap(c -> c.getTitleBar(dark, stage.isFocused()))
+                                    .orElse(null)
+                            : null;
                     // The frame areas are transparent for a seamless frame and show the scene fill
-                    if (seamlessFrame) {
+                    if (color != null) {
                         scene.fillProperty().unbind();
-                        scene.setFill(color.get());
+                        scene.setFill(color);
                     } else if (isMainWindow && !scene.fillProperty().isBound()) {
                         AppWindowStyle.setSceneFill(scene);
                     }
-                    scene.getRoot()
-                            .pseudoClassStateChanged(PseudoClass.getPseudoClass("seamless-frame"), seamlessFrame);
-                    scene.getRoot()
-                            .pseudoClassStateChanged(PseudoClass.getPseudoClass("separate-frame"), !seamlessFrame);
+                    setSeamlessFrame(stage, color != null);
                 }
                 case OsType.MacOs ignored -> {
                     var ctrl = new NativeMacOsWindowControl(stage);
@@ -132,14 +127,7 @@ public class AppModifiedStage extends Stage {
                                     seamlessFrame,
                                     AppPrefs.get().theme().getValue().isDark())
                             && seamlessFrame;
-                    stage.getScene()
-                            .getRoot()
-                            .pseudoClassStateChanged(
-                                    PseudoClass.getPseudoClass("seamless-frame"), seamlessFrameApplied);
-                    stage.getScene()
-                            .getRoot()
-                            .pseudoClassStateChanged(
-                                    PseudoClass.getPseudoClass("separate-frame"), !seamlessFrameApplied);
+                    setSeamlessFrame(stage, seamlessFrameApplied);
                 }
                 case OsType.Windows ignored -> {
                     var ctrl = new NativeWinWindowControl(stage);
@@ -160,17 +148,18 @@ public class AppModifiedStage extends Stage {
                         seamlessFrame = ctrl.setWindowBackdrop(NativeWinWindowControl.DwmSystemBackDropType.MICA)
                                 || SystemUtils.IS_OS_WINDOWS_10;
                     }
-                    stage.getScene()
-                            .getRoot()
-                            .pseudoClassStateChanged(PseudoClass.getPseudoClass("seamless-frame"), seamlessFrame);
-                    stage.getScene()
-                            .getRoot()
-                            .pseudoClassStateChanged(PseudoClass.getPseudoClass("separate-frame"), !seamlessFrame);
+                    setSeamlessFrame(stage, seamlessFrame);
                 }
             }
         } catch (Throwable t) {
             ErrorEventFactory.fromThrowable(t).omit().handle();
         }
+    }
+
+    private static void setSeamlessFrame(Stage stage, boolean seamless) {
+        var root = stage.getScene().getRoot();
+        root.pseudoClassStateChanged(PseudoClass.getPseudoClass("seamless-frame"), seamless);
+        root.pseudoClassStateChanged(PseudoClass.getPseudoClass("separate-frame"), !seamless);
     }
 
     private static void updateStage(Stage stage) {

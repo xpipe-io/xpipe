@@ -359,8 +359,6 @@ public abstract class AppSystemInfo {
         private Path downloads;
         private Path desktop;
         private Path config;
-        private Path data;
-        private List<Path> systemData;
         private Path runtime;
         private Boolean vm;
 
@@ -472,32 +470,6 @@ public abstract class AppSystemInfo {
             } else {
                 return (config = AppSystemInfo.ofLinux().getUserHome().resolve(".config"));
             }
-        }
-
-        public Path getDataDir() {
-            if (data != null) {
-                return data;
-            }
-
-            var env = System.getenv("XDG_DATA_HOME");
-            if (env != null && !env.isBlank()) {
-                return (data = Path.of(env));
-            } else {
-                return (data = AppSystemInfo.ofLinux().getUserHome().resolve(".local", "share"));
-            }
-        }
-
-        public List<Path> getSystemDataDirs() {
-            if (systemData != null) {
-                return systemData;
-            }
-
-            var env = System.getenv("XDG_DATA_DIRS");
-            var value = env != null && !env.isBlank() ? env : "/usr/local/share:/usr/share";
-            return (systemData = Arrays.stream(value.split(":"))
-                    .filter(s -> !s.isBlank())
-                    .map(Path::of)
-                    .toList());
         }
 
         public Path getRuntimeDir() {

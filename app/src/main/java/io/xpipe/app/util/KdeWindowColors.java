@@ -22,64 +22,47 @@ public class KdeWindowColors {
     Color inactiveTitleBar;
 
     private static FileTime cachedTime;
-    private static Optional<KdeWindowColors> cached;
+    private static KdeWindowColors cached;
 
-    public boolean isDark() {
-        return activeTitleBar.getBrightness() < 0.5 && inactiveTitleBar.getBrightness() < 0.5;
+    // Our frame content is styled for the theme, so it would not be readable on other colors.
+    // Both colors have to fit, the frame mode should not change with the focus
+    public Optional<Color> getTitleBar(boolean dark, boolean focused) {
+        if (isDarkColor(activeTitleBar) != dark || isDarkColor(inactiveTitleBar) != dark) {
+            return Optional.empty();
+        }
+
+        return Optional.of(focused ? activeTitleBar : inactiveTitleBar);
     }
 
-    public boolean isLight() {
-        return activeTitleBar.getBrightness() >= 0.5 && inactiveTitleBar.getBrightness() >= 0.5;
+    // The HSB brightness would treat saturated colors like a dark blue as light
+    private static boolean isDarkColor(Color color) {
+        return color.grayscale().getRed() < 0.5;
     }
 
-    // This is called frequently from the platform thread, so only read the files again if the system colors changed
+    // This is called frequently from the platform thread, so only read the file again if the system colors changed
     public static synchronized Optional<KdeWindowColors> read() {
         try {
             var globals = AppSystemInfo.ofLinux().getConfigDir().resolve("kdeglobals");
             var time = Files.isRegularFile(globals) ? Files.getLastModifiedTime(globals) : null;
-            if (cached == null || !Objects.equals(time, cachedTime)) {
-                cached = readFiles(globals);
+            if (!Objects.equals(time, cachedTime)) {
+                cached = time != null ? parse(IniFile.load(globals)).orElse(null) : null;
                 cachedTime = time;
             }
-            return cached;
+            return Optional.ofNullable(cached);
         } catch (Throwable t) {
             ErrorEventFactory.fromThrowable(t).omit().handle();
             return Optional.empty();
         }
     }
 
-    private static Optional<KdeWindowColors> readFiles(Path globalsFile) throws IOException {
-        var info = AppSystemInfo.ofLinux();
-        var globals = load(globalsFile);
-        var colors = globals.flatMap(KdeWindowColors::parse);
-        if (colors.isPresent()) {
-            return colors;
-        }
-
-        var scheme = globals.map(ini -> ini.get("General", "ColorScheme"));
-        if (scheme.isEmpty()) {
-            return Optional.empty();
-        }
-
-        var dataDirs = new ArrayList<Path>();
-        dataDirs.add(info.getDataDir());
-        dataDirs.addAll(info.getSystemDataDirs());
-
-        for (var dir : dataDirs) {
-            var schemeColors = load(dir.resolve("color-schemes", scheme.get() + ".colors"))
-                    .flatMap(KdeWindowColors::parse);
-            if (schemeColors.isPresent()) {
-                return schemeColors;
-            }
-        }
-        return Optional.empty();
-    }
-
-    private static Optional<IniFile> load(Path file) throws IOException {
-        return Files.isRegularFile(file) ? Optional.of(IniFile.load(file)) : Optional.empty();
-    }
-
     private static Optional<KdeWindowColors> parse(IniFile ini) {
+        // KWin only uses the WM colors if the scheme has no header colors
+        var header = parseColor(ini.get("Colors:Header", "BackgroundNormal"));
+        if (header.isPresent()) {
+            var inactiveHeader = parseColor(ini.get("Colors:Header][Inactive", "BackgroundNormal"));
+            return Optional.of(new KdeWindowColors(header.get(), inactiveHeader.orElse(header.get())));
+        }
+
         var active = parseColor(ini.get("WM", "activeBackground"));
         var inactive = parseColor(ini.get("WM", "inactiveBackground"));
         if (active.isEmpty() || inactive.isEmpty()) {
