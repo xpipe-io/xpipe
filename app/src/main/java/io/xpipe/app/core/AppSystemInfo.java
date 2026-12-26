@@ -10,6 +10,9 @@ import com.sun.jna.platform.win32.*;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
 
 public abstract class AppSystemInfo {
 
@@ -356,11 +359,18 @@ public abstract class AppSystemInfo {
         private Path downloads;
         private Path desktop;
         private Path config;
+        private Path data;
+        private List<Path> systemData;
         private Path runtime;
         private Boolean vm;
 
         public boolean isDebianBased() {
             return Files.exists(Path.of("/etc/debian_version"));
+        }
+
+        public boolean isKde() {
+            var desktop = System.getenv("XDG_CURRENT_DESKTOP");
+            return desktop != null && desktop.toUpperCase(Locale.ROOT).contains("KDE");
         }
 
         public boolean isVirtualMachine() {
@@ -456,11 +466,38 @@ public abstract class AppSystemInfo {
                 return config;
             }
 
-            if (System.getenv("XDG_CONFIG_HOME") != null) {
-                return (config = Path.of(System.getenv("XDG_CONFIG_HOME")));
+            var env = System.getenv("XDG_CONFIG_HOME");
+            if (env != null && !env.isBlank()) {
+                return (config = Path.of(env));
             } else {
                 return (config = AppSystemInfo.ofLinux().getUserHome().resolve(".config"));
             }
+        }
+
+        public Path getDataDir() {
+            if (data != null) {
+                return data;
+            }
+
+            var env = System.getenv("XDG_DATA_HOME");
+            if (env != null && !env.isBlank()) {
+                return (data = Path.of(env));
+            } else {
+                return (data = AppSystemInfo.ofLinux().getUserHome().resolve(".local", "share"));
+            }
+        }
+
+        public List<Path> getSystemDataDirs() {
+            if (systemData != null) {
+                return systemData;
+            }
+
+            var env = System.getenv("XDG_DATA_DIRS");
+            var value = env != null && !env.isBlank() ? env : "/usr/local/share:/usr/share";
+            return (systemData = Arrays.stream(value.split(":"))
+                    .filter(s -> !s.isBlank())
+                    .map(Path::of)
+                    .toList());
         }
 
         public Path getRuntimeDir() {

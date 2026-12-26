@@ -1,10 +1,12 @@
 package io.xpipe.app.core.window;
 
+import io.xpipe.app.core.AppSystemInfo;
 import io.xpipe.app.core.mode.AppOperationMode;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.PlatformThread;
 import io.xpipe.app.prefs.AppPrefs;
+import io.xpipe.app.util.KdeWindowColors;
 import io.xpipe.app.util.NativeMacOsWindowControl;
 import io.xpipe.app.util.NativeWinWindowControl;
 import io.xpipe.app.util.OsType;
@@ -22,6 +24,8 @@ import javafx.util.Duration;
 
 import lombok.SneakyThrows;
 import org.apache.commons.lang3.SystemUtils;
+
+import java.util.Optional;
 
 
 public class AppModifiedStage extends Stage {
@@ -66,6 +70,9 @@ public class AppModifiedStage extends Stage {
         if (stage.getScene() != null) {
             Listeners.listenWeak(stage, stage.getScene().rootProperty(), (s, v) -> applyModes(s));
         }
+        if (OsType.ofLocal() == OsType.LINUX && AppSystemInfo.ofLinux().isKde()) {
+            Listeners.listenWeak(stage, stage.focusedProperty(), (s, v) -> applyModes(s));
+        }
     }
 
     @SneakyThrows
@@ -82,8 +89,7 @@ public class AppModifiedStage extends Stage {
             return;
         }
 
-        var applyToStage = (OsType.ofLocal() == OsType.WINDOWS) || (OsType.ofLocal() == OsType.MACOS);
-        if (!applyToStage || AppPrefs.get() == null || AppPrefs.get().theme().getValue() == null) {
+        if (AppPrefs.get() == null || AppPrefs.get().theme().getValue() == null) {
             stage.getScene().getRoot().pseudoClassStateChanged(PseudoClass.getPseudoClass("seamless-frame"), false);
             stage.getScene().getRoot().pseudoClassStateChanged(PseudoClass.getPseudoClass("separate-frame"), true);
             return;
@@ -91,7 +97,31 @@ public class AppModifiedStage extends Stage {
 
         try {
             switch (OsType.ofLocal()) {
-                case OsType.Linux ignored -> {}
+                case OsType.Linux ignored -> {
+                    var scene = stage.getScene();
+                    var theme = AppPrefs.get().theme().getValue();
+                    var isMainWindow = AppMainWindow.get() != null && AppMainWindow.get().getStage() == stage;
+                    var useSystemColors = isMainWindow
+                            && AppSystemInfo.ofLinux().isKde()
+                            && !AppPrefs.get().performanceMode().get();
+                    var color = (useSystemColors ? KdeWindowColors.read() : Optional.<KdeWindowColors>empty())
+                            // Our frame content is styled for the theme, so it would not be readable otherwise.
+                            // Both colors have to fit, the frame mode should not change with the focus
+                            .filter(c -> theme.isDark() ? c.isDark() : c.isLight())
+                            .map(c -> stage.isFocused() ? c.getActiveTitleBar() : c.getInactiveTitleBar());
+                    var seamlessFrame = color.isPresent();
+                    // The frame areas are transparent for a seamless frame and show the scene fill
+                    if (seamlessFrame) {
+                        scene.fillProperty().unbind();
+                        scene.setFill(color.get());
+                    } else if (isMainWindow && !scene.fillProperty().isBound()) {
+                        AppWindowStyle.setSceneFill(scene);
+                    }
+                    scene.getRoot()
+                            .pseudoClassStateChanged(PseudoClass.getPseudoClass("seamless-frame"), seamlessFrame);
+                    scene.getRoot()
+                            .pseudoClassStateChanged(PseudoClass.getPseudoClass("separate-frame"), !seamlessFrame);
+                }
                 case OsType.MacOs ignored -> {
                     var ctrl = new NativeMacOsWindowControl(stage);
                     var seamlessFrame = AppMainWindow.get() != null
