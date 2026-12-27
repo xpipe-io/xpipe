@@ -124,7 +124,9 @@ public class AppI18n {
                 PlatformThread.runLaterIfNeededBlocking(() -> {
                     AppPrefs.get().language().subscribe(n -> {
                         try {
-                            var newValue = n != null ? AppI18nData.load(n) : null;
+                            var newValue = n == SupportedLocale.getEnglish()
+                                    ? english
+                                    : n != null ? AppI18nData.load(n) : null;
                             PlatformThread.runLaterIfNeeded(() -> {
                                 currentLanguage.setValue(newValue);
                                 setDefaultLocale(n != null ? n.getLocale() : Locale.ENGLISH);

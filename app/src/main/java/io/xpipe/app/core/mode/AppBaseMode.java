@@ -72,8 +72,6 @@ public class AppBaseMode extends AppOperationMode {
 
         TrackEvent.info("Initializing base mode components ...");
         AppCertStore.init();
-        AppMainWindow.loadingText("checkingLicense");
-        LicenseProvider.get().init();
         AppMainWindow.loadingText("initializingApp");
         AppWindowTitle.init();
         AppPathCorruptCheck.check();
@@ -110,8 +108,14 @@ public class AppBaseMode extends AppOperationMode {
         var storageLoaded = new CountDownLatch(1);
         var localPrefsLoaded = new CountDownLatch(1);
         var syncPrefsLoaded = new CountDownLatch(1);
+        var licenseLoaded = new CountDownLatch(1);
         ThreadHelper.load(
                 true,
+                () -> {
+                    LicenseProvider.get().init();
+                    licenseLoaded.countDown();
+                    TrackEvent.info("License initialization thread completed");
+                },
                 () -> {
                     AppShellCheck.check();
                     LocalShell.init();
@@ -141,6 +145,9 @@ public class AppBaseMode extends AppOperationMode {
                     AppMainWindow.loadingText("loadingSettings");
                     AppPrefs.initSynced();
                     syncPrefsLoaded.countDown();
+                    // The vault login checks the license for team vaults
+                    AppMainWindow.loadingText("checkingLicense");
+                    licenseLoaded.await();
                     AppMainWindow.loadingText("loadingConnections");
                     DataStorage.init();
                     storageLoaded.countDown();
