@@ -137,31 +137,31 @@ public class ListBoxViewComp<T> extends RegionStructureBuilder<Region, ListBoxVi
         var scroll = struc.getScrollPane();
 
         var dirty = new SimpleBooleanProperty();
-        var animationTimer = new AnimationTimer() {
+        // Runs after the layout pass, so that items that moved into view are shown in the same frame
+        var update = new Runnable() {
 
             private long delayThresholdCrossed;
 
             @Override
-            public void handle(long now) {
+            public void run() {
                 if (!dirty.get()) {
-                    stop();
                     return;
                 }
 
-                var ms = now / 1_000_000;
+                var ms = System.nanoTime() / 1_000_000;
                 if (ms < delayThresholdCrossed + Math.floorMod(super.hashCode(), 100)) {
+                    Platform.requestNextPulse();
                     return;
                 }
                 delayThresholdCrossed = ms;
 
-                updateVisibilities(struc);
                 dirty.set(false);
-                stop();
+                updateVisibilities(struc);
             }
         };
         dirty.addListener((observable, oldValue, newValue) -> {
             if (newValue && vbox.getScene() != null) {
-                animationTimer.start();
+                Platform.requestNextPulse();
             }
         });
 
@@ -244,13 +244,17 @@ public class ListBoxViewComp<T> extends RegionStructureBuilder<Region, ListBoxVi
             sceneSubscriptions.forEach(Subscription::unsubscribe);
             sceneSubscriptions.clear();
 
+            if (oldValue != null) {
+                oldValue.removePostLayoutPulseListener(update);
+            }
+
             if (newValue == null) {
-                animationTimer.stop();
                 return;
             }
 
+            newValue.addPostLayoutPulseListener(update);
             // The dirty flag might have already been set while not in a scene
-            animationTimer.start();
+            Platform.requestNextPulse();
 
             Node c = vbox;
             do {

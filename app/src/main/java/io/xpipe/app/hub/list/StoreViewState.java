@@ -524,10 +524,6 @@ public class StoreViewState {
             DataStorage.get().setSelectedCategory(newValue.getCategory());
             batchModeSelection.getList().clear();
             batchModeSelectionSet.clear();
-
-            Platform.runLater(() -> {
-                updateWrappers();
-            });
         });
     }
 

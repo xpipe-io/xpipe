@@ -59,11 +59,14 @@ public abstract class StoreSectionBaseComp extends RegionBuilder<VBox> {
     }
 
     protected void addPseudoClassListeners(VBox vbox, ObservableBooleanValue expanded) {
-        var observable = effectiveExpanded(expanded);
-        BindingsHelper.preserve(vbox, observable);
-        observable.subscribe(val -> {
-            vbox.pseudoClassStateChanged(EXPANDED, val);
-        });
+        // Only sub sections are styled by this state, and any state change restyles all nodes of a section
+        if (section.getDepth() > 1) {
+            var observable = effectiveExpanded(expanded);
+            BindingsHelper.preserve(vbox, observable);
+            observable.subscribe(val -> {
+                vbox.pseudoClassStateChanged(EXPANDED, val);
+            });
+        }
 
         vbox.pseudoClassStateChanged(EVEN, section.getDepth() % 2 == 0);
         vbox.pseudoClassStateChanged(ODD, section.getDepth() % 2 != 0);
@@ -125,12 +128,31 @@ public abstract class StoreSectionBaseComp extends RegionBuilder<VBox> {
             }
         };
 
+        Runnable show = () -> {
+            update.run();
+            // The list changes the visibility after the layout pass.
+            // The content is only part of the same frame if it is styled and laid out here
+            if (root.getScene() != null && root.isVisible() && built.get() != null) {
+                built.get().applyCss();
+                pane.layout();
+            }
+        };
+
         root.visibleProperty().subscribe((newValue) -> {
             if (root.getScene() == null) {
                 return;
             }
 
-            Platform.runLater(update);
+            if (!newValue) {
+                Platform.runLater(update);
+                return;
+            }
+
+            if (built.get() != null) {
+                show.run();
+            } else {
+                StoreSectionBuildQueue.get().run(show);
+            }
         });
 
         root.sceneProperty().subscribe(newValue -> {

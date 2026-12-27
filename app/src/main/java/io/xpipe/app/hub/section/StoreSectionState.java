@@ -136,8 +136,9 @@ public class StoreSectionState {
             updateShown(false);
         });
 
+        // The shown information only depends on the category through the child lists, for which changes are detected
         Listeners.attach(enabled, category, () -> {
-            updateShown(true);
+            updateShown(false);
         });
 
         var draggedSelection = DerivedObservableList.<StoreEntryWrapper>arrayList(true);
