@@ -12,25 +12,30 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class AppFont {
 
     public static void init() {
         var dir = AppInstallation.ofCurrent().getFontsPath();
         var loaded = new HashSet<String>();
+        var ikonliFonts = new ConcurrentHashMap<String, Font>();
 
         TrackEvent.info("Loading ikonli fonts ...");
         // Fonts loaded from jar or jrt URLs are copied to a temp file first, so load them from the installation instead.
         // This must happen before the first FontIcon is created as the resolver keeps the first font loader
         IkonResolverProvider.getInstance(handler -> {
-            var url = handler.getFontResource().toExternalForm();
-            var name = url.substring(url.lastIndexOf('/') + 1);
-            var font = loadFile(dir.resolve(name), 16);
-            if (font != null) {
-                loaded.add(name);
-            } else {
-                font = Font.loadFont(url, 16);
-            }
+            // Many handlers share the same font file, so only load each file once
+            var font = ikonliFonts.computeIfAbsent(handler.getFontResource().toExternalForm(), url -> {
+                var name = url.substring(url.lastIndexOf('/') + 1);
+                var file = loadFile(dir.resolve(name), 16);
+                if (file != null) {
+                    loaded.add(name);
+                    return file;
+                }
+
+                return Font.loadFont(url, 16);
+            });
             handler.setFont(font);
         });
         new FontIcon("mdi2s-stop");

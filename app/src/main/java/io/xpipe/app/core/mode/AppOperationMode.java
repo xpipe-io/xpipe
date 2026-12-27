@@ -251,6 +251,8 @@ public abstract class AppOperationMode {
             LocalFileTracker.init();
             PlatformThreadWatcher.init();
             AppLogs.init();
+            // Start early to load in parallel
+            PlatformInit.preload();
             AppDebugModeCheck.printIfNeeded();
             AppProperties.get().logArguments();
             AppDistributionType.init();

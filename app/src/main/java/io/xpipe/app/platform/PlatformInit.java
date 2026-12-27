@@ -75,8 +75,20 @@ public class PlatformInit {
         }
     }
 
+    private static boolean isSkipped() {
+        return AppProperties.get().getRunMode().isUnattended() && OsType.ofLocal() == OsType.LINUX;
+    }
+
+    public static void preload() {
+        if (isSkipped()) {
+            return;
+        }
+
+        PlatformAwtInit.initAsync();
+    }
+
     private static void initSync() {
-        if (AppProperties.get().getRunMode().isUnattended() && OsType.ofLocal() == OsType.LINUX) {
+        if (isSkipped()) {
             latch.countDown();
             return;
         }

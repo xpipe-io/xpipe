@@ -115,9 +115,7 @@ public enum PlatformState {
         }
 
         try {
-            // Weird fix to ensure that macOS quit operation works while in tray.
-            // Maybe related to https://bugs.openjdk.org/browse/JDK-8318129 as it prints the same error if not called
-            GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices();
+            PlatformAwtInit.initOrThrow();
 
             // Catch more than just the headless exception in case the graphics environment initialization completely
             // fails

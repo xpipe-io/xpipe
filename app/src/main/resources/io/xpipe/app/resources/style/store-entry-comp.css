@@ -152,11 +152,21 @@
     -fx-background-radius: 0, 0;
 }
 
-.store-entry-comp .button-bar, .store-entry-comp .dropdown-comp, .store-entry-comp .toggle-switch-comp {
+/* Dim by color, a partial opacity on containers is slow to render */
+
+.store-entry-comp .button-bar .ikonli-font-icon {
+    -fx-icon-color: -color-fg-muted;
+}
+
+.store-entry-comp:hover .button-bar .ikonli-font-icon {
+    -fx-icon-color: -color-fg-default;
+}
+
+.store-entry-comp .toggle-switch-comp {
     -fx-opacity: 0.65;
 }
 
-.store-entry-comp:hover .button-bar, .store-entry-comp:hover .dropdown-comp, .store-entry-comp:hover .toggle-switch-comp {
+.store-entry-comp:hover .toggle-switch-comp {
     -fx-opacity: 1.0;
 }
 
@@ -371,13 +381,18 @@
 }
 
 .store-entry-badge {
-    -fx-opacity: 0.75;
+    -fx-opacity: 1.0;
+    -color-button-fg: -color-fg-muted;
 }
 
-.store-entry-comp:hover .store-entry-badge.no-action, .store-entry-comp:hover .store-entry-badge.no-action, .store-entry-comp:hover .store-entry-badge:disabled {
-    -fx-opacity: 0.6;
+.store-entry-badge .ikonli-font-icon {
+    -fx-icon-color: -color-button-fg;
+}
+
+.store-entry-comp:hover .store-entry-badge.no-action, .store-entry-comp:hover .store-entry-badge:disabled {
+    -color-button-fg: -color-fg-muted;
 }
 
 .store-entry-comp:hover .store-entry-badge {
-    -fx-opacity: 1.0;
+    -color-button-fg: -color-fg-default;
 }
