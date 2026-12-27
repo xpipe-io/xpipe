@@ -36,9 +36,7 @@ public abstract class McpCliAgent implements ExternalAgent, ExternalApplicationT
 
     @Override
     public void checkLaunchable() throws Exception {
-        if (AppMcpServer.get() == null) {
-            throw ErrorEventFactory.expected(new IllegalStateException("The MCP server is not initialized yet"));
-        }
+        AppMcpServer.getOrThrow();
 
         var proxy = AgentProxyManager.getProxy().orElse(null);
         var sc = AgentProxyManager.getShellControl(proxy);
@@ -77,7 +75,7 @@ public abstract class McpCliAgent implements ExternalAgent, ExternalApplicationT
                     .map(DataStoreEntry::getUuid)
                     .collect(Collectors.toSet());
             var mcpSession = configuration.getMcpSession();
-            AppMcpServer.get().approveSession(mcpSession, entries, getAllowedTools(configuration));
+            AppMcpServer.getOrThrow().approveSession(mcpSession, entries, getAllowedTools(configuration));
             var initialPrompt = configuration.getInitialPrompt();
             String initialTask = null;
             if (initialPrompt != null && !supportsInitialPromptTools()) {

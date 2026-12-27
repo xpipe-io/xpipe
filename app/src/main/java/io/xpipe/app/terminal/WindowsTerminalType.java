@@ -66,13 +66,7 @@ public class WindowsTerminalType implements ExternalTerminalType, TrackableTermi
                 "Windows Terminal Canary",
                 "Microsoft.WindowsTerminalCanary",
                 "wt.exe",
-                "https://devblogs.microsoft.com/commandline/introducing-windows-terminal-canary/"),
-        INTELLIGENT(
-                "windowsIntelligentTerminal",
-                "Windows Intelligent Terminal",
-                "Microsoft.IntelligentTerminal",
-                "wtai.exe",
-                "https://devblogs.microsoft.com/commandline/announcing-intelligent-terminal-version-0-1/");
+                "https://devblogs.microsoft.com/commandline/introducing-windows-terminal-canary/");
 
         private final String id;
         private final String displayName;
@@ -169,7 +163,8 @@ public class WindowsTerminalType implements ExternalTerminalType, TrackableTermi
         cmd.addIf(configuration.isPreferTabs(), "-w", "100", "nt")
                 .addIf(!configuration.isPreferTabs(), "-w", "" + windowCounter.getAndIncrement());
 
-        if (configuration.getColor() != null) {
+        if (configuration.getColor() != null
+                && !AppPrefs.get().reduceColorAccents().get()) {
             cmd.add("--tabColor").addQuoted(configuration.getColor().toHexString());
         }
 
@@ -285,7 +280,7 @@ public class WindowsTerminalType implements ExternalTerminalType, TrackableTermi
 
     @Override
     public boolean useColoredTitle() {
-        return false;
+        return AppPrefs.get().reduceColorAccents().get();
     }
 
     @Override

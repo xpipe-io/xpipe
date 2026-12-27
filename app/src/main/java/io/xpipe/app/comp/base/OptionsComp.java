@@ -14,6 +14,7 @@ import javafx.beans.Observable;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.beans.value.ObservableValue;
+import javafx.css.PseudoClass;
 import javafx.geometry.Insets;
 import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
@@ -41,6 +42,7 @@ public class OptionsComp extends RegionBuilder<VBox> {
     private final List<Entry> entries;
     // Stored on the content region so that nested options can be resolved to their label
     private static final String NAME_LABEL_KEY = "optionsNameLabel";
+    private static final PseudoClass SEPARATED = PseudoClass.getPseudoClass("separated");
 
     private final List<Check> checks;
 
@@ -55,10 +57,12 @@ public class OptionsComp extends RegionBuilder<VBox> {
         pane.getStyleClass().add("options-comp");
 
         var nameRegions = new ArrayList<Region>();
+        var compRegions = new ArrayList<Region>();
 
         Region firstComp = null;
         for (var entry : getEntries()) {
             Region compRegion = entry.comp() != null ? entry.comp().build() : new Region();
+            compRegions.add(compRegion);
 
             if (firstComp == null) {
                 compRegion.getStyleClass().add("first");
@@ -221,6 +225,14 @@ public class OptionsComp extends RegionBuilder<VBox> {
             });
         }
 
+        // These have to be added after the listeners above, as they depend on the updated state of the pane
+        for (Region compRegion : compRegions) {
+            compRegion.managedProperty().addListener((observable, oldValue, newValue) -> {
+                updateSeparators(findOutermostPane(pane), false);
+            });
+        }
+        updateSeparators(pane, false);
+
         for (Region nameRegion : nameRegions) {
             nameRegion.setPrefWidth(Region.USE_COMPUTED_SIZE);
         }
@@ -275,6 +287,34 @@ public class OptionsComp extends RegionBuilder<VBox> {
         });
 
         return pane;
+    }
+
+    // Options in the content of another option, e.g. of a choice, are not directly nested and are handled on their own
+    private static Pane findOutermostPane(Pane pane) {
+        var current = pane;
+        while (current.getParent() instanceof Pane parent && parent.getStyleClass().contains("options-comp")) {
+            current = parent;
+        }
+        return current;
+    }
+
+    // Marks all options that follow other visible content, so not the first ones after a title
+    private static boolean updateSeparators(Pane pane, boolean hasPrevious) {
+        for (var child : pane.getChildren()) {
+            if (!child.isManaged() || child instanceof Spacer) {
+                continue;
+            }
+
+            if (child.getStyleClass().contains("title-header")) {
+                hasPrevious = false;
+            } else if (child instanceof Pane nested && child.getStyleClass().contains("options-comp")) {
+                hasPrevious = updateSeparators(nested, hasPrevious);
+            } else {
+                child.pseudoClassStateChanged(SEPARATED, hasPrevious);
+                hasPrevious = true;
+            }
+        }
+        return hasPrevious;
     }
 
     public static void scrollToFirstFailedCheck(Validator validator) {

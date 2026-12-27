@@ -41,6 +41,24 @@
     -fx-padding: 0 0 0 14;
 }
 
+/* The negative padding cancels out the border insets, so the line is drawn within the existing gap */
+.prefs .prefs-container .entry:separated {
+    -fx-border-color: -color-border-muted;
+    -fx-border-width: 1 0 0 0;
+    -fx-border-insets: 10 0 0 0;
+    -fx-padding: -11 0 0 0;
+}
+
+.root:dark .prefs .prefs-container .entry:separated {
+    -fx-border-color: -color-border-default;
+}
+
+.root .prefs .prefs-container .entry .entry:separated {
+    -fx-border-width: 0;
+    -fx-border-insets: 0;
+    -fx-padding: 0;
+}
+
 .prefs-container .options-comp .description-box {
     -fx-padding: 7 0 7 0;
 }

@@ -54,6 +54,15 @@ public class AppMcpServer {
         return INSTANCE;
     }
 
+    // The server is already gone if something is still running during the shutdown
+    public static AppMcpServer getOrThrow() {
+        var server = INSTANCE;
+        if (server == null) {
+            throw ErrorEventFactory.expected(new IllegalStateException("The MCP server is not running"));
+        }
+        return server;
+    }
+
     @SneakyThrows
     public static void init() {
         var transportProvider = new HttpStreamableServerTransportProvider(

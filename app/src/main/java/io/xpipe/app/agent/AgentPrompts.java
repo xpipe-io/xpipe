@@ -62,7 +62,7 @@ class AgentPrompts {
         sb.append("\n# Instructions for the ")
                 .append(mcpServerName)
                 .append(" MCP server\n\n")
-                .append(AppMcpServer.get().getInstructions(tools))
+                .append(AppMcpServer.getOrThrow().getInstructions(tools))
                 .append("\n");
         return sb.toString();
     }

@@ -390,7 +390,7 @@
 }
 
 .store-entry-comp:hover .store-entry-badge.no-action, .store-entry-comp:hover .store-entry-badge:disabled {
-    -color-button-fg: -color-fg-muted;
+    -color-button-fg: -color-fg-subtle;
 }
 
 .store-entry-comp:hover .store-entry-badge {

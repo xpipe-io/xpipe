@@ -64,6 +64,7 @@ public interface ExternalTerminalType extends PrefsValue, Translatable, PrefsCap
                 l.add(LxTerminalType.class);
                 l.add(QTerminalType.class);
                 l.add(CoolRetroTermTerminalType.class);
+                l.add(RatspaceTerminalType.class);
                 l.add(WaveTerminalType.Linux.class);
             }
             case OsType.MacOs ignored -> {

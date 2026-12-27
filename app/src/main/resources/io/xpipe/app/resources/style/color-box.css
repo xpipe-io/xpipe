@@ -260,3 +260,86 @@
 .root:dark .color-box.green > .separator .line {
     -fx-border-color: rgba(100, 190, 80, 0.2);
 }
+
+/* Reduced color accents */
+
+.color-box {
+    -color-box-accent: transparent;
+    -color-box-stripe: -color-foreground-base;
+}
+
+.color-box.blue, .color-box.cyan, .color-box.purple, .color-box.red, .color-box.orange, .color-box.yellow, .color-box.green, .color-box.gray:per-user, .color-box.gray:template {
+    -color-box-stripe: -color-box-accent;
+}
+
+.color-box.blue {
+    -color-box-accent: rgb(59, 111, 214);
+}
+
+.color-box.cyan {
+    -color-box-accent: rgb(10, 155, 176);
+}
+
+.color-box.purple {
+    -color-box-accent: rgb(155, 79, 214);
+}
+
+.color-box.red {
+    -color-box-accent: rgb(208, 59, 59);
+}
+
+.color-box.orange {
+    -color-box-accent: rgb(217, 115, 13);
+}
+
+.color-box.yellow {
+    -color-box-accent: rgb(176, 154, 0);
+}
+
+.color-box.green {
+    -color-box-accent: rgb(46, 158, 62);
+}
+
+.color-box.gray:per-user {
+    -color-box-accent: #5b2cff;
+}
+
+.color-box.gray:template {
+    -color-box-accent: #E6A616;
+}
+
+.root:reduced-color-accents:dark .store-section-mini-comp.color-box, .root:reduced-color-accents:dark .tab-container.color-box, .root:reduced-color-accents:dark .tab-button.color-box {
+    -fx-background-color: linear-gradient(from 0px 0px to 8px 0px, -color-box-stripe 50%, -color-foreground-base 50%);
+    -fx-background-insets: 0;
+    -fx-border-color: -color-border-default, transparent transparent transparent -color-box-accent;
+}
+
+.root:reduced-color-accents:light .store-section-mini-comp.color-box, .root:reduced-color-accents:light .tab-container.color-box, .root:reduced-color-accents:light .tab-button.color-box {
+    -fx-background-color: linear-gradient(from 0px 0px to 8px 0px, -color-box-stripe 50%, -color-foreground-base 50%);
+    -fx-background-insets: 0;
+    -fx-border-color: derive(-color-border-default, -10%), transparent transparent transparent -color-box-accent;
+}
+
+.root:reduced-color-accents:pretty:dark .store-entry-section-comp.color-box.vertical-comp {
+    -fx-background-color: linear-gradient(from 100% 0% to 0% 100%, derive(-color-bg-default, 10%) 20%, derive(-color-bg-default, 7%) 50%, derive(-color-bg-default, 10%) 100%), linear-gradient(from 0px 0px to 8px 0px, -color-box-accent 50%, transparent 50%);
+    -fx-border-color: -color-border-default, transparent transparent transparent -color-box-accent;
+}
+
+.root:reduced-color-accents:pretty:light .store-entry-section-comp.color-box.vertical-comp {
+    -fx-background-color: linear-gradient(from 100% 0% to 0% 100%, derive(-color-bg-default, -8%) 20%, derive(-color-bg-default, +2%) 50%, derive(-color-bg-default, -8%) 100%), linear-gradient(from 0px 0px to 8px 0px, -color-box-accent 50%, transparent 50%);
+    -fx-border-color: derive(-color-border-default, -10%), transparent transparent transparent -color-box-accent;
+}
+
+.root:reduced-color-accents:performance:dark .store-entry-section-comp.color-box.vertical-comp {
+    -fx-background-color: linear-gradient(from 0px 0px to 8px 0px, -color-box-stripe 50%, -color-foreground-base 50%);
+    -fx-border-color: -color-border-default, transparent transparent transparent -color-box-accent;
+}
+
+.root:reduced-color-accents:performance:light .store-entry-section-comp.color-box.vertical-comp {
+    -fx-background-color: linear-gradient(from 0px 0px to 8px 0px, -color-box-stripe 50%, -color-foreground-base 50%);
+    -fx-border-color: derive(-color-border-default, -10%), transparent transparent transparent -color-box-accent;
+}
+
+.root:reduced-color-accents .store-entry-section-comp.color-box > .separator .line {
+    -fx-border-color: -color-border-default;
+}

@@ -49,12 +49,12 @@
     -fx-opacity: 1.0;
 }
 
-.remote-desktop-dock .tab-button:drop-before {
+.root .remote-desktop-dock .tab-button.color-box:drop-before {
     -fx-border-color: transparent transparent transparent -color-accent-emphasis;
     -fx-border-width: 1 1 1 14;
 }
 
-.remote-desktop-dock .tab-button:drop-after {
+.root .remote-desktop-dock .tab-button.color-box:drop-after {
     -fx-border-color: transparent -color-accent-emphasis transparent transparent;
     -fx-border-width: 1 14 1 1;
 }

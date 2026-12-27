@@ -3,6 +3,7 @@ package io.xpipe.app.core;
 import io.xpipe.app.core.window.AppMainWindow;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.issue.TrackEvent;
+import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.PlatformThread;
 import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.util.OsType;
@@ -22,6 +23,7 @@ public class AppThemeHandler {
     private static final PseudoClass DARK = PseudoClass.getPseudoClass("dark");
     private static final PseudoClass PRETTY = PseudoClass.getPseudoClass("pretty");
     private static final PseudoClass PERFORMANCE = PseudoClass.getPseudoClass("performance");
+    private static final PseudoClass REDUCED_COLOR_ACCENTS = PseudoClass.getPseudoClass("reduced-color-accents");
     private static boolean init;
 
     public static void initThemeHandlers(Stage stage) {
@@ -40,6 +42,10 @@ public class AppThemeHandler {
                     parent,
                     AppPrefs.get().theme().getValue(),
                     AppPrefs.get().performanceMode().getValue());
+            if (parent != null) {
+                parent.pseudoClassStateChanged(
+                        REDUCED_COLOR_ACCENTS, AppPrefs.get().reduceColorAccents().get());
+            }
         });
 
         // Allow for GC
@@ -64,6 +70,13 @@ public class AppThemeHandler {
                     var r = scene.getRoot();
                     applyClasses(r, AppPrefs.get().theme().getValue(), pm);
                 }
+            }
+        });
+
+        Listeners.listenWeak(stage, AppPrefs.get().reduceColorAccents(), (s, reduce) -> {
+            var scene = s.getScene();
+            if (scene != null && scene.getRoot() != null) {
+                scene.getRoot().pseudoClassStateChanged(REDUCED_COLOR_ACCENTS, reduce);
             }
         });
     }

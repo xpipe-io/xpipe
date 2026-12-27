@@ -172,6 +172,12 @@ public final class AppPrefs {
             .key("performanceMode")
             .valueClass(Boolean.class)
             .build());
+    final BooleanProperty reduceColorAccents = map(Mapping.builder()
+            .property(new GlobalBooleanProperty(false))
+            .key("reduceColorAccents")
+            .valueClass(Boolean.class)
+            .requiresRestart(false)
+            .build());
     final BooleanProperty limitedTouchscreenMode = map(Mapping.builder()
             .property(new GlobalBooleanProperty())
             .key("limitedTouchscreenMode")
@@ -866,6 +872,10 @@ public final class AppPrefs {
 
     public ObservableBooleanValue performanceMode() {
         return performanceMode;
+    }
+
+    public ObservableBooleanValue reduceColorAccents() {
+        return reduceColorAccents;
     }
 
     public ObservableBooleanValue limitedTouchscreenMode() {

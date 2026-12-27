@@ -58,6 +58,8 @@ public class DisplayCategory extends AppPrefsCategory {
                         .sub(sidebarLocationChoice())
                         .pref(prefs.useSystemFont)
                         .addToggle(prefs.useSystemFont)
+                        .pref(prefs.reduceColorAccents)
+                        .addToggle(prefs.reduceColorAccents)
                         .pref(prefs.censorMode)
                         .addToggle(prefs.censorMode)
                         .pref(prefs.limitedTouchscreenMode)
