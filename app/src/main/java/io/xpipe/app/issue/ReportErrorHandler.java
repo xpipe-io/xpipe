@@ -128,11 +128,8 @@ public class ReportErrorHandler implements ErrorHandler {
     }
 
     private static boolean hasUserReport(ErrorEvent ee) {
-        var email = ee.getEmail();
-        var hasEmail = email != null && !email.isBlank();
         var text = ee.getUserReport();
-        var hasText = text != null && !text.isBlank();
-        return hasEmail || hasText;
+        return text != null && !text.isBlank();
     }
 
     // Total size of attachment contents per report, before base64 encoding.

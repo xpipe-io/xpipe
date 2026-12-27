@@ -2,6 +2,7 @@ package io.xpipe.app.terminal;
 
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.prefs.AppPrefs;
+import io.xpipe.app.process.ExecutableLookup;
 import io.xpipe.app.process.LocalShell;
 import io.xpipe.app.update.AppDistributionType;
 import io.xpipe.app.util.ThreadHelper;
@@ -91,7 +92,7 @@ public class TerminalMultiplexerManager {
 
         try {
             return (availableOnWindows =
-                    LocalShell.getShell().view().findProgram("zellij").isPresent() || LocalShell.getShell().view().findProgram("herdr").isPresent());
+                    ExecutableLookup.isInLocalPath("zellij") || ExecutableLookup.isInLocalPath("herdr"));
         } catch (Exception e) {
             ErrorEventFactory.fromThrowable(e).handle();
             return (availableOnWindows = false);

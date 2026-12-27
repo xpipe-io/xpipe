@@ -5,6 +5,7 @@ import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.prefs.PrefsCapabilities;
 import io.xpipe.app.prefs.PrefsCapability;
 import io.xpipe.app.process.CommandBuilder;
+import io.xpipe.app.process.ExecutableLookup;
 import io.xpipe.app.process.LocalShell;
 
 import com.fasterxml.jackson.annotation.JsonTypeName;
@@ -22,9 +23,8 @@ public interface WaveTerminalType extends TrackableTerminalType {
 
     @Override
     default boolean isAvailable() {
-        try (var sc = LocalShell.getShell().start()) {
-            var wsh = sc.view().findProgram("wsh");
-            return wsh.isPresent();
+        try {
+            return ExecutableLookup.isInLocalPath("wsh");
         } catch (Exception ex) {
             ErrorEventFactory.fromThrowable(ex).handle();
             return false;
@@ -49,10 +49,9 @@ public interface WaveTerminalType extends TrackableTerminalType {
     @Override
     default void launch(TerminalLaunchConfiguration configuration) throws Exception {
         try (var sc = LocalShell.getShell().start()) {
-            var wsh = sc.view().findProgram("wsh");
             var env = sc.view().getEnvironmentVariable("WAVETERM_JWT");
-            if (wsh.isEmpty() || env.isEmpty()) {
-                var inPath = sc.view().findProgram("xpipe").isPresent();
+            if (!ExecutableLookup.isInLocalPath("wsh") || env.isEmpty()) {
+                var inPath = ExecutableLookup.isInLocalPath("xpipe");
                 var msg = """
                           The Wave integration requires XPipe to be launched from Wave itself to have access to its environment variables. Otherwise, XPipe does not have access to the token to control Wave.
 

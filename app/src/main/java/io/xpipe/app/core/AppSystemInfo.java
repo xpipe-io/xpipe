@@ -10,6 +10,7 @@ import com.sun.jna.platform.win32.*;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -87,6 +88,50 @@ public abstract class AppSystemInfo {
         private Path programFiles;
         private Path programFilesX86;
         private Path programData;
+        private List<Path> pathEntries;
+        private List<String> pathExtensions;
+
+        public List<Path> getPathEntries() {
+            if (pathEntries != null) {
+                return pathEntries;
+            }
+
+            var env = System.getenv("PATH");
+            // Same handling as for the environment of local shells
+            var value = env != null ? env.replace("\"", "") : "";
+            if (value.isBlank()) {
+                return (pathEntries = List.of(getSystemRoot().resolve("System32"), getSystemRoot()));
+            }
+
+            var list = new ArrayList<Path>();
+            for (var entry : value.split(";")) {
+                if (entry.isBlank()) {
+                    continue;
+                }
+
+                try {
+                    var dir = Path.of(entry.strip());
+                    if (dir.isAbsolute()) {
+                        list.add(dir);
+                    }
+                } catch (InvalidPathException ignored) {
+                }
+            }
+            return (pathEntries = List.copyOf(list));
+        }
+
+        public List<String> getPathExtensions() {
+            if (pathExtensions != null) {
+                return pathExtensions;
+            }
+
+            var env = System.getenv("PATHEXT");
+            return (pathExtensions = Arrays.stream(
+                            (env != null && !env.isBlank() ? env : ".COM;.EXE;.BAT;.CMD").split(";"))
+                    .map(s -> s.strip().toLowerCase(Locale.ROOT))
+                    .filter(s -> !s.isEmpty())
+                    .toList());
+        }
 
         public Path getSystemRoot() {
             if (systemRoot != null) {

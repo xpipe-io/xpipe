@@ -31,7 +31,7 @@ public class TmuxTerminalMultiplexer implements TerminalMultiplexer {
             var p = TerminalProxyManager.getProxy();
             return p.isPresent() && p.get().view().findProgram("tmux").isPresent();
         } else {
-            return LocalShell.getShell().view().findProgram("tmux").isPresent();
+            return ExecutableLookup.isInLocalPath("tmux");
         }
     }
 
@@ -52,7 +52,7 @@ public class TmuxTerminalMultiplexer implements TerminalMultiplexer {
 
     @Override
     public boolean shouldSelect() throws Exception {
-        return LocalShell.getShell().view().findProgram("tmux").isPresent();
+        return ExecutableLookup.isInLocalPath("tmux");
     }
 
     @Override

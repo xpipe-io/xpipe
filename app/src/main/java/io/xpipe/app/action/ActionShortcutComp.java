@@ -13,6 +13,7 @@ import io.xpipe.app.platform.BindingsHelper;
 import io.xpipe.app.platform.ClipboardHelper;
 import io.xpipe.app.platform.OptionsBuilder;
 import io.xpipe.app.platform.PlatformThread;
+import io.xpipe.app.process.ExecutableLookup;
 import io.xpipe.app.process.LocalShell;
 import io.xpipe.app.update.AppDistributionType;
 import io.xpipe.app.util.*;
@@ -79,7 +80,7 @@ public class ActionShortcutComp extends SimpleRegionBuilder {
             var s = ActionUrls.toUrl(v);
             ThreadHelper.runFailableAsync(() -> {
                 var exec = AppProperties.get().isStaging() ? "xpipe-ptb" : "xpipe";
-                var inPath = LocalShell.getShell().view().findProgram(exec).isPresent();
+                var inPath = ExecutableLookup.isInLocalPath(exec);
                 var defaultDataDir = AppProperties.get()
                         .getDefaultDataDir()
                         .equals(AppProperties.get().getDataDir());

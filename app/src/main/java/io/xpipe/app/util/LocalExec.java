@@ -10,8 +10,13 @@ import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -100,6 +105,29 @@ public class LocalExec {
                     .handle();
         }
         return result;
+    }
+
+    // Searches the PATH without starting any process, as that can take very long on some systems
+    public static Optional<Path> findProgramInWindowsPath(String name) {
+        var extensions = AppSystemInfo.ofWindows().getPathExtensions();
+        var lowerName = name.toLowerCase(Locale.ROOT);
+        var hasExtension = lowerName.endsWith(".exe") || extensions.stream().anyMatch(lowerName::endsWith);
+        var fileNames = hasExtension
+                ? List.of(name)
+                : extensions.stream().map(ext -> name + ext).toList();
+        try {
+            for (var dir : AppSystemInfo.ofWindows().getPathEntries()) {
+                for (var fileName : fileNames) {
+                    var file = dir.resolve(fileName);
+                    // Store app execution aliases can't be followed
+                    if (Files.exists(file, LinkOption.NOFOLLOW_LINKS) && !Files.isDirectory(file)) {
+                        return Optional.of(file);
+                    }
+                }
+            }
+        } catch (InvalidPathException ignored) {
+        }
+        return Optional.empty();
     }
 
     private static File getNullFile() {

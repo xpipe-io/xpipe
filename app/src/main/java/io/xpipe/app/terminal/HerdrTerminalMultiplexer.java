@@ -174,7 +174,7 @@ public class HerdrTerminalMultiplexer implements TerminalMultiplexer {
                 return true;
             }
         }
-        return LocalShell.getShell().view().findProgram("herdr").isPresent();
+        return ExecutableLookup.isInLocalPath("herdr");
     }
 
     @Override
@@ -194,7 +194,7 @@ public class HerdrTerminalMultiplexer implements TerminalMultiplexer {
 
     @Override
     public boolean shouldSelect() throws Exception {
-        return LocalShell.getShell().view().findProgram("herdr").isPresent();
+        return ExecutableLookup.isInLocalPath("herdr");
     }
 
     @Override

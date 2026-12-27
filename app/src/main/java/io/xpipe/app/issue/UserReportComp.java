@@ -8,6 +8,7 @@ import io.xpipe.app.core.window.AppDialog;
 import io.xpipe.app.platform.PlatformThread;
 import io.xpipe.app.util.Hyperlinks;
 
+import javafx.beans.binding.Bindings;
 import javafx.beans.property.*;
 import javafx.collections.FXCollections;
 import javafx.geometry.Orientation;
@@ -40,7 +41,7 @@ public class UserReportComp extends ModalOverlayContentComp {
         var sent = new SimpleBooleanProperty();
         modal.addButtonBarComp(privacyPolicy());
         modal.addButtonBarComp(RegionBuilder.hspacer());
-        modal.addButton(new ModalButton(
+        var sendButton = modal.addButton(new ModalButton(
                 "sendReport",
                 () -> {
                     if (sent.get()) {
@@ -52,6 +53,10 @@ public class UserReportComp extends ModalOverlayContentComp {
                 },
                 true,
                 true));
+        if (troubleshoot) {
+            sendButton.disable(Bindings.createBooleanBinding(
+                    () -> comp.text.get() == null || comp.text.get().isBlank(), comp.text));
+        }
         modal.showAndWait();
         return sent.get();
     }

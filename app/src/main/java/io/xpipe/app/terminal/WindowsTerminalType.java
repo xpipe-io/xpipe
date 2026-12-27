@@ -10,6 +10,7 @@ import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.platform.OptionsBuilder;
 import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.process.CommandBuilder;
+import io.xpipe.app.process.ExecutableLookup;
 import io.xpipe.app.process.LocalShell;
 import io.xpipe.app.process.ShellDialects;
 import io.xpipe.app.util.FilePath;
@@ -299,8 +300,8 @@ public class WindowsTerminalType implements ExternalTerminalType, TrackableTermi
             return false;
         }
 
-        try (var pc = LocalShell.getShell()) {
-            return pc.view().findProgram(v.getExecutable()).isPresent();
+        try {
+            return ExecutableLookup.isInLocalPath(v.getExecutable());
         } catch (Exception e) {
             ErrorEventFactory.fromThrowable(e).omit().handle();
             return false;

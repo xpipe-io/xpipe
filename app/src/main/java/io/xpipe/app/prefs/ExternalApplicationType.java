@@ -4,10 +4,12 @@ import io.xpipe.app.core.AppSystemInfo;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.process.CommandControl;
+import io.xpipe.app.process.ExecutableLookup;
 import io.xpipe.app.process.LocalShell;
 import io.xpipe.app.process.NotInPathExceptionBuilder;
 import io.xpipe.app.process.ShellControl;
 import io.xpipe.app.util.FlatpakCache;
+import io.xpipe.app.util.LocalExec;
 import io.xpipe.app.util.OsType;
 import io.xpipe.app.util.Translatable;
 
@@ -92,9 +94,8 @@ public interface ExternalApplicationType extends PrefsValue {
         boolean detach();
 
         default boolean isAvailable() {
-            try (ShellControl pc = LocalShell.getShell()) {
-                String name = getExecutable();
-                return pc.view().findProgram(name).isPresent();
+            try {
+                return ExecutableLookup.isInLocalPath(getExecutable());
             } catch (Exception e) {
                 ErrorEventFactory.fromThrowable(e).omit().handle();
                 return false;
@@ -104,7 +105,7 @@ public interface ExternalApplicationType extends PrefsValue {
         default void launch(CommandBuilder args) throws Exception {
             try (ShellControl pc = LocalShell.getShell()) {
                 String executable = getExecutable();
-                if (!pc.view().findProgram(executable).isPresent()) {
+                if (!ExecutableLookup.isInLocalPath(executable)) {
                     throw NotInPathExceptionBuilder.of(pc, executable).build();
                 }
 
@@ -187,6 +188,11 @@ public interface ExternalApplicationType extends PrefsValue {
         Optional<Path> determineInstallation();
 
         default Optional<Path> determineFromPath() {
+            if (OsType.ofLocal() == OsType.WINDOWS) {
+                var executable = getExecutable();
+                return executable != null ? LocalExec.findProgramInWindowsPath(executable) : Optional.empty();
+            }
+
             // Try to locate if it is in the Path
             try (var sc = LocalShell.getShell().start()) {
                 String name = getExecutable();

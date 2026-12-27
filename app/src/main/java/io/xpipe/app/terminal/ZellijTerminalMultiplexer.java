@@ -35,7 +35,7 @@ public class ZellijTerminalMultiplexer implements TerminalMultiplexer {
                 return true;
             }
         }
-        return LocalShell.getShell().view().findProgram("zellij").isPresent();
+        return ExecutableLookup.isInLocalPath("zellij");
     }
 
     @Override
@@ -55,7 +55,7 @@ public class ZellijTerminalMultiplexer implements TerminalMultiplexer {
 
     @Override
     public boolean shouldSelect() throws Exception {
-        return LocalShell.getShell().view().findProgram("zellij").isPresent();
+        return ExecutableLookup.isInLocalPath("zellij");
     }
 
     @Override

@@ -2,6 +2,8 @@ package io.xpipe.app.process;
 
 import io.xpipe.app.storage.DataStoreEntry;
 import io.xpipe.app.util.FailableSupplier;
+import io.xpipe.app.util.LocalExec;
+import io.xpipe.app.util.OsType;
 
 public class ExecutableLookup {
 
@@ -41,6 +43,10 @@ public class ExecutableLookup {
     }
 
     public static boolean isInLocalPath(String executable) throws Exception {
+        if (OsType.ofLocal() == OsType.WINDOWS) {
+            return LocalExec.findProgramInWindowsPath(executable).isPresent();
+        }
+
         try (var sc = LocalShell.getShell().start()) {
             return sc.view().findProgram(executable).isPresent();
         }
