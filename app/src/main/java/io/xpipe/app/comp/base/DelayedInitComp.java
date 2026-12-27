@@ -37,7 +37,12 @@ public class DelayedInitComp extends SimpleRegionBuilder {
             Platform.runLater(() -> {
                 var s = stackRef.get();
                 if (s != null) {
-                    s.getChildren().add(comp.build());
+                    var r = comp.build();
+                    s.getChildren().add(r);
+                    // The stack can receive the focus before the content exists
+                    if (s.isFocused()) {
+                        r.requestFocus();
+                    }
                 }
             });
             return true;
