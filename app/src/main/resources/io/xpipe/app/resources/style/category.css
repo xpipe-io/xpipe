@@ -25,6 +25,10 @@
     -fx-background-color: transparent;
 }
 
+.category-button .name .lazy-text-field-label {
+    -fx-padding: 4 1;
+}
+
 .root .category .category-button:hover, .root .category-button:focused:key-focused {
     -fx-background-color: -color-accent-muted, -color-bg-default;
     -fx-background-insets: 0, 1;

@@ -26,20 +26,25 @@ import javafx.beans.binding.Bindings;
 import javafx.beans.property.*;
 import javafx.beans.value.ObservableDoubleValue;
 import javafx.beans.value.ObservableObjectValue;
+import javafx.beans.value.ObservableValue;
 import javafx.collections.FXCollections;
 import javafx.css.PseudoClass;
 import javafx.event.ActionEvent;
 import javafx.geometry.Insets;
+import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.input.*;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 
+import atlantafx.base.controls.Spacer;
 import atlantafx.base.layout.InputGroup;
 import atlantafx.base.theme.Styles;
+import org.int4.fx.builders.common.AbstractRegionBuilder;
 import org.kordamp.ikonli.javafx.FontIcon;
 
 import java.nio.file.Files;
@@ -49,6 +54,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 public abstract class StoreEntryComp extends SimpleRegionBuilder {
@@ -237,12 +243,56 @@ public abstract class StoreEntryComp extends SimpleRegionBuilder {
         var name = new LazyTextFieldComp(prop);
         name.style("name");
         name.applyStructure(struc -> {
-            Listeners.triggerWeak(getWrapper().getRenameTrigger(), struc.getTextField(), tf -> {
-                tf.getParent().requestFocus();
-                tf.selectAll();
+            Listeners.triggerWeak(getWrapper().getRenameTrigger(), struc, s -> {
+                s.getPane().requestFocus();
+                s.getTextField().selectAll();
             });
         });
         return name;
+    }
+
+    protected HBox createNameBox(Region name, boolean scopeIcon) {
+        var box = new HBox(name, new Spacer(2, Orientation.HORIZONTAL), createTags().build());
+        box.setSpacing(4);
+        box.setAlignment(Pos.CENTER_LEFT);
+
+        var optional = new ArrayList<Node>();
+        addOptional(box, optional, showOrderIndex(), () -> createOrderIndex().build());
+        addOptional(box, optional, getWrapper().getSessionActive(), () -> new StoreActiveComp(getWrapper()).build());
+        addOptional(box, optional, getWrapper().getTemplate(), () -> createTemplateIcon().build());
+        if (scopeIcon) {
+            addOptional(
+                    box, optional, getWrapper().getAccessScopeRestricted(), () -> createScopeIcon().build());
+        }
+        addOptional(box, optional, getWrapper().getPinToTop(), () -> createPinIcon().build());
+        addOptional(
+                box, optional, getWrapper().getNotes().isNotNull(), () -> new StoreNotesComp(getWrapper()).build());
+        return box;
+    }
+
+    // Most entries never show these nodes, so they are only created once they are needed
+    private void addOptional(HBox box, List<Node> optional, ObservableValue<Boolean> needed, Supplier<Region> node) {
+        var fixed = box.getChildren().size();
+        var index = optional.size();
+        optional.add(null);
+        Listeners.attachWithScene(box, needed, v -> {
+            if (!v) {
+                return;
+            }
+
+            PlatformThread.runLaterIfNeeded(() -> {
+                if (optional.get(index) != null) {
+                    return;
+                }
+
+                var created = node.get();
+                optional.set(index, created);
+                var before = optional.subList(0, index).stream()
+                        .filter(Objects::nonNull)
+                        .count();
+                box.getChildren().add(fixed + (int) before, created);
+            });
+        });
     }
 
     private void rename(String newName, Runnable revert) {
@@ -306,15 +356,19 @@ public abstract class StoreEntryComp extends SimpleRegionBuilder {
             p.set(number.toString());
         });
         var tag = createTag(prop);
+        tag.show(showOrderIndex());
+        return tag;
+    }
+
+    private ObservableValue<Boolean> showOrderIndex() {
         var p = AppPrefs.get();
-        tag.show(Bindings.createBooleanBinding(
+        return Bindings.createBooleanBinding(
                 () -> {
                     return p.developerMode().getValue()
                             && p.developerShowOrderIndices().get();
                 },
                 p.developerShowOrderIndices(),
-                p.developerMode()));
-        return tag;
+                p.developerMode());
     }
 
     protected BaseRegionBuilder<?, ?> createScopeIcon() {
@@ -380,7 +434,18 @@ public abstract class StoreEntryComp extends SimpleRegionBuilder {
         var loading = new LoadingIconComp(getWrapper().getEffectiveBusy(), fontSize);
         loading.prefWidth(w);
         loading.prefHeight(h);
-        var stack = new StackComp(List.of(icon, loading));
+        var stack = new StackComp(List.<AbstractRegionBuilder<?, ?>>of(icon));
+        stack.apply(struc -> {
+            var added = new AtomicBoolean();
+            // Only created once the entry is busy for the first time
+            Listeners.attachWithScene(struc, getWrapper().getEffectiveBusy(), busy -> {
+                if (busy && added.compareAndSet(false, true)) {
+                    PlatformThread.runLaterIfNeeded(() -> {
+                        struc.getChildren().add(loading.build());
+                    });
+                }
+            });
+        });
         return stack;
     }
 
@@ -479,6 +544,21 @@ public abstract class StoreEntryComp extends SimpleRegionBuilder {
         var c = new StoreEntryBatchSelectComp(section);
         c.hide(StoreViewState.get().getBatchMode().not());
         return c;
+    }
+
+    protected void addBatchSelection(GridPane grid, int hiddenWidth) {
+        grid.getColumnConstraints().add(new ColumnConstraints(25));
+        var added = new boolean[1];
+        Listeners.attachWithScene(grid, StoreViewState.get().getBatchMode(), batch -> {
+            // Only created once the batch mode is used for the first time
+            if (batch && !added[0]) {
+                added[0] = true;
+                var selection = createBatchSelection().build();
+                GridPane.setConstraints(selection, 0, 0, 1, 2);
+                grid.getChildren().addFirst(selection);
+            }
+            grid.getColumnConstraints().set(0, new ColumnConstraints(batch ? 25 : hiddenWidth));
+        });
     }
 
     protected ContextMenu createContextMenu() {

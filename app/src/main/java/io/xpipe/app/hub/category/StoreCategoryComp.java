@@ -70,9 +70,9 @@ public class StoreCategoryComp extends SimpleRegionBuilder {
         var name = new LazyTextFieldComp(prop)
                 .style("name")
                 .applyStructure(struc -> {
-                    Listeners.triggerWeak(category.getRenameTrigger(), struc.getTextField(), tf -> {
-                        tf.getParent().requestFocus();
-                        tf.selectAll();
+                    Listeners.triggerWeak(category.getRenameTrigger(), struc, s -> {
+                        s.getPane().requestFocus();
+                        s.getTextField().selectAll();
                     });
                 });
 

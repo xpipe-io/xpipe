@@ -1,4 +1,4 @@
-.lazy-text-field-comp {
+.lazy-text-field-comp, .lazy-text-field-label {
     -fx-padding: 5px;
 }
 

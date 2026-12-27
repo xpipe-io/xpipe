@@ -9,9 +9,12 @@ import io.xpipe.app.util.GlobalTimer;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.beans.value.ObservableValue;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 public class LoadingOverlayComp extends RegionBuilder<StackPane> {
 
@@ -28,6 +31,55 @@ public class LoadingOverlayComp extends RegionBuilder<StackPane> {
     @Override
     public StackPane createSimple() {
         var r = comp.build();
+        var stack = new StackPane(r);
+        // The overlay is only created once it is shown for the first time
+        var overlay = new AtomicReference<StackPane>();
+        Consumer<Boolean> show = visible -> {
+            if (overlay.get() == null) {
+                if (!visible) {
+                    return;
+                }
+
+                overlay.set(createOverlay(r));
+                stack.getChildren().add(overlay.get());
+            }
+            overlay.get().setVisible(visible);
+            overlay.get().setManaged(visible);
+        };
+        show.accept(this.loading.getValue());
+
+        Listeners.attachWithScene(stack, this.loading, newValue -> {
+            // Reduce flickering for consecutive loads
+            if (!newValue) {
+                if (overlay.get() == null) {
+                    return;
+                }
+
+                GlobalTimer.delay(() -> {
+                    if (!LoadingOverlayComp.this.loading.getValue()) {
+                        Platform.runLater(() -> {
+                            show.accept(false);
+                        });
+                    }
+                }, Duration.ofMillis(500));
+            } else {
+                GlobalTimer.delay(() -> {
+                    if (LoadingOverlayComp.this.loading.getValue()) {
+                        Platform.runLater(() -> {
+                            show.accept(true);
+                        });
+                    }
+                }, Duration.ofMillis(50));
+            }
+        });
+
+        stack.prefWidthProperty().bind(r.prefWidthProperty());
+        stack.prefHeightProperty().bind(r.prefHeightProperty());
+
+        return stack;
+    }
+
+    private StackPane createOverlay(Region r) {
         var loadingOverlay = new StackPane();
         if (showIcon) {
             var loading = new LoadingIconComp(this.loading, AppFontSizes::title).build();
@@ -42,37 +94,6 @@ public class LoadingOverlayComp extends RegionBuilder<StackPane> {
             loadingOverlay.getChildren().add(loading);
         }
         loadingOverlay.getStyleClass().add("loading-comp");
-
-        loadingOverlay.setVisible(this.loading.getValue());
-        loadingOverlay.setManaged(this.loading.getValue());
-
-        var stack = new StackPane(r, loadingOverlay);
-        Listeners.attachWithScene(stack, this.loading, newValue -> {
-            // Reduce flickering for consecutive loads
-            if (!newValue) {
-                GlobalTimer.delay(() -> {
-                    if (!LoadingOverlayComp.this.loading.getValue()) {
-                        Platform.runLater(() -> {
-                            loadingOverlay.setVisible(false);
-                            loadingOverlay.setManaged(false);
-                        });
-                    }
-                }, Duration.ofMillis(500));
-            } else {
-                GlobalTimer.delay(() -> {
-                    if (LoadingOverlayComp.this.loading.getValue()) {
-                        Platform.runLater(() -> {
-                            loadingOverlay.setVisible(true);
-                            loadingOverlay.setManaged(true);
-                        });
-                    }
-                }, Duration.ofMillis(50));
-            }
-        });
-
-        stack.prefWidthProperty().bind(r.prefWidthProperty());
-        stack.prefHeightProperty().bind(r.prefHeightProperty());
-
-        return stack;
+        return loadingOverlay;
     }
 }

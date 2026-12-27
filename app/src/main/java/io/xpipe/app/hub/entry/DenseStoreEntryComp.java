@@ -64,8 +64,6 @@ public class DenseStoreEntryComp extends StoreEntryComp {
                         },
                         AppSizeBreakpoints.portraitMode()));
 
-        var tags = createTags().build();
-        var index = createOrderIndex().build();
         var name = createName().build();
         name.maxWidthProperty()
                 .bind(Bindings.createDoubleBinding(
@@ -73,24 +71,11 @@ public class DenseStoreEntryComp extends StoreEntryComp {
                             return grid.getWidth() / 2.5;
                         },
                         grid.widthProperty()));
-        var notes = new StoreNotesComp(getWrapper()).build();
-        var templateIcon = createTemplateIcon().build();
-        var pinIcon = createPinIcon().build();
         var info = createInformation().build();
         info.prefHeightProperty().bind(bbButton.heightProperty());
         info.maxHeightProperty().bind(bbButton.heightProperty());
-        var active = new StoreActiveComp(getWrapper()).build();
 
-        var selection = createBatchSelection().build();
-        grid.add(selection, 0, 0, 1, 2);
-        grid.getColumnConstraints().add(new ColumnConstraints(25));
-        Listeners.attachWithScene(grid, StoreViewState.get().getBatchMode(), batch -> {
-            if (batch) {
-                grid.getColumnConstraints().set(0, new ColumnConstraints(25));
-            } else {
-                grid.getColumnConstraints().set(0, new ColumnConstraints(-8));
-            }
-        });
+        addBatchSelection(grid, -8);
 
         var storeIcon = createIcon(28, 24, AppFontSizes::xxxl).build();
         GridPane.setHalignment(storeIcon, HPos.CENTER);
@@ -106,14 +91,7 @@ public class DenseStoreEntryComp extends StoreEntryComp {
         nameCC.setHgrow(Priority.ALWAYS);
         grid.getColumnConstraints().addAll(nameCC);
 
-        var nameBoxEntries = new ArrayList<Node>();
-        nameBoxEntries.add(name);
-        nameBoxEntries.add(new Spacer(2, Orientation.HORIZONTAL));
-        nameBoxEntries.add(tags);
-        nameBoxEntries.addAll(List.of(index, active, templateIcon, pinIcon, notes));
-        var nameBox = new HBox(nameBoxEntries.toArray(Node[]::new));
-        nameBox.setSpacing(4);
-        nameBox.setAlignment(Pos.CENTER_LEFT);
+        var nameBox = createNameBox(name, false);
         grid.addRow(0, nameBox);
 
         grid.addRow(0, info);

@@ -48,18 +48,22 @@ public class StoreSectionComp extends StoreSectionBaseComp {
         var effectiveExpanded = effectiveExpanded(section.getWrapper().getExpanded());
         var content = createChildrenList(c -> new StoreSectionComp(c), Bindings.not(effectiveExpanded));
 
-        var full = new VerticalComp(
-                List.of(paneComp, RegionBuilder.hseparator().hide(Bindings.not(effectiveExpanded)), content));
+        var full = new VerticalComp(List.of(paneComp));
         full.style("store-entry-section-comp");
         full.apply(struc -> {
+            addChildrenWhenExpanded(
+                    struc,
+                    effectiveExpanded,
+                    List.of(RegionBuilder.hseparator().hide(Bindings.not(effectiveExpanded)), content));
             addPseudoClassListeners(struc, section.getWrapper().getExpanded());
             AppStyle.addSizePseudoClasses(struc);
         });
 
-        var indicators = new VerticalComp(List.of(createTopDragIndicator(), full, createBottomDragIndicator()));
+        var indicators = new VerticalComp(List.of(full));
         indicators.apply(this::setupDragAndDrop);
         indicators.apply(struc -> {
-            var pane = (Pane) ((VBox) struc.getChildren().get(1)).getChildren().getFirst();
+            addDragIndicators(struc);
+            var pane = (Pane) ((VBox) struc.getChildren().getFirst()).getChildren().getFirst();
             addVisibilityListeners(struc, pane, () -> buildContent(entryButton).build());
             struc.setOnMouseClicked(e -> {
                 e.consume();

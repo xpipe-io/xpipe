@@ -42,7 +42,7 @@
 
 /* Grid */
 
-.store-entry-grid .name .text-field {
+.store-entry-grid .name .text-field, .store-entry-grid .name .lazy-text-field-label {
     -fx-padding: 0;
 }
 
@@ -54,11 +54,13 @@
     -fx-text-fill: -color-fg-muted;
 }
 
-.root:dark .store-entry-grid:incomplete .name > .text-field, .root:dark .store-entry-grid:failed .name > .text-field {
+.root:dark .store-entry-grid:incomplete .name > .text-field, .root:dark .store-entry-grid:failed .name > .text-field,
+.root:dark .store-entry-grid:incomplete .name > .label, .root:dark .store-entry-grid:failed .name > .label {
     -fx-text-fill: #aa473c;
 }
 
-.root:light .store-entry-grid:incomplete .name > .text-field, .root:light .store-entry-grid:failed .name > .text-field {
+.root:light .store-entry-grid:incomplete .name > .text-field, .root:light .store-entry-grid:failed .name > .text-field,
+.root:light .store-entry-grid:incomplete .name > .label, .root:light .store-entry-grid:failed .name > .label {
     -fx-text-fill: #88352b;
 }
 

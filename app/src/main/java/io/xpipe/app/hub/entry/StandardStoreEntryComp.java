@@ -41,13 +41,6 @@ public class StandardStoreEntryComp extends StoreEntryComp {
 
     protected Region createContent() {
         var name = createName().build();
-        var tags = createTags().build();
-        var index = createOrderIndex().build();
-        var notes = new StoreNotesComp(getWrapper()).build();
-        var templateIcon = createTemplateIcon().build();
-        var userIcon = createScopeIcon().build();
-        var pinIcon = createPinIcon().build();
-        var active = new StoreActiveComp(getWrapper()).build();
         var info = createInformation().build();
 
         var contentRegion = content != null ? content.build() : null;
@@ -79,29 +72,13 @@ public class StandardStoreEntryComp extends StoreEntryComp {
                         AppSizeBreakpoints.portraitMode()));
         grid.setVgap(OsType.ofLocal() == OsType.MACOS ? 2 : 0);
 
-        var selection = createBatchSelection();
-        grid.add(selection.build(), 0, 0, 1, 2);
-        grid.getColumnConstraints().add(new ColumnConstraints(25));
-        Listeners.attachWithScene(grid, StoreViewState.get().getBatchMode(), batch -> {
-            if (batch) {
-                grid.getColumnConstraints().set(0, new ColumnConstraints(25));
-            } else {
-                grid.getColumnConstraints().set(0, new ColumnConstraints(-6));
-            }
-        });
+        addBatchSelection(grid, -6);
 
         var storeIcon = createIcon(46, 40, AppFontSizes::title);
         grid.add(storeIcon.build(), 1, 0, 1, 2);
         grid.getColumnConstraints().add(new ColumnConstraints(52));
 
-        var nameBoxEntries = new ArrayList<Node>();
-        nameBoxEntries.add(name);
-        nameBoxEntries.add(new Spacer(2, Orientation.HORIZONTAL));
-        nameBoxEntries.add(tags);
-        nameBoxEntries.addAll(List.of(index, active, templateIcon, userIcon, pinIcon, notes));
-        var nameBox = new HBox(nameBoxEntries.toArray(Node[]::new));
-        nameBox.setSpacing(4);
-        nameBox.setAlignment(Pos.CENTER_LEFT);
+        var nameBox = createNameBox(name, true);
         grid.add(nameBox, 2, 0);
         GridPane.setVgrow(nameBox, Priority.ALWAYS);
 

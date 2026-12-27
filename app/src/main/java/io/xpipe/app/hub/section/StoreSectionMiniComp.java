@@ -18,6 +18,7 @@ import org.int4.fx.builders.common.AbstractRegionBuilder;
 import org.int4.fx.builders.pane.StackPaneBuilder;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
@@ -56,12 +57,12 @@ public class StoreSectionMiniComp extends StoreSectionBaseComp {
         var content = createChildrenList(
                 c -> new StoreSectionMiniComp(c, this.augment, this.action, this.forceInitialExpand),
                 Bindings.not(expanded));
-        list.add(content);
 
         var full = new VerticalComp(list);
         full.style("store-section-mini-comp");
         full.apply(struc -> {
             struc.setFillWidth(true);
+            addChildrenWhenExpanded(struc, effectiveExpanded(expanded), List.of(content));
             addPseudoClassListeners(struc, expanded);
             if (section.getWrapper() != null) {
                 var pane = ((Pane) struc.getChildren().getFirst());

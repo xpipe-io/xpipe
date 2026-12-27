@@ -18,6 +18,7 @@ import javafx.beans.binding.Bindings;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.beans.value.ObservableBooleanValue;
 import javafx.css.PseudoClass;
+import javafx.geometry.Insets;
 import javafx.scene.control.Button;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
@@ -26,6 +27,7 @@ import javafx.scene.layout.VBox;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -181,50 +183,58 @@ public abstract class StoreSectionBaseComp extends RegionBuilder<VBox> {
         return content;
     }
 
-    protected RegionBuilder<Region> createTopDragIndicator() {
-        return RegionBuilder.of(() -> {
-            var top = new Region();
-            top.getStyleClass().add("drag-indicator");
-            Listeners.attachWithScene(top, StoreViewState.get().getSectionDragOperation(), storeSectionDrag -> {
-                var active = storeSectionDrag != null
-                        && storeSectionDrag
-                                .getTarget()
-                                .getSectionTarget()
-                                .map(s -> s.equals(section))
-                                .orElse(false);
-                var topActive = active && storeSectionDrag.getTarget().getOrder() == StoreSectionDrag.Order.BEFORE;
-                top.setVisible(topActive);
-            });
-
-            Listeners.attachWithScene(top, AppPrefs.get().condenseConnectionDisplay(), dense -> {
-                top.pseudoClassStateChanged(PseudoClass.getPseudoClass("dense"), dense || section.getDepth() != 1);
-            });
-
-            return top;
+    // The nodes for the children are only created once the section is expanded for the first time
+    protected void addChildrenWhenExpanded(
+            VBox vbox, ObservableBooleanValue expanded, List<? extends BaseRegionBuilder<?, ?>> children) {
+        BindingsHelper.preserve(vbox, expanded);
+        var added = new boolean[1];
+        expanded.subscribe(val -> {
+            if (val && !added[0]) {
+                added[0] = true;
+                for (var child : children) {
+                    vbox.getChildren().add(child.build());
+                }
+            }
         });
     }
 
-    protected RegionBuilder<Region> createBottomDragIndicator() {
-        return RegionBuilder.of(() -> {
-            var bottom = new Region();
-            bottom.getStyleClass().add("drag-indicator");
-            Listeners.attachWithScene(bottom, StoreViewState.get().getSectionDragOperation(), storeSectionDrag -> {
-                var active = storeSectionDrag != null
-                        && storeSectionDrag
-                                .getTarget()
-                                .getSectionTarget()
-                                .map(s -> s.equals(section))
-                                .orElse(false);
-                var bottomActive = active && storeSectionDrag.getTarget().getOrder() == StoreSectionDrag.Order.AFTER;
-                bottom.setVisible(bottomActive);
-            });
+    protected void addDragIndicators(VBox box) {
+        var indicator = new Region();
+        indicator.getStyleClass().add("drag-indicator");
+        var last = new int[] {-1};
+        Runnable update = () -> {
+            var drag = StoreViewState.get().getSectionDragOperation().getValue();
+            var active = drag != null
+                    && drag.getTarget()
+                            .getSectionTarget()
+                            .map(s -> s.equals(section))
+                            .orElse(false);
+            var top = active && drag.getTarget().getOrder() == StoreSectionDrag.Order.BEFORE;
+            var bottom = active && drag.getTarget().getOrder() == StoreSectionDrag.Order.AFTER;
+            var dense = AppPrefs.get().condenseConnectionDisplay().get() || section.getDepth() != 1;
+            // This runs for every section on each drag event
+            var state = (top ? 1 : 0) + (bottom ? 2 : 0) + (dense ? 4 : 0);
+            if (state == last[0]) {
+                return;
+            }
+            last[0] = state;
 
-            Listeners.attachWithScene(bottom, AppPrefs.get().condenseConnectionDisplay(), dense -> {
-                bottom.pseudoClassStateChanged(PseudoClass.getPseudoClass("dense"), dense || section.getDepth() != 1);
-            });
+            box.getChildren().remove(indicator);
+            indicator.pseudoClassStateChanged(PseudoClass.getPseudoClass("dense"), dense);
+            if (top) {
+                box.getChildren().addFirst(indicator);
+            } else if (bottom) {
+                box.getChildren().addLast(indicator);
+            }
 
-            return bottom;
-        });
+            // The indicator is only added while it is shown. Its space is always reserved, so that nothing moves.
+            // The sizes have to match the indicator heights in the stylesheet
+            var size = dense ? 1 : 2;
+            box.setPadding(new Insets(top ? 0 : size, 0, bottom ? 0 : size, 0));
+        };
+
+        Listeners.attachWithScene(box, StoreViewState.get().getSectionDragOperation(), ignored -> update.run());
+        Listeners.attachWithScene(box, AppPrefs.get().condenseConnectionDisplay(), ignored -> update.run());
     }
 
     protected RegionBuilder<Button> createExpandButton(Runnable action, int width, ObservableBooleanValue expanded) {
