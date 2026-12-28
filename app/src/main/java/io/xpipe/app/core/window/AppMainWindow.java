@@ -114,6 +114,11 @@ public class AppMainWindow {
                             if (OsType.ofLocal() != OsType.MACOS) {
                                 return 1.0;
                             }
+                            // A translucent root is rendered to an offscreen buffer first
+                            if (AppPrefs.get() != null
+                                    && AppPrefs.get().performanceMode().get()) {
+                                return 1.0;
+                            }
                             return stage.isFocused() ? 1.0 : 0.8;
                         },
                         stage.focusedProperty()));

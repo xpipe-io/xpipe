@@ -15,6 +15,7 @@ import io.xpipe.app.util.GlobalTimer;
 
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
+import javafx.beans.binding.BooleanBinding;
 import javafx.beans.value.ObservableValue;
 import javafx.scene.Node;
 import javafx.scene.Parent;
@@ -33,6 +34,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 public class AppLayoutComp extends RegionStructureBuilder<BorderPane, AppLayoutComp.Structure> {
@@ -40,29 +42,28 @@ public class AppLayoutComp extends RegionStructureBuilder<BorderPane, AppLayoutC
     @Override
     public Structure createBase() {
         var model = AppLayoutModel.get();
-        Map<BaseRegionBuilder<?, ?>, ObservableValue<Boolean>> map = model.getEntries().stream()
+        var pages = model.getEntries().stream()
                 .filter(entry -> entry.comp() != null)
-                .collect(Collectors.toMap(
-                        // Building all pages at once blocks the platform thread for a while,
-                        // so process pending events in between to keep the loading screen responsive
-                        entry -> RegionBuilder.<Region>of(() -> {
-                            PlatformThread.runNestedLoopIteration();
-                            return entry.comp().build();
-                        }),
-                        entry -> Bindings.createBooleanBinding(
-                                () -> {
-                                    return Objects.equals(model.getSelected().getValue(), entry);
-                                },
-                                model.getSelected()),
-                        (v1, v2) -> v2,
-                        LinkedHashMap::new));
+                .map(entry -> new Page(entry))
+                .toList();
 
         var pane = new BorderPane();
 
-        var multi = new MultiContentComp(true, map);
-        multi.style("background");
-        StackPane multiR = (StackPane) multi.build();
-        pane.setCenter(multiR);
+        var stack = new StackPane();
+        stack.getStyleClass().add("background");
+        stack.focusedProperty().addListener((observable, oldValue, newValue) -> {
+            if (newValue) {
+                pages.stream()
+                        .filter(page -> page.region != null && page.selected.get())
+                        .findFirst()
+                        .ifPresent(page -> page.region.requestFocus());
+            }
+        });
+
+        // Other pages are built once they get selected or in the background, building all at once blocks for too long
+        PlatformThread.runNestedLoopIteration();
+        pages.getFirst().build();
+        pane.setCenter(stack);
         TrackEvent.info("Window content comp created");
 
         var sidebar = new SideMenuBarComp(model.getSelected(), model.getEntries(), model.getQueueEntriesRaw());
@@ -98,47 +99,93 @@ public class AppLayoutComp extends RegionStructureBuilder<BorderPane, AppLayoutC
             }
         });
         pane.getStyleClass().add("layout");
-        return new Structure(pane, multiR, sidebarR, new ArrayList<>(multiR.getChildren()));
+        return new Structure(pane, stack, sidebarR, pages);
     }
 
-    public record Structure(BorderPane pane, StackPane stack, Region sidebar, List<Node> children)
+    private static class Page {
+
+        private final AppLayoutModel.Entry entry;
+        private final BooleanBinding selected;
+        private Region region;
+
+        private Page(AppLayoutModel.Entry entry) {
+            var model = AppLayoutModel.get();
+            this.entry = entry;
+            this.selected = Bindings.createBooleanBinding(
+                    () -> {
+                        return Objects.equals(model.getSelected().getValue(), entry);
+                    },
+                    model.getSelected());
+        }
+
+        private boolean build() {
+            if (region != null) {
+                return false;
+            }
+
+            region = entry.comp().build();
+            region.setManaged(selected.get());
+            region.setVisible(selected.get());
+            return true;
+        }
+    }
+
+    public record Structure(BorderPane pane, StackPane stack, Region sidebar, List<Page> pages)
             implements RegionStructure<BorderPane> {
 
         public void prepareAddition() {
-            stack.getChildren().clear();
             sidebar.setDisable(true);
         }
 
         public void show() {
-            stack.getChildren().add(children.getFirst());
+            attach(pages.getFirst());
             PlatformThread.runNestedLoopIteration();
             sidebar.setDisable(false);
             stack.requestFocus();
 
-            // Processing the CSS of a page takes a while, even when hidden
-            // Attach pages once they get selected or in the background after startup
-            for (int i = 1; i < children.size(); i++) {
-                var child = children.get(i);
-                child.visibleProperty().subscribe(v -> {
-                    if (v) {
-                        attach(child);
-                    }
+            for (var page : pages) {
+                var initial = new AtomicBoolean(true);
+                page.selected.subscribe(val -> {
+                    var focus = !initial.getAndSet(false) && val;
+                    PlatformThread.runLaterIfNeeded(() -> {
+                        // Don't build pages for a layout that is no longer shown
+                        if (val && stack.getScene() != null) {
+                            attach(page);
+                        }
+
+                        if (page.region == null) {
+                            return;
+                        }
+
+                        page.region.setManaged(val);
+                        page.region.setVisible(val);
+                        if (focus) {
+                            Platform.runLater(() -> {
+                                page.region.requestFocus();
+                            });
+                        }
+                    });
                 });
             }
             GlobalTimer.delay(() -> Platform.runLater(() -> prebuild(1)), Duration.ofSeconds(3));
         }
 
         private void prebuild(int index) {
-            if (index >= children.size() || stack.getScene() == null) {
+            if (index >= pages.size() || stack.getScene() == null) {
                 return;
             }
 
             // Spread the work over separate events, so pulses can run in between
-            var node = (Region) children.get(index);
+            var page = pages.get(index);
+            if (page.build()) {
+                Platform.runLater(() -> prebuild(index));
+                return;
+            }
+
             Runnable next = () -> Platform.runLater(() -> prebuild(index + 1));
-            if (!node.isVisible() && attach(node)) {
+            if (!page.region.isVisible() && attach(page)) {
                 Platform.runLater(() -> {
-                    prelayout(node);
+                    prelayout(page.region);
                     next.run();
                 });
             } else {
@@ -152,12 +199,13 @@ public class AppLayoutComp extends RegionStructureBuilder<BorderPane, AppLayoutC
             r.layout();
         }
 
-        private boolean attach(Node node) {
-            if (stack.getChildren().contains(node)) {
+        private boolean attach(Page page) {
+            page.build();
+            if (stack.getChildren().contains(page.region)) {
                 return false;
             }
 
-            stack.getChildren().add(node);
+            stack.getChildren().add(page.region);
             return true;
         }
 

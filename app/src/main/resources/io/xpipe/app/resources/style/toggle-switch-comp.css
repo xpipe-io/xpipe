@@ -71,3 +71,8 @@
 .root:light:nord .toggle-switch-comp > .thumb-area, .root:dark:nord .toggle-switch-comp > .thumb-area {
     -fx-border-radius: 0;
 }
+
+/* The thumb position is only applied by the animation, so it can't be zero */
+.root:performance .toggle-switch-comp {
+    -fx-thumb-move-animation-time: 1;
+}

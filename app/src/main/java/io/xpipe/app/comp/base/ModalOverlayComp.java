@@ -4,6 +4,7 @@ import io.xpipe.app.comp.BaseRegionBuilder;
 import io.xpipe.app.comp.RegionBuilder;
 import io.xpipe.app.core.*;
 import io.xpipe.app.platform.PlatformThread;
+import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.util.BooleanScope;
 import io.xpipe.app.util.OsType;
 
@@ -79,10 +80,9 @@ public class ModalOverlayComp extends RegionBuilder<Region> {
                 return new Timeline();
             }
         });
-        modal.setInTransitionFactory(
-                OsType.ofLocal() == OsType.LINUX ? null : node -> Animations.fadeIn(node, Duration.millis(150)));
-        modal.setOutTransitionFactory(
-                OsType.ofLocal() == OsType.LINUX ? null : node -> Animations.fadeOut(node, Duration.millis(50)));
+        modal.setInTransitionFactory(null);
+        modal.setOutTransitionFactory(null);
+        updateTransitions(modal);
         modal.focusedProperty().addListener((observable, oldValue, newValue) -> {
             var c = modal.getContent();
             if (newValue && c != null) {
@@ -195,8 +195,21 @@ public class ModalOverlayComp extends RegionBuilder<Region> {
         return pane;
     }
 
+    private void updateTransitions(ModalPane modal) {
+        var animate = OsType.ofLocal() != OsType.LINUX
+                && (AppPrefs.get() == null || !AppPrefs.get().performanceMode().get());
+        // Replacing a factory drops the listeners of a running transition, so only do it on an actual change
+        if (animate == (modal.getInTransitionFactory() != null)) {
+            return;
+        }
+
+        modal.setInTransitionFactory(animate ? node -> Animations.fadeIn(node, Duration.millis(150)) : null);
+        modal.setOutTransitionFactory(animate ? node -> Animations.fadeOut(node, Duration.millis(50)) : null);
+    }
+
     private void showModalBox(ModalPane modal, ModalOverlay overlay, Map<ModalButton, Button> buttonMap) {
         buttonMap.clear();
+        updateTransitions(modal);
         var modalBox = toBox(modal, overlay, buttonMap);
         modal.setPersistent(overlay.isRequireCloseButtonForClose());
         modal.show(modalBox);

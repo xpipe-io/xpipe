@@ -85,8 +85,15 @@ public class AppMainWindowContentComp extends SimpleRegionBuilder {
                 }
             };
 
-            loadingIcon.setEffect(shadow);
-            loadingAnimation.start();
+            Runnable startLoadingAnimation = () -> {
+                var animate =
+                        AppPrefs.get() == null || !AppPrefs.get().performanceMode().get();
+                loadingIcon.setEffect(animate ? shadow : null);
+                if (animate) {
+                    loadingAnimation.start();
+                }
+            };
+            startLoadingAnimation.run();
 
             // This allows for assigning logos even if AppImages has not been initialized yet
             AppResources.with(AppResources.MAIN_MODULE, "", path -> {
@@ -174,7 +181,7 @@ public class AppMainWindowContentComp extends SimpleRegionBuilder {
                     pane.getStyleClass().add("background");
                     pane.getChildren().add(vbox);
                     sidebarPresent.set(false);
-                    loadingAnimation.start();
+                    startLoadingAnimation.run();
                 }
             });
 

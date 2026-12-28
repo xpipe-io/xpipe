@@ -177,7 +177,7 @@ public class SideMenuBarComp extends RegionBuilder<VBox> {
             // A running animation is referenced by the toolkit and would retain the indicator
             var pulse = stack.getScene() != null && e.busy().getValue() && !Objects.equals(value.getValue(), e);
             stack.pseudoClassStateChanged(busy, pulse);
-            if (pulse) {
+            if (pulse && !AppPrefs.get().performanceMode().get()) {
                 if (timeline.getStatus() != Animation.Status.RUNNING) {
                     // The first frame is only applied with a delay, so prevent a short flash
                     indicator.setOpacity(0.0);

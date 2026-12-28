@@ -14,6 +14,7 @@ import io.xpipe.app.hub.list.StoreViewState;
 import io.xpipe.app.platform.BindingsHelper;
 import io.xpipe.app.platform.InputHelper;
 import io.xpipe.app.platform.PlatformThread;
+import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.storage.DataStorage;
 import io.xpipe.app.storage.DataStoreEntry;
 import io.xpipe.app.storage.DataStoreEntryRef;
@@ -145,8 +146,11 @@ public class BrowserFileChooserSessionComp extends ModalOverlayContentComp {
                     var rec = new Rectangle();
                     rec.widthProperty().bind(struc.widthProperty());
                     rec.heightProperty().bind(struc.heightProperty());
-                    rec.setArcHeight(7);
-                    rec.setArcWidth(7);
+                    // A rounded clip renders the content and the clip to offscreen buffers first
+                    if (!AppPrefs.get().performanceMode().get()) {
+                        rec.setArcHeight(7);
+                        rec.setArcWidth(7);
+                    }
                     rec.setSmooth(false);
                     struc.getChildren().getFirst().setClip(rec);
                 })

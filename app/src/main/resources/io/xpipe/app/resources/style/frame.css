@@ -30,6 +30,10 @@
     -fx-background-color: derive(-color-bg-default-transparent, -9%);
 }
 
+.root:windows:seamless-frame .modal-overlay-stack-element > .background, .root:macos:seamless-frame .modal-overlay-stack-element > .background {
+    -fx-background-color: transparent;
+}
+
 .root:seamless-frame:sidebar-right .layout > .background {
     -fx-background-radius: 0 6 0 0;
     -fx-border-radius: 0 6 0 0;

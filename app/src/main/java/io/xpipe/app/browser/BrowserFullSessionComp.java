@@ -14,6 +14,7 @@ import io.xpipe.app.hub.list.StoreViewState;
 import io.xpipe.app.platform.BindingsHelper;
 import io.xpipe.app.platform.InputHelper;
 import io.xpipe.app.platform.PlatformThread;
+import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.store.ShellStore;
 import io.xpipe.app.util.ObservableSubscriber;
 import io.xpipe.app.util.ThreadHelper;
@@ -168,8 +169,11 @@ public class BrowserFullSessionComp extends SimpleRegionBuilder {
                     rec.setSmooth(false);
                     rec.widthProperty().bind(struc.widthProperty());
                     rec.heightProperty().bind(struc.heightProperty());
-                    rec.setArcHeight(11);
-                    rec.setArcWidth(11);
+                    // A rounded clip renders the content and the clip to offscreen buffers first
+                    if (!AppPrefs.get().performanceMode().get()) {
+                        rec.setArcHeight(11);
+                        rec.setArcWidth(11);
+                    }
                     struc.getChildren().getFirst().setClip(rec);
                 })
                 .vgrow();
