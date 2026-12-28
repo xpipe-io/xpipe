@@ -51,10 +51,7 @@ public class LoadingOverlayComp extends RegionBuilder<StackPane> {
         Listeners.attachWithScene(stack, this.loading, newValue -> {
             // Reduce flickering for consecutive loads
             if (!newValue) {
-                if (overlay.get() == null) {
-                    return;
-                }
-
+                // Always schedule this, as showing the overlay might already be queued even if it doesn't exist yet
                 GlobalTimer.delay(() -> {
                     if (!LoadingOverlayComp.this.loading.getValue()) {
                         Platform.runLater(() -> {
