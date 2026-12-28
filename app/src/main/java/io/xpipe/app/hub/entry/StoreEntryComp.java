@@ -641,7 +641,8 @@ public abstract class StoreEntryComp extends SimpleRegionBuilder {
                     items.add(browse);
                 }
 
-                if (AppPrefs.get().enableHttpApi().get()) {
+                if (AppPrefs.get().enableHttpApi().get()
+                        || AppPrefs.get().enableMcpServer().get()) {
                     var copyId = new MenuItem(AppI18n.get("copyId"), new FontIcon("mdi2c-content-copy"));
                     copyId.setOnAction(event -> {
                         ClipboardHelper.copyText(getWrapper().getEntry().getUuid().toString());

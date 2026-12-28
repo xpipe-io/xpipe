@@ -158,6 +158,11 @@ public class ErrorEventFactory {
             b.expected();
         }
 
+        // Writing to a killed shell fails with a broken pipe, whose message depends on the system language
+        if (AppOperationMode.isInShutdownHook() && t instanceof IOException) {
+            b.expected();
+        }
+
         // And starting a new one in their place can fail as well
         if (AppOperationMode.isInShutdownHook() && t instanceof ShellSpawnException) {
             b.expected();

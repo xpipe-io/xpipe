@@ -22,11 +22,13 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 @Builder
 @Jacksonized
@@ -48,19 +50,21 @@ public class WarpAgent extends McpCliAgent {
             }
 
             var host = new AgentHost(proxy, null);
+            var leftover = new ArrayList<String>();
             try {
                 var sc = host.getShellControl();
-                var server = getServers(readMcpConfig(sc, getMcpConfigFile(sc))).get(getGlobalMcpServerName());
-                if (server == null) {
-                    return;
-                }
+                for (var server : getServers(readMcpConfig(sc, getMcpConfigFile(sc))).properties()) {
+                    if (!server.getKey().matches(Pattern.quote(getGlobalMcpServerPrefix()) + "\\d+")) {
+                        continue;
+                    }
 
-                // Other running instances, e.g. for a different workspace, use the same name with another port
-                var port = URI.create(server.path("url").asString("")).getPort();
-                var ownPort = AppBeaconServer.get() != null && AppBeaconServer.get().getPort() == port;
-                // A proxy might also be used by instances on other systems, for which this can't be checked
-                if (!ownPort && (proxy != null || (port != -1 && BeaconServer.isReachable(port)))) {
-                    return;
+                    // Other running instances, e.g. for a different workspace, use another port
+                    var port = URI.create(server.getValue().path("url").asString("")).getPort();
+                    var ownPort = AppBeaconServer.get() != null && AppBeaconServer.get().getPort() == port;
+                    // A proxy might also be used by instances on other systems, for which this can't be checked
+                    if (ownPort || (proxy == null && (port == -1 || !BeaconServer.isReachable(port)))) {
+                        leftover.add(server.getKey());
+                    }
                 }
             } catch (Exception e) {
                 ErrorEventFactory.fromThrowable("Warp MCP configuration check failed", e)
@@ -69,7 +73,9 @@ public class WarpAgent extends McpCliAgent {
                 return;
             }
 
-            removeMcpServer(host);
+            if (!leftover.isEmpty()) {
+                removeMcpServers(host, leftover);
+            }
         }
     }
 
@@ -80,7 +86,7 @@ public class WarpAgent extends McpCliAgent {
             for (var host : hosts) {
                 // Don't establish a new connection just for the cleanup
                 if (host.getProxy() == null || host.getProxy().getStore().isSessionRunning()) {
-                    removeMcpServer(host);
+                    removeMcpServers(host, List.of(getGlobalMcpServerName()));
                 }
             }
         }
@@ -147,15 +153,20 @@ public class WarpAgent extends McpCliAgent {
                 if (host != null
                         && ACTIVE_SESSIONS.values().stream()
                                 .noneMatch(other -> Objects.equals(other.getProxy(), host.getProxy()))) {
-                    removeMcpServer(host);
+                    removeMcpServers(host, List.of(getGlobalMcpServerName()));
                 }
             }
         });
     }
 
-    private static String getGlobalMcpServerName() {
+    private static String getGlobalMcpServerPrefix() {
         // The global configuration might already contain a server with the normal name that was added by the user
-        return AppNames.ofCurrent().getKebapName() + "-agent";
+        return AppNames.ofCurrent().getKebapName() + "-agent-";
+    }
+
+    private static String getGlobalMcpServerName() {
+        // Multiple instances can use the same configuration at once, e.g. for different workspaces
+        return getGlobalMcpServerPrefix() + AppBeaconServer.get().getPort();
     }
 
     // MCP servers can only be configured globally. All running Warp instances load this server, so the session is
@@ -178,13 +189,15 @@ public class WarpAgent extends McpCliAgent {
         sc.view().writeTextFile(file, JacksonMapper.getDefault().writeValueAsString(root));
     }
 
-    private static void removeMcpServer(AgentHost host) {
+    private static void removeMcpServers(AgentHost host, List<String> names) {
         try {
             var sc = host.getShellControl();
             var file = getMcpConfigFile(sc);
             var root = readMcpConfig(sc, file);
             var servers = getServers(root);
-            if (servers.remove(getGlobalMcpServerName()) == null) {
+            var count = servers.size();
+            servers.remove(names);
+            if (servers.size() == count) {
                 return;
             }
 

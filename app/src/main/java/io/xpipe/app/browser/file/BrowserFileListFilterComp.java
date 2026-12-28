@@ -113,9 +113,11 @@ public class BrowserFileListFilterComp extends RegionStructureBuilder<HBox, Brow
                 text.setFocusTraversable(false);
             }
         });
-        button.minHeightProperty().bind(text.heightProperty());
+        // The min height of a text field depends on the font size, which would stretch the bar for larger fonts
+        text.setMinHeight(0);
+        button.setMinHeight(0);
+        button.setMaxHeight(Double.MAX_VALUE);
         button.minWidthProperty().bind(text.heightProperty());
-        button.maxHeightProperty().bind(text.heightProperty());
         button.maxWidthProperty().bind(text.heightProperty());
         return new Structure(box, text, button);
     }

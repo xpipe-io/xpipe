@@ -1059,9 +1059,11 @@ public final class AppPrefs {
 
         // Prior to 25.5, enabling the MCP server also enabled the HTTP API, so it might not have been enabled on purpose
         if (!AppCache.getBoolean("httpApiReset", false)) {
-            enableHttpApi.set(false);
-            // Otherwise, the old value would be loaded again if we don't exit properly
-            save();
+            if (enableMcpServer.get() && enableHttpApi.get()) {
+                enableHttpApi.set(false);
+                // Otherwise, the old value would be loaded again if we don't exit properly
+                save();
+            }
             AppCache.update("httpApiReset", true);
         }
 

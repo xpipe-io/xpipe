@@ -74,7 +74,7 @@ public class AppPrefsComp extends SimpleRegionBuilder {
                 });
             });
 
-            Listeners.listenWeak(scrollPane, AppPrefs.get().getSelectedCategory(), (sp, val) -> {
+            Listeners.attachWithScene(scrollPane, AppPrefs.get().getSelectedCategory(), val -> {
                 if (val == null) {
                     return;
                 }
@@ -85,10 +85,23 @@ public class AppPrefsComp extends SimpleRegionBuilder {
                     }
 
                     BooleanScope.executeExclusive(externalUpdate, () -> {
+                        // Build the categories around the target first, as estimated heights lead to a wrong position
+                        var target = categoryNodes.get(val);
+                        if (target != null && target.getScene() != null) {
+                            for (var category : categories) {
+                                var node = categoryNodes.get(category);
+                                var distance = node.getBoundsInParent().getMinY()
+                                        - target.getBoundsInParent().getMinY();
+                                if (Math.abs(distance) < scrollPane.getHeight() * 1.5) {
+                                    node.setVisible(true);
+                                }
+                            }
+                        }
+
                         // This value is off initially if we haven't opened the settings before
                         // Perhaps it's the layout that is not done yet?
-                        var off = computeCategoryOffset((Region) sp.getContent(), sp, val);
-                        sp.setVvalue(off);
+                        var off = computeCategoryOffset((Region) scrollPane.getContent(), scrollPane, val);
+                        scrollPane.setVvalue(off);
                     });
                 });
             });

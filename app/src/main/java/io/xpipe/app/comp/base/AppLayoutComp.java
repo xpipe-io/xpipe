@@ -28,6 +28,8 @@ import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 
+import lombok.Value;
+
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -60,7 +62,7 @@ public class AppLayoutComp extends RegionStructureBuilder<BorderPane, AppLayoutC
             }
         });
 
-        // Other pages are built once they get selected or in the background, building all at once blocks for too long
+        // Only build the first page here, building all of them blocks the platform thread for too long
         PlatformThread.runNestedLoopIteration();
         pages.getFirst().build();
         pane.setCenter(stack);
@@ -91,11 +93,10 @@ public class AppLayoutComp extends RegionStructureBuilder<BorderPane, AppLayoutC
                 }
             });
 
-            if (new KeyCodeCombination(KeyCode.T, KeyCombination.SHORTCUT_DOWN).match(event)) {
-                if (TerminalDockHubManager.get().getEnabled().get()) {
-                    TerminalDockHubManager.get().triggerDock();
-                    event.consume();
-                }
+            if (new KeyCodeCombination(KeyCode.T, KeyCombination.SHORTCUT_DOWN).match(event)
+                    && TerminalDockHubManager.get().getEnabled().get()) {
+                TerminalDockHubManager.get().triggerDock();
+                event.consume();
             }
         });
         pane.getStyleClass().add("layout");
@@ -130,8 +131,18 @@ public class AppLayoutComp extends RegionStructureBuilder<BorderPane, AppLayoutC
         }
     }
 
-    public record Structure(BorderPane pane, StackPane stack, Region sidebar, List<Page> pages)
-            implements RegionStructure<BorderPane> {
+    @Value
+    public static class Structure implements RegionStructure<BorderPane> {
+
+        BorderPane pane;
+        StackPane stack;
+        Region sidebar;
+        List<Page> pages;
+
+        @Override
+        public BorderPane get() {
+            return pane;
+        }
 
         public void prepareAddition() {
             sidebar.setDisable(true);
@@ -144,30 +155,33 @@ public class AppLayoutComp extends RegionStructureBuilder<BorderPane, AppLayoutC
             stack.requestFocus();
 
             for (var page : pages) {
-                var initial = new AtomicBoolean(true);
-                page.selected.subscribe(val -> {
-                    var focus = !initial.getAndSet(false) && val;
+                update(page, page.selected.get(), false);
+                page.selected.addListener((observable, oldValue, newValue) -> {
                     PlatformThread.runLaterIfNeeded(() -> {
-                        // Don't build pages for a layout that is no longer shown
-                        if (val && stack.getScene() != null) {
-                            attach(page);
-                        }
-
-                        if (page.region == null) {
-                            return;
-                        }
-
-                        page.region.setManaged(val);
-                        page.region.setVisible(val);
-                        if (focus) {
-                            Platform.runLater(() -> {
-                                page.region.requestFocus();
-                            });
-                        }
+                        update(page, newValue, newValue);
                     });
                 });
             }
             GlobalTimer.delay(() -> Platform.runLater(() -> prebuild(1)), Duration.ofSeconds(3));
+        }
+
+        private void update(Page page, boolean selected, boolean focus) {
+            // Don't build pages for a layout that is no longer shown
+            if (selected && stack.getScene() != null) {
+                attach(page);
+            }
+
+            if (page.region == null) {
+                return;
+            }
+
+            page.region.setManaged(selected);
+            page.region.setVisible(selected);
+            if (focus) {
+                Platform.runLater(() -> {
+                    page.region.requestFocus();
+                });
+            }
         }
 
         private void prebuild(int index) {
@@ -207,11 +221,6 @@ public class AppLayoutComp extends RegionStructureBuilder<BorderPane, AppLayoutC
 
             stack.getChildren().add(page.region);
             return true;
-        }
-
-        @Override
-        public BorderPane get() {
-            return pane;
         }
     }
 }
