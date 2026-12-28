@@ -1,10 +1,12 @@
 package io.xpipe.app.process;
 
+import io.xpipe.app.core.check.AppSlowShellDialog;
 import io.xpipe.app.ext.ProcModuleProvider;
 import io.xpipe.app.issue.ErrorEventFactory;
 
 import lombok.SneakyThrows;
 
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -38,7 +40,9 @@ public class LocalShell {
 
     public static synchronized ShellControl init() throws Exception {
         if (local == null) {
+            var start = System.nanoTime();
             local = ProcModuleProvider.get().createLocalProcessControl(false).start();
+            AppSlowShellDialog.showIfNeeded(local.getShellDialect(), Duration.ofNanos(System.nanoTime() - start));
         }
         return local;
     }
