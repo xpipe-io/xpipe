@@ -46,6 +46,7 @@ import java.time.Duration;
 import java.util.*;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public class StoreViewState {
 
@@ -589,6 +590,10 @@ public class StoreViewState {
                 });
             });
 
+            Listeners.listenWeak(this, AppPrefs.get().showChildCategoriesInParentCategory(), (s, v) -> {
+                s.triggerStoreListVisibilityUpdate();
+            });
+
             // Pick up renames of the active mode and fall back if it is not available anymore
             Listeners.listenWeak(this, AppPrefs.get().identityModes(), (s, v) -> s.refreshIdentityMode());
             Listeners.listenWeak(this, AppPrefs.get().agent(), (s, v) -> s.refreshIdentityMode());
@@ -767,33 +772,22 @@ public class StoreViewState {
 
         // Starts with the root and ends with the entry itself
         var h = DataStorage.get().getStoreParentHierarchy(wrapper.getEntry());
+        return findSection(getCurrentTopLevelSection(), h, returnParent);
+    }
 
-        StoreSection current = getCurrentTopLevelSection();
-        var start = 0;
-        while (true) {
-            // An ancestor can also be shown as a root section, e.g. when its parent is in a different category
-            // In that case, the hierarchy entries before it are skipped
-            StoreSection next = null;
-            var nextIndex = -1;
-            for (var child : current.getAllChildren().getList()) {
-                var index = h.subList(start, h.size()).indexOf(child.getEntry());
-                if (index != -1 && start + index > nextIndex) {
-                    next = child;
-                    nextIndex = start + index;
-                }
-            }
-
-            if (next == null) {
-                return Optional.empty();
-            }
-
-            if (nextIndex == h.size() - 1) {
-                return Optional.of(returnParent ? current : next);
-            }
-
-            current = next;
-            start = nextIndex + 1;
-        }
+    private Optional<StoreSection> findSection(
+            StoreSection parent, List<DataStoreEntry> hierarchy, boolean returnParent) {
+        // An entry in a different category than its parent has a root section and one in its parent section.
+        // Only the lists of shown sections are kept up to date, so prefer these
+        return parent.getAllChildren().getList().stream()
+                .filter(s -> hierarchy.contains(s.getEntry()))
+                .sorted(Comparator.comparing((StoreSection s) ->
+                                !parent.getShownChildren().getList().contains(s))
+                        .thenComparing(s -> -hierarchy.indexOf(s.getEntry())))
+                .flatMap(s -> s.getEntry().equals(hierarchy.getLast())
+                        ? Stream.of(returnParent ? parent : s)
+                        : findSection(s, hierarchy, returnParent).stream())
+                .findFirst();
     }
 
     public void triggerCategoriesListVisibilityUpdate() {

@@ -123,7 +123,8 @@ public abstract class DataStorage {
                 continue;
             }
 
-            var children = childrenByParent.get(entry);
+            // The sections recurse through these caches, so a loop would never end
+            var children = isParentLoop(entry) ? null : childrenByParent.get(entry);
             entry.setChildrenCache(children != null ? children : new HashSet<>());
         }
     }
@@ -625,6 +626,7 @@ public abstract class DataStorage {
             }
         }
         var wasOnCycle = hasDependencyCycle(entry.getStore(), entry);
+        var oldParent = getDefaultDisplayParent(entry);
         entry.setStoreInternal(store, false);
         removeFromStoreLookupCaches(entry);
 
@@ -641,6 +643,13 @@ public abstract class DataStorage {
             // Forming or breaking a cycle changes the validity of the other entries on it
             if (wasOnCycle || hasDependencyCycle(store, entry)) {
                 refreshStoreEntries();
+            }
+
+            var newParent = getDefaultDisplayParent(entry);
+            if (!oldParent.equals(newParent)) {
+                oldParent.ifPresent(p -> p.setChildrenCache(null));
+                newParent.ifPresent(p -> p.setChildrenCache(null));
+                listeners.forEach(storageListener -> storageListener.onStoreListUpdate());
             }
 
             saveAsync();

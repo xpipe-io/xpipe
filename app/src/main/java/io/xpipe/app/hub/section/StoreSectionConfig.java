@@ -48,15 +48,8 @@ public class StoreSectionConfig {
             return false;
         }
 
-        // If this entry is already shown as root due to a different category than parent, don't
-        // show it
-        // again here
-        var root = DataStorage.get().isRootEntry(other.getEntry(), category.getCategory());
-        if (root) {
-            return false;
-        }
-
-        return true;
+        // This can't depend on the category, as a category change only refreshes the shown sections
+        return !other.getEntry().isPinToTop();
     }
 
     public boolean showTop(StoreSection section) {
@@ -105,39 +98,27 @@ public class StoreSectionConfig {
             return false;
         }
 
-        var showCategory = showInCategory(category, section.getWrapper());
-        if (!showCategory) {
-            return false;
-        }
+        return matchesCategory(section, topLevel);
+    }
 
-        if (!topLevel) {
-            // If this entry is already shown as root due to a different category than parent, don't
-            // show it
-            // again here
-            var root = DataStorage.get().isRootEntry(section.getEntry(), category.getCategory());
-            if (root) {
-                return false;
-            }
-        } else {
-            var root = DataStorage.get().isRootEntry(section.getEntry(), category.getCategory());
-            if (!root) {
-                return false;
-            }
-        }
-
-        return true;
+    private boolean matchesCategory(StoreSection section, boolean topLevel) {
+        // An entry can be shown as root due to a different category than its parent. It is not shown in its parent then
+        return showInCategory(category, section.getWrapper())
+                && DataStorage.get().isRootEntry(section.getEntry(), category.getCategory()) == topLevel;
     }
 
     private boolean matchesFilter(StoreSection section, StoreFilter filter) {
         return filter == null
                 || (section.getWrapper() != null && section.getWrapper().matchesFilter(filter))
-                || section.getAllChildrenToApply().getList().stream().anyMatch(c -> matchesFilter(c, filter));
+                || section.getAllChildrenToApply().getList().stream()
+                        .anyMatch(c -> matchesFilter(c, filter) && matchesCategory(c, false));
     }
 
     private boolean matchesSelector(StoreSection section, StoreSectionSelector selector) {
         return selector == null
                 || (section.getWrapper() != null && selector.matches(section.getWrapper()))
-                || section.getAllChildrenToApply().getList().stream().anyMatch(c -> matchesSelector(c, selector));
+                || section.getAllChildrenToApply().getList().stream()
+                        .anyMatch(c -> matchesSelector(c, selector) && matchesCategory(c, false));
     }
 
     private boolean showInCategory(StoreCategoryWrapper categoryWrapper, StoreEntryWrapper entryWrapper) {

@@ -40,9 +40,18 @@ public class StoreSection {
     }
 
     public void apply(boolean alwaysUpdateAll) {
+        var updates = new LinkedHashSet<StoreEntryWrapper>();
+        // The information is only built from the sections of the hub, not from the ones of other lists
+        var hub = this == StoreViewState.get().getCurrentTopLevelSection();
+        applyLists(alwaysUpdateAll, hub, updates);
+        // The wrappers look up their section from the root, which only works once all parent lists are applied
+        updates.forEach(StoreEntryWrapper::update);
+    }
+
+    private void applyLists(boolean alwaysUpdateAll, boolean hub, Set<StoreEntryWrapper> updates) {
         // Apply changes to newly added ones before they are added to reduce updates while active
         for (StoreSection child : shownChildrenToApply.getList()) {
-            child.apply(alwaysUpdateAll);
+            child.applyLists(alwaysUpdateAll, hub, updates);
         }
 
         //        var delayedUpdates = new HashSet<StoreSection>();
@@ -53,15 +62,17 @@ public class StoreSection {
         var allChanged = allChildren.setContent(allChildrenToApply.getList());
         var shownChanged = shownChildren.setContent(shownChildrenToApply.getList());
 
-        if (alwaysUpdateAll || allChanged || shownChanged) {
-            for (StoreSection s : shownChildren.getList()) {
-                s.getWrapper().update();
+        for (StoreSection s : shownChildren.getList()) {
+            // An entry can have multiple sections, of which a different one might have been shown before
+            var sectionChanged = hub && s.getWrapper().getInformationSection() != s;
+            if (alwaysUpdateAll || allChanged || shownChanged || sectionChanged) {
+                updates.add(s.getWrapper());
             }
         }
 
         // The information of this entry might depend on its children, e.g. for count badges
         if ((allChanged || shownChanged) && wrapper != null) {
-            wrapper.update();
+            updates.add(wrapper);
         }
 
         //        // Apply changes to other ones after they are removed to reduce updates while active

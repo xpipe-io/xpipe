@@ -6,6 +6,7 @@ import io.xpipe.app.core.mode.AppOperationMode;
 import io.xpipe.app.hub.action.HubLeafProvider;
 import io.xpipe.app.hub.action.HubMenuItemProvider;
 import io.xpipe.app.hub.category.StoreCategoryWrapper;
+import io.xpipe.app.hub.section.StoreSection;
 import io.xpipe.app.hub.creation.StoreCreationDialog;
 import io.xpipe.app.hub.list.StoreFilter;
 import io.xpipe.app.hub.list.StoreViewState;
@@ -75,12 +76,12 @@ public class StoreEntryWrapper {
     private final BooleanProperty pinToTop = new SimpleBooleanProperty();
     private final DoubleProperty orderIndex = new SimpleDoubleProperty();
     private final BooleanProperty effectiveBusy = new SimpleBooleanProperty();
-    private final Property<StoreCategoryWrapper> lastInformationCategory = new SimpleObjectProperty<>();
     private final ObservableList<String> tags = FXCollections.observableArrayList();
     private final Property<Inet4Address> nameIpAddress = new SimpleObjectProperty<>();
     private final ObservableSubscriber renameTrigger = new ObservableSubscriber();
     private boolean effectiveBusyProviderBound = false;
     private StoreEntryActionProviderSelectionState providerSelectionState;
+    private StoreSection informationSection;
 
     public StoreEntryWrapper(DataStoreEntry entry) {
         this.entry = entry;
@@ -265,13 +266,12 @@ public class StoreEntryWrapper {
 
         store.setValue(entry.getStore());
 
-        var selectedCat = StoreViewState.get().getActiveCategory().getValue();
-        lastInformationCategory.setValue(selectedCat);
+        var section = StoreViewState.get().getSectionForWrapper(this);
+        informationSection = section.orElse(null);
 
         if (entry.getValidity().isUsable()
                 || (entry.getValidity() != DataStoreEntry.Validity.LOAD_FAILED
                         && entry.getProvider().showIncompleteInfo())) {
-            var section = StoreViewState.get().getSectionForWrapper(this);
             if (section.isPresent()) {
                 try {
                     var is = entry.getProvider().buildInformation(section.get());
@@ -355,6 +355,11 @@ public class StoreEntryWrapper {
     public boolean canToggleBreakOutCategory() {
         if (entry.getBreakOutCategory() != null) {
             return true;
+        }
+
+        var parent = DataStorage.get().getDefaultDisplayParent(entry);
+        if (parent.isPresent() && !parent.get().getCategoryUuid().equals(entry.getCategoryUuid())) {
+            return false;
         }
 
         var section = StoreViewState.get().getSectionForWrapper(this);
