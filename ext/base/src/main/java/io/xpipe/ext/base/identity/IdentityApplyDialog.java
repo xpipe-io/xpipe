@@ -49,6 +49,7 @@ public class IdentityApplyDialog {
 
         boolean inAuthorizedKeys;
         boolean userMismatch;
+        boolean keyTypeUnsupported;
         boolean keyAuthEnabled;
         boolean keyAuthInMethods;
         boolean passwordAuthEnabled;
@@ -89,11 +90,31 @@ public class IdentityApplyDialog {
             caKeysConfigured = isSet(configContent, "TrustedUserCaKeys", null, false, false);
 
             userMismatch = hasIdentity && isUserMismatch(sc, identity);
-            if (hasIdentity && !userMismatch) {
-                var authorizedKeysContent = getAuthorizedKeysContent(sc);
+            if (!hasIdentity) {
+                inAuthorizedKeys = true;
+                return;
+            }
 
-                var publicKey = identity.getSshIdentity().getPublicKeyStrategy().retrievePublicKey();
-                var split = publicKey.split("\\s+");
+            String[] split;
+            try {
+                split = identity.getSshIdentity()
+                        .getPublicKeyStrategy()
+                        .retrievePublicKey()
+                        .strip()
+                        .split("\\s+");
+            } catch (Exception e) {
+                if (!userMismatch) {
+                    throw e;
+                }
+
+                // The mismatch warning should still be shown if the key is not available
+                ErrorEventFactory.fromThrowable(e).omit().expected().handle();
+                return;
+            }
+            keyTypeUnsupported = split.length > 1 && isKeyTypeUnsupported(sc, split[0]);
+
+            if (!userMismatch) {
+                var authorizedKeysContent = getAuthorizedKeysContent(sc);
                 var keyData = split.length > 1 ? split[1] : split[0];
 
                 // The key data is case-sensitive, and can be preceded by options and separated by any whitespace
@@ -101,9 +122,16 @@ public class IdentityApplyDialog {
                         .lines()
                         .filter(line -> !line.strip().startsWith("#"))
                         .anyMatch(line -> List.of(line.strip().split("\\s+")).contains(keyData));
-            } else {
-                inAuthorizedKeys = !hasIdentity;
             }
+        }
+
+        // Querying sshd itself requires root, so assume that the installed client has the same version
+        private boolean isKeyTypeUnsupported(ShellControl sc, String keyType) throws Exception {
+            var supported = sc.command(CommandBuilder.of().add("ssh", "-Q", "key"))
+                    .readStdoutIfPossible()
+                    .orElse("");
+            return !supported.isBlank()
+                    && supported.lines().noneMatch(s -> s.strip().equals(keyType));
         }
 
         // The authorized_keys file of the session user is of no use for an identity of another user
@@ -244,6 +272,9 @@ public class IdentityApplyDialog {
         var showUserMismatch = BindingsHelper.mapBoolean(systemState, s -> {
             return s != null && s.isUserMismatch();
         });
+        var showKeyTypeUnsupported = BindingsHelper.mapBoolean(systemState, s -> {
+            return s != null && s.isKeyTypeUnsupported();
+        });
         var showAuthorizedHost = BindingsHelper.mapBoolean(systemState, s -> {
             return s != null && !s.isUserMismatch() && s.isInAuthorizedKeys();
         });
@@ -305,6 +336,9 @@ public class IdentityApplyDialog {
                 .nameAndDescription("identityApplyUserMismatch")
                 .addComp(warning())
                 .hide(showUserMismatch.not())
+                .nameAndDescription("identityApplyKeyTypeUnsupported")
+                .addComp(warning())
+                .hide(showKeyTypeUnsupported.not())
                 .nameAndDescription("identityApplyAuthorizedHost")
                 .addComp(success())
                 .hide(showAuthorizedHost.not())
