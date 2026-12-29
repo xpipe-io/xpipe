@@ -45,8 +45,10 @@ public class KdeWindowColors {
             var globals = AppSystemInfo.ofLinux().getConfigDir().resolve("kdeglobals");
             var time = Files.isRegularFile(globals) ? Files.getLastModifiedTime(globals) : null;
             if (!Objects.equals(time, cachedTime)) {
-                cached = time != null ? parse(IniFile.load(globals)).orElse(null) : null;
+                // Set the time first, so that a file that can't be read is not tried again until it changes
                 cachedTime = time;
+                cached = null;
+                cached = time != null ? parse(IniFile.load(globals)).orElse(null) : null;
             }
             return Optional.ofNullable(cached);
         } catch (Throwable t) {

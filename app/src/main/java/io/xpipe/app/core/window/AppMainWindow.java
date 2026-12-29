@@ -108,6 +108,7 @@ public class AppMainWindow {
         AppModifiedStage.prepareStage(stage);
 
         var content = new AppMainWindowContentComp(stage).build();
+        var performanceMode = AppPrefs.get() != null ? AppPrefs.get().performanceMode() : new SimpleBooleanProperty();
         content.opacityProperty()
                 .bind(Bindings.createDoubleBinding(
                         () -> {
@@ -115,13 +116,13 @@ public class AppMainWindow {
                                 return 1.0;
                             }
                             // A translucent root is rendered to an offscreen buffer first
-                            if (AppPrefs.get() != null
-                                    && AppPrefs.get().performanceMode().get()) {
+                            if (performanceMode.get()) {
                                 return 1.0;
                             }
                             return stage.isFocused() ? 1.0 : 0.8;
                         },
-                        stage.focusedProperty()));
+                        stage.focusedProperty(),
+                        performanceMode));
         var scene = new Scene(content, -1, -1, false);
         content.prefWidthProperty().bind(scene.widthProperty());
         content.prefHeightProperty().bind(scene.heightProperty());
