@@ -98,13 +98,15 @@ public class GrokAgent extends McpCliAgent {
             command.add("--sandbox", relaxIsolation ? "workspace" : "strict");
         }
         // The option to disallow tools is ignored in interactive sessions, but deny rules always apply, also to subagents
-        for (var tool : relaxIsolation ? List.of("Bash") : List.of("Bash", "Read", "Edit", "Grep")) {
-            command.add("--deny", tool);
+        // Without a path pattern, the read rule would also block the search tool that is needed to find any MCP tools
+        for (var tool : relaxIsolation ? List.of("Bash") : List.of("Bash", "Read(**)", "Edit", "Grep")) {
+            command.add("--deny").addQuoted(tool);
         }
+        // The memory search is not covered by the deny rules
+        command.fixedEnvironment("GROK_MEMORY", relaxIsolation ? "1" : "0");
         if (relaxIsolation) {
-            command.fixedEnvironment("GROK_MEMORY", "1")
-                    // Local file changes have to be confirmed, regardless of the user settings
-                    .add("--permission-mode", "default");
+            // Local file changes have to be confirmed, regardless of the user settings
+            command.add("--permission-mode", "default");
         }
         if (webAccess) {
             // Only the web search is enabled by default

@@ -86,7 +86,8 @@ public final class McpTools {
             var payloadJson = JacksonMapper.getDefault().valueToTree(payload);
 
             if (!AppPrefs.get().enableHttpApi().get()) {
-                throw new BeaconClientException("HTTP API is not enabled");
+                throw new BeaconClientException(
+                        "The HTTP API is not enabled. It is separate from the MCP server and has to be enabled by the user in the XPipe settings menu under API server -> Enable HTTP API");
             }
 
             var i = BeaconInterface.byPath(path);

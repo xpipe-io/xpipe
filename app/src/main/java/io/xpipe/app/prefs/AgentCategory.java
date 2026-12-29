@@ -40,29 +40,6 @@ public class AgentCategory extends AppPrefsCategory {
     public static OptionsBuilder agentChoice() {
         var prefs = AppPrefs.get();
 
-        var choiceBuilder = OptionsChoiceBuilder.builder()
-                .property(prefs.agent)
-                .available(ExternalAgent.getClasses())
-                .allowNull(true)
-                .transformer(entryComboBox -> {
-                    var websiteLinkButton =
-                            new ButtonComp(AppI18n.observable("website"), new FontIcon("mdi2w-web"), () -> {
-                                var c = prefs.agent.getValue();
-                                if (c != null && c.getWebsite() != null) {
-                                    Hyperlinks.open(c.getWebsite());
-                                }
-                            });
-                    websiteLinkButton.minWidth(Region.USE_PREF_SIZE);
-
-                    var hbox = new HBox(entryComboBox, websiteLinkButton.build());
-                    hbox.setMaxWidth(600);
-                    HBox.setHgrow(entryComboBox, Priority.ALWAYS);
-                    hbox.setSpacing(10);
-                    return PrefsCapabilitiesComp.withPaneBelow(
-                            hbox, new PrefsCapabilitiesComp(prefs.agent, List.of(prefs.agentProxy)));
-                })
-                .build();
-
         var test = new ButtonComp(AppI18n.observable("test"), new FontIcon("mdi2p-play"), () -> {
                     ThreadHelper.runFailableAsync(() -> {
                         var agent = prefs.agent.getValue();
@@ -81,10 +58,33 @@ public class AgentCategory extends AppPrefsCategory {
                 .apply(struc -> struc.setAlignment(Pos.CENTER_LEFT))
                 .disable(Bindings.createBooleanBinding(() -> prefs.agent.getValue() == null, prefs.agent));
 
-        return new OptionsBuilder()
-                .nameAndDescription("agentCli")
-                .sub(choiceBuilder.build(), prefs.agent)
-                .addComp(test);
+        // The test button is part of the choice so that it is shown above the options of the selected agent
+        var choiceBuilder = OptionsChoiceBuilder.builder()
+                .property(prefs.agent)
+                .available(ExternalAgent.getClasses())
+                .allowNull(true)
+                .transformer(entryComboBox -> {
+                    var websiteLinkButton =
+                            new ButtonComp(AppI18n.observable("website"), new FontIcon("mdi2w-web"), () -> {
+                                var c = prefs.agent.getValue();
+                                if (c != null && c.getWebsite() != null) {
+                                    Hyperlinks.open(c.getWebsite());
+                                }
+                            });
+                    websiteLinkButton.minWidth(Region.USE_PREF_SIZE);
+
+                    var hbox = new HBox(entryComboBox, websiteLinkButton.build());
+                    hbox.setMaxWidth(600);
+                    HBox.setHgrow(entryComboBox, Priority.ALWAYS);
+                    hbox.setSpacing(10);
+                    var vbox = PrefsCapabilitiesComp.withPaneBelow(
+                            hbox, new PrefsCapabilitiesComp(prefs.agent, List.of(prefs.agentProxy)));
+                    vbox.getChildren().add(test.build());
+                    return vbox;
+                })
+                .build();
+
+        return new OptionsBuilder().nameAndDescription("agentCli").sub(choiceBuilder.build(), prefs.agent);
     }
 
     public static OptionsBuilder agentProxyChoice() {

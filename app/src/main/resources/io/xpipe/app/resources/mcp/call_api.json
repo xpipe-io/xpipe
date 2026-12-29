@@ -1,6 +1,6 @@
 {
   "name": "call_api",
-  "description": "Calls the XPipe HTTP API at a specified endpoint with a json payload. The OpenAPI schema file is available at https://docs.xpipe.io/openapi.yaml",
+  "description": "Calls the XPipe HTTP API at a specified endpoint with a json payload. This requires the user to have enabled the HTTP API in the XPipe settings menu, which is separate from the MCP server. The OpenAPI schema file is available at https://docs.xpipe.io/openapi.yaml",
   "inputSchema": {
     "type": "object",
     "properties": {
