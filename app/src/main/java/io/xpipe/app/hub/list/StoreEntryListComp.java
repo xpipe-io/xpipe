@@ -133,11 +133,6 @@ public class StoreEntryListComp extends SimpleRegionBuilder {
                     return;
                 }
 
-                if (StoreViewState.get() != null
-                        && StoreViewState.get().getSectionDragOperation().getValue() == null) {
-                    return;
-                }
-
                 if ((now - last) > 1_000_000L) {
                     last = now;
                     // Scroll values are not bounded
@@ -148,13 +143,18 @@ public class StoreEntryListComp extends SimpleRegionBuilder {
             }
         };
 
-        bar.sceneProperty().subscribe(sc -> {
-            if (sc != null) {
+        // A running timer makes the toolkit run a pulse for every frame, so it must only run during a drag
+        Runnable update = () -> {
+            var state = StoreViewState.get();
+            var dragging = state != null && state.getSectionDragOperation().getValue() != null;
+            if (dragging && bar.getScene() != null) {
                 timer.start();
             } else {
                 timer.stop();
             }
-        });
+        };
+        bar.sceneProperty().subscribe(sc -> update.run());
+        StoreViewState.get().getSectionDragOperation().subscribe(op -> update.run());
     }
 
     private void calculateBorderScroll(ScrollPane scrollPane, DragEvent event, DoubleProperty val) {

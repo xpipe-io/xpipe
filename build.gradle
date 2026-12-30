@@ -237,9 +237,14 @@ def getDaemonJvmArgs() {
 
     // JavaFX performance adjustments
     jvmRunArgs += [
-            "-Dprism.scrollcacheopt=true",
             "-Dprism.cacheshapes=true",
             "-Dprism.dirtyregioncount=15"
+    ]
+
+    // The default glyph cache of 1024x1024 overflows with CJK text on HiDPI screens and is then cleared completely
+    jvmRunArgs += [
+            "-Dprism.glyphCacheWidth=2048",
+            "-Dprism.glyphCacheHeight=2048"
     ]
 
     // Improved LCD text rendering, see https://github.com/openjdk/jfx/pull/2284
