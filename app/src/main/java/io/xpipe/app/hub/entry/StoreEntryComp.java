@@ -44,6 +44,7 @@ import javafx.scene.layout.Region;
 import atlantafx.base.controls.Spacer;
 import atlantafx.base.layout.InputGroup;
 import atlantafx.base.theme.Styles;
+import lombok.Getter;
 import org.int4.fx.builders.common.AbstractRegionBuilder;
 import org.kordamp.ikonli.javafx.FontIcon;
 
@@ -77,6 +78,8 @@ public abstract class StoreEntryComp extends SimpleRegionBuilder {
     private static String DEFAULT_NOTES = null;
     protected final StoreSection section;
     protected final BaseRegionBuilder<?, ?> content;
+
+    @Getter
     protected final ContextMenuWrapper contextMenu = new ContextMenuWrapper(() -> createContextMenu());
 
     public StoreEntryComp(StoreSection section, BaseRegionBuilder<?, ?> content) {

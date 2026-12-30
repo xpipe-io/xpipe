@@ -248,7 +248,12 @@ public class MarkdownComp extends RegionBuilder<StackPane> {
                 icon.setPrefSize(50, 50);
                 sp.getChildren().addAll(wv, icon);
             } catch (Throwable t) {
-                ErrorEventFactory.fromThrowable(t).handle();
+                var event = ErrorEventFactory.fromThrowable(t);
+                // The native web view library can't be loaded on some systems
+                if (t instanceof LinkageError) {
+                    event.expected();
+                }
+                event.handle();
                 WEB_VIEW_SUPPORTED = false;
             }
         }

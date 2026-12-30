@@ -193,6 +193,7 @@ public class StoreSectionComp extends StoreSectionBaseComp {
         }
         buttonList.add(expandButton);
         var buttons = new VerticalComp(buttonList);
+        buttons.apply(struc -> entryButton.getContextMenu().installOnRequest(struc));
         var topEntryList = new HorizontalComp(List.of(buttons, entryButton));
         topEntryList.apply(struc -> {
             struc.setAlignment(Pos.CENTER_LEFT);

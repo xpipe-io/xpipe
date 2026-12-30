@@ -60,7 +60,10 @@ public class WorkspaceManager {
 
         var d = AppProperties.get().getDataDir();
         var existing = workspaces.stream()
-                .filter(workspace -> workspace.getDir().equals(d))
+                .filter(workspace -> workspace.getDir()
+                        .toAbsolutePath()
+                        .normalize()
+                        .equals(d.toAbsolutePath().normalize()))
                 .findFirst();
         if (existing.isEmpty()) {
             var name = d.getFileName().toString().equals(".xpipe")
@@ -101,15 +104,15 @@ public class WorkspaceManager {
                     new IllegalArgumentException("A workspace with the directory " + dir + " already exists"));
         }
 
-        workspaces.add(new WorkspaceEntry(name, dir, true));
+        workspaces.add(new WorkspaceEntry(name, normalized, true));
         save();
 
         try {
             var file = DesktopShortcuts.createOpen(
                     name,
-                    "open -d \"" + dir + "\" --accept-eula",
-                    "-Dio.xpipe.app.dataDir=\"" + dir + "\" -Dio.xpipe.app.acceptEula=true");
-            showConfirmModal(file, dir);
+                    "open -d \"" + normalized + "\" --accept-eula",
+                    "-Dio.xpipe.app.dataDir=\"" + normalized + "\" -Dio.xpipe.app.acceptEula=true");
+            showConfirmModal(file, normalized);
         } catch (Exception e) {
             ErrorEventFactory.fromThrowable(e).expected().handle();
         }

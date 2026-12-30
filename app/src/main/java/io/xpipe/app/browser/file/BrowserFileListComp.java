@@ -9,6 +9,7 @@ import io.xpipe.app.core.AppSizeBreakpoints;
 import io.xpipe.app.fs.FileEntry;
 import io.xpipe.app.fs.FileInfo;
 import io.xpipe.app.fs.FileKind;
+import io.xpipe.app.platform.InputHelper;
 import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.PlatformThread;
 import io.xpipe.app.prefs.AppPrefs;
@@ -450,6 +451,20 @@ public final class BrowserFileListComp extends SimpleRegionBuilder {
         var emptyEntry = new BrowserFileListCompEntry(table, table, null, fileList);
         table.setOnMouseClicked(event -> {
             emptyEntry.onMouseClick(event);
+        });
+        // The name cells handle this key if there is a selection
+        InputHelper.onMenuKey(table, true, event -> {
+            if (fileList.getEditing().getValue() != null || !fileList.getSelection().isEmpty()) {
+                return;
+            }
+
+            if (!ContextMenuWrapper.hideAll()) {
+                var bounds = table.localToScreen(table.getBoundsInLocal());
+                emptyEntry
+                        .getContextMenu()
+                        .show(table, bounds.getMinX() + bounds.getWidth() / 4, bounds.getCenterY());
+            }
+            event.consume();
         });
         table.setOnMouseDragEntered(event -> {
             emptyEntry.onMouseDragEntered(event);
