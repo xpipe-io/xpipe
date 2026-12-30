@@ -77,19 +77,15 @@ public class BeaconRequestHandler<T> implements HttpHandler {
             } else {
                 try (InputStream is = exchange.getRequestBody()) {
                     var read = is.readAllBytes();
-                    var rawDataRequestClass = beaconInterface.getRequestClass().getDeclaredFields().length == 1
-                            && beaconInterface
-                                    .getRequestClass()
-                                    .getDeclaredFields()[0]
-                                    .getType()
-                                    .equals(byte[].class);
+                    var requestFields = BeaconInterface.getDataFields(beaconInterface.getRequestClass());
+                    var rawDataRequestClass = requestFields.size() == 1
+                            && requestFields.getFirst().getType().equals(byte[].class);
                     if (!new String(read, StandardCharsets.US_ASCII).strip().startsWith("{") && rawDataRequestClass) {
                         object = createRawDataRequest(beaconInterface, read);
                     } else {
                         try {
                             var tree = JacksonMapper.getDefault().readTree(read);
-                            var emptyRequestClass = tree.isEmpty()
-                                    && beaconInterface.getRequestClass().getDeclaredFields().length == 0;
+                            var emptyRequestClass = tree.isEmpty() && requestFields.isEmpty();
                             object = emptyRequestClass
                                     ? createDefaultRequest(beaconInterface)
                                     : JacksonMapper.getDefault()
@@ -146,7 +142,8 @@ public class BeaconRequestHandler<T> implements HttpHandler {
         }
 
         try {
-            var emptyResponseClass = beaconInterface.getResponseClass().getDeclaredFields().length == 0;
+            var emptyResponseClass = BeaconInterface.getDataFields(beaconInterface.getResponseClass())
+                    .isEmpty();
             if (!emptyResponseClass && response != null) {
                 if (AppProperties.get().isPrintBeaconMessages()) {
                     TrackEvent.trace("Sending raw response:\n"

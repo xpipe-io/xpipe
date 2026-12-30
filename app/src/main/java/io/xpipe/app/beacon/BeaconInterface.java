@@ -5,6 +5,9 @@ import io.xpipe.app.ext.ModuleLayerLoader;
 import com.sun.net.httpserver.HttpExchange;
 import lombok.SneakyThrows;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.ServiceLoader;
@@ -26,6 +29,12 @@ public abstract class BeaconInterface<T> {
         return ALL.stream()
                 .filter(d -> d.getRequestClass().equals(req.getClass()))
                 .findAny();
+    }
+
+    static List<Field> getDataFields(Class<?> c) {
+        return Arrays.stream(c.getDeclaredFields())
+                .filter(field -> !Modifier.isStatic(field.getModifiers()))
+                .toList();
     }
 
     @SuppressWarnings("unchecked")

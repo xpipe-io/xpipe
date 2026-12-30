@@ -153,7 +153,8 @@ public class BeaconClient {
 
         try {
             var reader = JacksonMapper.getDefault().readerFor(prov.getResponseClass());
-            var emptyResponseClass = prov.getResponseClass().getDeclaredFields().length == 0;
+            var emptyResponseClass =
+                    BeaconInterface.getDataFields(prov.getResponseClass()).isEmpty();
             var body = response.body();
             if (emptyResponseClass && body.isBlank()) {
                 return createDefaultResponse(prov);
