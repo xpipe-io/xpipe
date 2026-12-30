@@ -336,7 +336,7 @@ public abstract class AppOperationMode {
 
             var startupMode = getStartupMode();
             switchToSyncOrThrow(map(startupMode));
-            // If it doesn't find time, the JVM will not gc the startup workload
+            // Only a full GC returns the heap that was expanded during startup. It is the cheapest here, before the UI is built
             System.gc();
             inStartup = false;
             AppOpenArguments.init();
