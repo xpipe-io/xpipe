@@ -126,6 +126,7 @@ public class AppBaseMode extends AppOperationMode {
                     // This might be slow on macOS and might take longer than the platform init
                     AppPrefs.get().initDefaultValues();
                     WorkspaceManager.init();
+                    AppWindowTitle.update();
                     localPrefsLoaded.countDown();
                     PlatformInit.init(true);
                     TrackEvent.info("Shell initialization thread completed");

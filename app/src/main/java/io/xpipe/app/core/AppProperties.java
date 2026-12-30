@@ -425,6 +425,4 @@ public class AppProperties {
             return Instant.now();
         }
     }
-
-    public static final String stringVal = null;
 }
