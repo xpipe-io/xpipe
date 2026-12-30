@@ -131,6 +131,7 @@ public class HostAddressChoiceComp extends RegionBuilder<HBox> {
                                 .add(new IconButtonComp("mdi2t-trash-can-outline", () -> {
                                             allAddresses.remove(item);
                                         })
+                                        .describe(d -> d.nameKey("remove"))
                                         .build());
                     }
 

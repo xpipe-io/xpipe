@@ -46,7 +46,8 @@ public class DataStoreAccessScopeComp extends SimpleRegionBuilder {
             var settings = new ButtonComp(null, new FontIcon("mdomz-settings"), () -> {
                         AppPrefs.get().selectCategory("vaultAccess");
                     })
-                    .padding(new Insets(7));
+                    .padding(new Insets(7))
+                    .describe(d -> d.nameKey("openSettings"));
             return new HorizontalComp(List.of(l, settings))
                     .spacing(10)
                     .apply(hBox -> hBox.setAlignment(Pos.CENTER_LEFT))

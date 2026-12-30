@@ -97,6 +97,7 @@ public class ScriptCollectionSourceImportDialog {
                         }
                     });
                 })
+                .describe(d -> d.nameKey("refresh"))
                 .maxHeight(100);
 
         var notFound = new LabelComp(AppI18n.observable("noScriptsFound"));

@@ -100,5 +100,12 @@ public class RegionDescriptor {
         public RegionDescriptorBuilder nameKey(String key) {
             return name(AppI18n.observable(key));
         }
+
+        public RegionDescriptorBuilder expandName(ObservableValue<Boolean> expanded) {
+            return name(Bindings.createStringBinding(
+                    () -> AppI18n.get(expanded.getValue() ? "collapse" : "expand"),
+                    expanded,
+                    AppI18n.activeLanguage()));
+        }
     }
 }

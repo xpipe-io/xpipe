@@ -249,7 +249,7 @@ public abstract class StoreSectionBaseComp extends RegionBuilder<VBox> {
         expandButton
                 .minWidth(width)
                 .prefWidth(width)
-                .describe(d -> d.nameKey("expand"))
+                .describe(d -> d.expandName(expanded))
                 .disable(Bindings.size(section.getShownChildren().getList()).isEqualTo(0))
                 .style("expand-button")
                 .maxHeight(100);

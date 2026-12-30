@@ -90,6 +90,7 @@ public class PasswordManagerTestComp extends SimpleRegionBuilder {
         }
 
         var listButton = new ButtonComp(null, new LabelGraphic.IconGraphic("mdi2m-magnify-scan"), null);
+        listButton.describe(d -> d.nameKey("listAvailable"));
         listButton.enable(PasswordManagerKeyList.isSupported());
         var refreshNext = new AtomicBoolean();
         listButton.apply(struc -> {
@@ -137,6 +138,7 @@ public class PasswordManagerTestComp extends SimpleRegionBuilder {
                                         struc.fire();
                                     })
                                     .maxHeight(100)
+                                    .describe(d -> d.nameKey("refresh"))
                                     .build();
 
                             var headerBar = new HBox(header, new Spacer(), refreshButton);
@@ -215,6 +217,7 @@ public class PasswordManagerTestComp extends SimpleRegionBuilder {
             AppPrefs.get().selectCategory("passwordManager");
             App.getApp().getStage().requestFocus();
         });
+        settingsButton.describe(d -> d.nameKey("openSettings"));
 
         var l = new ArrayList<BaseRegionBuilder<?, ?>>();
         l.add(field);

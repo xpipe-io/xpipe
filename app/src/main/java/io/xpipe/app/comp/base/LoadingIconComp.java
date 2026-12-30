@@ -1,10 +1,12 @@
 package io.xpipe.app.comp.base;
 
 import io.xpipe.app.comp.SimpleRegionBuilder;
+import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.PlatformThread;
 
 import javafx.animation.AnimationTimer;
+import javafx.application.Platform;
 import javafx.beans.value.ObservableValue;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -32,6 +34,7 @@ public class LoadingIconComp extends SimpleRegionBuilder {
         label.setAlignment(Pos.CENTER);
         label.setText(Character.toString(chars[0]));
         label.getStyleClass().add("loading-icon-comp");
+        label.accessibleTextProperty().bind(AppI18n.observable("loading"));
 
         label.setPrefWidth(16);
         label.setPrefHeight(16);
@@ -48,7 +51,9 @@ public class LoadingIconComp extends SimpleRegionBuilder {
                 }
 
                 var nowMs = now;
-                if ((nowMs - init) > 250 * 1_000_000L) {
+                // Only slow it down for reduced motion, as it would look stuck without any change
+                var delay = Platform.getPreferences().isReducedMotion() ? 1000 : 250;
+                if ((nowMs - init) > delay * 1_000_000L) {
                     label.setText(Character.toString(chars[index]));
                     init = nowMs;
                     index = (index + 1) % chars.length;

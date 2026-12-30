@@ -60,7 +60,7 @@ public class DeveloperCategory extends AppPrefsCategory {
                         new TextFieldComp(localCommand)
                                 .apply(struc -> struc.setPromptText("Local command"))
                                 .hgrow(),
-                        new ButtonComp(null, new FontIcon("mdi2p-play"), test)))
+                        new ButtonComp(null, new FontIcon("mdi2p-play"), test).describe(d -> d.nameKey("run"))))
                 .setMainReference(0)
                 .padding(new Insets(15, 0, 0, 0))
                 .apply(struc -> struc.setAlignment(Pos.CENTER_LEFT))

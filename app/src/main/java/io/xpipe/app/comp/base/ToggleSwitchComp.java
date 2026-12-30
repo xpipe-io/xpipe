@@ -37,17 +37,10 @@ public class ToggleSwitchComp extends RegionBuilder<ToggleSwitch> {
                 event.consume();
             }
         });
-        s.accessibleTextProperty()
-                .bind(Bindings.createStringBinding(
-                        () -> {
-                            if (name != null && name.getValue() != null) {
-                                return name.getValue();
-                            }
-
-                            return AppI18n.get("toggleButton");
-                        },
-                        name != null ? name : new ReadOnlyObjectWrapper<>(),
-                        AppI18n.activeLanguage()));
+        // Without a name, the switch is announced with the label that is linked to it by the options
+        if (name != null) {
+            s.accessibleTextProperty().bind(PlatformThread.sync(name));
+        }
         s.setAlignment(Pos.CENTER);
         s.getStyleClass().add("toggle-switch-comp");
         s.setSelected(selected.getValue() != null ? selected.getValue() : false);

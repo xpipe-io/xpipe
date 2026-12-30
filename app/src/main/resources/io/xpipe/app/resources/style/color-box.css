@@ -35,9 +35,7 @@
 }
 
 .root:performance:light .color-box.blue {
-    -fx-background-color: rgb(59, 111, 214, 0.12);
     -fx-fill: rgb(59, 111, 214, 0.8);
-    -fx-border-color: rgba(59, 111, 214, 0.8);
 }
 
 .root:light .color-box.blue > .separator .line {
@@ -51,9 +49,7 @@
 }
 
 .root:performance:dark .color-box.blue {
-    -fx-background-color: rgb(30, 30, 80, 0.8);
     -fx-fill: rgb(30, 30, 80, 0.8);
-    -fx-border-color: rgba(80, 100, 150, 0.7);
 }
 
 .root:dark .color-box.blue > .separator .line {
@@ -69,9 +65,7 @@
 }
 
 .root:performance:light .color-box.cyan {
-    -fx-background-color: rgb(10, 155, 176, 0.12);
     -fx-fill: rgb(10, 155, 176, 0.8);
-    -fx-border-color: rgba(10, 155, 176, 0.8);
 }
 
 .root:light .color-box.cyan > .separator .line {
@@ -85,9 +79,7 @@
 }
 
 .root:performance:dark .color-box.cyan {
-    -fx-background-color: rgb(30, 70, 90, 0.45);
     -fx-fill: rgb(30, 70, 90, 0.45);
-    -fx-border-color: rgba(80, 150, 200, 0.5);
 }
 
 .root:dark .color-box.cyan > .separator .line {
@@ -103,9 +95,7 @@
 }
 
 .root:performance:light .color-box.purple {
-    -fx-background-color: rgb(155, 79, 214, 0.12);
     -fx-fill: rgb(155, 79, 214, 0.8);
-    -fx-border-color: rgba(155, 79, 214, 0.8);
 }
 
 .root:light .color-box.purple > .separator .line {
@@ -119,9 +109,7 @@
 }
 
 .root:performance:dark .color-box.purple {
-    -fx-background-color: rgb(70, 30, 90, 0.4);
     -fx-fill: rgb(70, 30, 90, 0.4);
-    -fx-border-color: rgba(150, 80, 200, 0.4);
 }
 
 .root:dark .color-box.purple > .separator .line {
@@ -137,9 +125,7 @@
 }
 
 .root:performance:light .color-box.red {
-    -fx-background-color: rgb(208, 59, 59, 0.12);
     -fx-fill: rgb(208, 59, 59, 0.8);
-    -fx-border-color: rgba(208, 59, 59, 0.8);
 }
 
 .root:light .color-box.red > .separator .line {
@@ -153,9 +139,7 @@
 }
 
 .root:performance:dark .color-box.red {
-    -fx-background-color: rgb(80, 30, 30, 0.4);
     -fx-fill: rgb(80, 30, 30, 0.4);
-    -fx-border-color: rgba(150, 100, 80, 0.4);
 }
 
 .root:dark .color-box.red > .separator .line {
@@ -170,9 +154,7 @@
 }
 
 .root:performance:light .color-box.orange {
-    -fx-background-color: rgb(217, 115, 13, 0.12);
     -fx-fill: rgb(217, 115, 13, 0.8);
-    -fx-border-color: rgba(217, 115, 13, 0.8);
 }
 
 .root:light .color-box.orange > .separator .line {
@@ -186,9 +168,7 @@
 }
 
 .root:performance:dark .color-box.orange {
-    -fx-background-color: rgb(90, 50, 20, 0.4);
     -fx-fill: rgb(90, 50, 20, 0.4);
-    -fx-border-color: rgba(170, 110, 60, 0.4);
 }
 
 .root:dark .color-box.orange > .separator .line {
@@ -203,9 +183,7 @@
 }
 
 .root:performance:light .color-box.yellow {
-    -fx-background-color: rgb(176, 154, 0, 0.12);
     -fx-fill: rgb(176, 154, 0, 0.8);
-    -fx-border-color: rgba(176, 154, 0, 0.8);
 }
 
 .root:light .color-box.yellow > .separator .line {
@@ -219,9 +197,7 @@
 }
 
 .root:performance:dark .color-box.yellow {
-    -fx-background-color: rgb(80, 80, 30, 0.4);
     -fx-fill: rgb(80, 80, 30, 0.4);
-    -fx-border-color: rgba(150, 150, 80, 0.4);
 }
 
 .root:dark .color-box.yellow > .separator .line {
@@ -236,9 +212,7 @@
 }
 
 .root:performance:light .color-box.green {
-    -fx-background-color: rgb(46, 158, 62, 0.12);
     -fx-fill: rgb(46, 158, 62, 0.8);
-    -fx-border-color: rgba(46, 158, 62, 0.8);
 }
 
 .root:light .color-box.green > .separator .line {
@@ -252,9 +226,7 @@
 }
 
 .root:performance:dark .color-box.green {
-    -fx-background-color: rgb(30, 80, 30, 0.3);
     -fx-fill: rgb(30, 80, 30, 0.3);
-    -fx-border-color: rgba(100, 190, 80, 0.3);
 }
 
 .root:dark .color-box.green > .separator .line {

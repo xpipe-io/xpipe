@@ -349,6 +349,7 @@ public class IdentitySelectComp extends RegionBuilder<HBox> {
             selectedReference.setValue(null);
             inPlaceUser.setValue(null);
         });
+        clearButton.describe(d -> d.nameKey("clear"));
         clearButton.style(Styles.FLAT);
         clearButton.hide(selectedReference.isNull());
         clearButton.apply(struc -> {

@@ -126,6 +126,7 @@ public class ListSelectorComp<T> extends SimpleRegionBuilder {
             });
             var l = new Label(null, allSelector);
             l.textProperty().bind(AppI18n.observable(selectAllTranslationKey));
+            allSelector.accessibleTextProperty().bind(l.textProperty());
             l.setGraphicTextGap(9);
             l.setOnMouseClicked(event -> allSelector.setSelected(!allSelector.isSelected()));
             vbox.getChildren().add(new Separator(Orientation.HORIZONTAL));

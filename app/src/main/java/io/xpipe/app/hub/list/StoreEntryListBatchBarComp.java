@@ -132,7 +132,7 @@ public class StoreEntryListBatchBarComp extends SimpleRegionBuilder {
         var toggleExpand = new IconButtonComp("mdi2a-arrow-expand-horizontal", () -> {
             expanded.set(!expanded.get());
         });
-        toggleExpand.describe(d -> d.nameKey("expand"));
+        toggleExpand.describe(d -> d.expandName(expanded));
         toggleExpand.hide(Bindings.isEmpty(
                 StoreViewState.get().getEffectiveBatchModeSelection().getList()));
         toggleExpand.apply(struc -> {

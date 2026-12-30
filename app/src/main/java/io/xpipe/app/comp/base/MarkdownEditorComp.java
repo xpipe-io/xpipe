@@ -31,6 +31,7 @@ public class MarkdownEditorComp extends RegionStructureBuilder<AnchorPane, Markd
                             Platform.runLater(() -> value.setValue(s));
                         }))
                 .style("edit-button")
+                .describe(d -> d.nameKey("edit"))
                 .apply(struc -> struc.getStyleClass().remove(Styles.FLAT))
                 .build();
     }

@@ -6,6 +6,7 @@ import io.xpipe.app.core.*;
 import io.xpipe.app.core.window.AppDialog;
 import io.xpipe.app.core.window.AppMainWindow;
 import io.xpipe.app.issue.TrackEvent;
+import io.xpipe.app.platform.AccessibilityHelper;
 import io.xpipe.app.platform.ColorHelper;
 import io.xpipe.app.platform.PlatformThread;
 import io.xpipe.app.prefs.AppPrefs;
@@ -86,8 +87,7 @@ public class AppMainWindowContentComp extends SimpleRegionBuilder {
             };
 
             Runnable startLoadingAnimation = () -> {
-                var animate =
-                        AppPrefs.get() == null || !AppPrefs.get().performanceMode().get();
+                var animate = !AccessibilityHelper.isReducedMotion();
                 loadingIcon.setEffect(animate ? shadow : null);
                 if (animate) {
                     loadingAnimation.start();

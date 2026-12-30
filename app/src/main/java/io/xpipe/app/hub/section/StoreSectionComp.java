@@ -172,7 +172,7 @@ public class StoreSectionComp extends StoreSectionBaseComp {
                 30,
                 section.getWrapper().getExpanded());
         expandButton.vgrow();
-        expandButton.describe(d -> d.nameKey("expand")
+        expandButton.describe(d -> d.expandName(section.getWrapper().getExpanded())
                 .focusTraversal(RegionDescriptor.FocusTraversal.ENABLED_FOR_ACCESSIBILITY)
                 .shortcut(new KeyCodeCombination(KeyCode.SPACE)));
         var buttonList = new ArrayList<BaseRegionBuilder<?, ?>>();

@@ -87,6 +87,7 @@ public class ContextualFileReferenceChoiceComp extends RegionBuilder<HBox> {
                     filter,
                     busy);
         });
+        fileBrowseButton.describe(d -> d.nameKey(directory ? "browseDirectory" : "browseFile"));
         fileBrowseButton.disable(busy);
 
         var gitShareButton = new ButtonComp(null, new FontIcon("mdi2g-git"), () -> {

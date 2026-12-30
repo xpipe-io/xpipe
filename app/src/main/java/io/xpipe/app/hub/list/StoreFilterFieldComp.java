@@ -87,6 +87,7 @@ public class StoreFilterFieldComp extends SimpleRegionBuilder {
         var clearButton = new IconButtonComp("mdi2c-close", () -> {
                     field.clear();
                 })
+                .describe(d -> d.nameKey("clear"))
                 .build();
         clearButton.setCursor(Cursor.DEFAULT);
         AppFontSizes.sm(clearButton);
@@ -95,6 +96,7 @@ public class StoreFilterFieldComp extends SimpleRegionBuilder {
                         field.clear();
                     }
                 })
+                .describe(d -> d.nameKey("search"))
                 .build();
         searchButton.setCursor(Cursor.DEFAULT);
         AppFontSizes.sm(searchButton);
@@ -103,6 +105,7 @@ public class StoreFilterFieldComp extends SimpleRegionBuilder {
                         field.clear();
                     }
                 })
+                .describe(d -> d.nameKey("launch"))
                 .build();
         launchButton.setCursor(Cursor.DEFAULT);
         AppFontSizes.sm(launchButton);

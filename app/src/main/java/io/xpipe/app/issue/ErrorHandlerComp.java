@@ -71,6 +71,10 @@ public class ErrorHandlerComp extends SimpleRegionBuilder {
                 }
             });
         });
+        b.apply(struc -> {
+            struc.setAccessibleText(a.getName());
+            struc.setAccessibleHelp(a.getDescription());
+        });
         b.disable(busy);
         b.maxWidth(2000);
         return b.build();

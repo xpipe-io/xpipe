@@ -80,12 +80,14 @@ public class StoreIconChoiceDialog {
                     comp.refresh();
                 })
                 .maxHeight(100)
+                .describe(d -> d.nameKey("refresh"))
                 .disable(comp.getBusy());
         var settings = new ButtonComp(null, new FontIcon("mdomz-settings"), () -> {
                     overlay.close();
                     AppPrefs.get().selectCategory("icons");
                 })
                 .disable(comp.getBusy())
+                .describe(d -> d.nameKey("openSettings"))
                 .maxHeight(100);
         modal.addButtonBarComp(settings);
         modal.addButtonBarComp(refresh);

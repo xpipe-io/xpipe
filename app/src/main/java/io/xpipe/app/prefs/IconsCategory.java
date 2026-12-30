@@ -217,6 +217,7 @@ public class IconsCategory extends AppPrefsCategory {
             AppPrefs.get().iconSources.setValue(nl);
             sources.remove(source);
         });
+        delete.describe(d -> d.nameKey("delete"));
         if (!AppPrefs.get().getIconSources().getValue().contains(source)) {
             delete.disable(new ReadOnlyBooleanWrapper(true));
         }
