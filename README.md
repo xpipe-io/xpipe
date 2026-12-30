@@ -185,7 +185,7 @@ If you don't like installers, you can also use a portable version that is packag
 
 Alternatively, you can also use the following package managers:
 - [choco](https://community.chocolatey.org/packages/xpipe) to install it with `choco install xpipe`.
-- [winget](https://github.com/microsoft/winget-cli) to install it with `winget install xpipe-io.xpipe --source winget`.
+- [winget](https://github.com/microsoft/winget-cli) to install it with `winget install xpipe-io.xpipe --source winget --scope machine`.
 - [scoop](https://github.com/ScoopInstaller/Extras/blob/master/bucket/xpipe.json) to install it with `scoop install extras/xpipe`.
 
 ## macOS
