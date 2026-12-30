@@ -3,6 +3,7 @@ package io.xpipe.app.comp.base;
 import io.xpipe.app.comp.RegionBuilder;
 import io.xpipe.app.core.AppFontSizes;
 import io.xpipe.app.core.AppI18n;
+import io.xpipe.app.platform.AccessibilityHelper;
 import io.xpipe.app.platform.BindingsHelper;
 import io.xpipe.app.platform.Check;
 import io.xpipe.app.platform.JfxHelper;
@@ -18,6 +19,7 @@ import javafx.css.PseudoClass;
 import javafx.geometry.Insets;
 import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
+import javafx.scene.AccessibleAttribute;
 import javafx.scene.AccessibleRole;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -111,8 +113,7 @@ public class OptionsComp extends RegionBuilder<VBox> {
                                     },
                                     name.managedProperty()));
 
-                    vbox.focusTraversableProperty()
-                            .bind(Platform.accessibilityActiveProperty().and(compRegion.visibleProperty()));
+                    linkLabel(name, vbox, entry.description(), compRegion);
                     vbox.setAccessibleRole(AccessibleRole.TEXT);
                     var joined = Bindings.createStringBinding(
                             () -> {
@@ -189,8 +190,7 @@ public class OptionsComp extends RegionBuilder<VBox> {
                 name.prefHeightProperty().bind(line.heightProperty());
                 name.setMinWidth(Region.USE_PREF_SIZE);
                 name.setAlignment(Pos.CENTER_LEFT);
-                name.focusTraversableProperty()
-                        .bind(Platform.accessibilityActiveProperty().and(compRegion.visibleProperty()));
+                linkLabel(name, name, null, compRegion);
                 name.setAccessibleRole(AccessibleRole.TEXT);
                 name.accessibleTextProperty().bind(entry.name());
                 nameRegions.add(name);
@@ -280,13 +280,39 @@ public class OptionsComp extends RegionBuilder<VBox> {
             }
 
             if (target != null) {
-                var a18y = Platform.accessibilityActiveProperty().get();
-                var label = a18y ? findNameLabel(target, pane) : null;
-                (label != null ? label : target).requestFocus();
+                findFocusTarget(target, pane).requestFocus();
             }
         });
 
         return pane;
+    }
+
+    private static Node findFocusTarget(Node target, Pane pane) {
+        var label = Platform.isAccessibilityActive() ? findNameLabel(target, pane) : null;
+        if (label == null) {
+            return target;
+        }
+
+        var input = !label.isFocusTraversable() ? AccessibilityHelper.findInput(target) : null;
+        return input != null ? input : label;
+    }
+
+    // The label only has to be focusable by itself if there is no reachable input that is announced with it
+    private static void linkLabel(
+            Label name, Region labelRegion, ObservableValue<String> description, Region compRegion) {
+        var focusable = Platform.accessibilityActiveProperty().and(compRegion.visibleProperty());
+        var input = AccessibilityHelper.findInput(compRegion);
+        // The input of a nested option is already named by its own label
+        if (input != null && input.queryAccessibleAttribute(AccessibleAttribute.LABELED_BY) == null) {
+            // Don't use the accessible text for this, as it replaces the value of text fields and combo boxes
+            name.setLabelFor(input);
+            if (description != null && !input.accessibleHelpProperty().isBound()) {
+                input.accessibleHelpProperty().bind(description);
+            }
+            focusable = focusable.and(
+                    input.disabledProperty().or(input.focusTraversableProperty().not()));
+        }
+        labelRegion.focusTraversableProperty().bind(focusable);
     }
 
     // Options in the content of another option, e.g. of a choice, are not directly nested and are handled on their own

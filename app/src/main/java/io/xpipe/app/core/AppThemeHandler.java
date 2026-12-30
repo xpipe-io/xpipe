@@ -3,6 +3,7 @@ package io.xpipe.app.core;
 import io.xpipe.app.core.window.AppMainWindow;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.issue.TrackEvent;
+import io.xpipe.app.platform.AccessibilityHelper;
 import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.PlatformThread;
 import io.xpipe.app.prefs.AppPrefs;
@@ -10,6 +11,8 @@ import io.xpipe.app.util.OsType;
 
 import javafx.application.ColorScheme;
 import javafx.application.Platform;
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.collections.MapChangeListener;
 import javafx.css.PseudoClass;
 import javafx.scene.Node;
@@ -24,6 +27,7 @@ public class AppThemeHandler {
     private static final PseudoClass PRETTY = PseudoClass.getPseudoClass("pretty");
     private static final PseudoClass PERFORMANCE = PseudoClass.getPseudoClass("performance");
     private static final PseudoClass REDUCED_COLOR_ACCENTS = PseudoClass.getPseudoClass("reduced-color-accents");
+    private static final BooleanProperty increasedContrast = new SimpleBooleanProperty();
     private static boolean init;
 
     public static void initThemeHandlers(Stage stage) {
@@ -42,10 +46,6 @@ public class AppThemeHandler {
                     parent,
                     AppPrefs.get().theme().getValue(),
                     AppPrefs.get().performanceMode().getValue());
-            if (parent != null) {
-                parent.pseudoClassStateChanged(
-                        REDUCED_COLOR_ACCENTS, AppPrefs.get().reduceColorAccents().get());
-            }
         });
 
         // Allow for GC
@@ -75,12 +75,18 @@ public class AppThemeHandler {
             }
         });
 
-        Listeners.listenWeak(stage, AppPrefs.get().reduceColorAccents(), (s, reduce) -> {
-            var scene = s.getScene();
-            if (scene != null && scene.getRoot() != null) {
-                scene.getRoot().pseudoClassStateChanged(REDUCED_COLOR_ACCENTS, reduce);
-            }
-        });
+        Listeners.listenWeak(stage, AppPrefs.get().reduceColorAccents(), (s, ignored) -> updateClasses(s));
+        Listeners.listenWeak(stage, increasedContrast, (s, ignored) -> updateClasses(s));
+    }
+
+    private static void updateClasses(Stage stage) {
+        var scene = stage.getScene();
+        if (scene != null) {
+            applyClasses(
+                    scene.getRoot(),
+                    AppPrefs.get().theme().getValue(),
+                    AppPrefs.get().performanceMode().get());
+        }
     }
 
     private static void applyClasses(Node r, AppTheme t, boolean perf) {
@@ -105,6 +111,11 @@ public class AppThemeHandler {
 
         r.pseudoClassStateChanged(PRETTY, !perf);
         r.pseudoClassStateChanged(PERFORMANCE, perf);
+
+        var reduceColors = perf
+                || increasedContrast.get()
+                || (AppPrefs.get() != null && AppPrefs.get().reduceColorAccents().get());
+        r.pseudoClassStateChanged(REDUCED_COLOR_ACCENTS, reduceColors);
     }
 
     public static void init() {
@@ -140,6 +151,13 @@ public class AppThemeHandler {
                         updateThemeToThemeName(change.getValueRemoved(), change.getValueAdded());
                     });
                 }
+            });
+
+            increasedContrast.set(AccessibilityHelper.isIncreasedContrast());
+            Platform.getPreferences().addListener((MapChangeListener<? super String, ? super Object>) change -> {
+                Platform.runLater(() -> {
+                    increasedContrast.set(AccessibilityHelper.isIncreasedContrast());
+                });
             });
 
             Platform.getPreferences().colorSchemeProperty().addListener((observableValue, colorScheme, t1) -> {

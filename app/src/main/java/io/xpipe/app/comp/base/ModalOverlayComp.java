@@ -3,6 +3,7 @@ package io.xpipe.app.comp.base;
 import io.xpipe.app.comp.BaseRegionBuilder;
 import io.xpipe.app.comp.RegionBuilder;
 import io.xpipe.app.core.*;
+import io.xpipe.app.platform.AccessibilityHelper;
 import io.xpipe.app.platform.PlatformThread;
 import io.xpipe.app.prefs.AppPrefs;
 import io.xpipe.app.util.BooleanScope;
@@ -19,6 +20,7 @@ import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.value.ObservableDoubleValue;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.AccessibleRole;
 import javafx.scene.control.Button;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -196,8 +198,7 @@ public class ModalOverlayComp extends RegionBuilder<Region> {
     }
 
     private void updateTransitions(ModalPane modal) {
-        var animate = OsType.ofLocal() != OsType.LINUX
-                && (AppPrefs.get() == null || !AppPrefs.get().performanceMode().get());
+        var animate = OsType.ofLocal() != OsType.LINUX && !AccessibilityHelper.isReducedMotion();
         // Replacing a factory drops the listeners of a running transition, so only do it on an actual change
         if (animate == (modal.getInTransitionFactory() != null)) {
             return;
@@ -334,6 +335,10 @@ public class ModalOverlayComp extends RegionBuilder<Region> {
                 }
             }
         };
+        modalBox.setAccessibleRole(AccessibleRole.DIALOG);
+        if (newValue.getTitle() != null) {
+            modalBox.accessibleTextProperty().bind(PlatformThread.sync(newValue.getTitle()));
+        }
         modalBox.setClearOnClose(true);
         if (newValue.getHideAction() != null) {
             modalBox.setOnMinimize(event -> {

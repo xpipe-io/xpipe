@@ -6,11 +6,14 @@ import io.xpipe.app.prefs.AppPrefs;
 import javafx.application.Platform;
 import javafx.event.ActionEvent;
 import javafx.geometry.Side;
+import javafx.scene.Node;
 import javafx.scene.control.ButtonBase;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.TextInputControl;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Region;
 import lombok.Getter;
@@ -91,11 +94,14 @@ public class ContextMenuWrapper {
         return contextMenu != null && contextMenu.isShowing();
     }
 
-    public static void hideAll() {
+    public static boolean hideAll() {
+        var anyShowing = false;
         for (ContextMenu cm : allContextMenus) {
+            anyShowing |= cm.isShowing();
             cm.hide();
         }
         allContextMenus.clear();
+        return anyShowing;
     }
 
     public void hide() {
@@ -183,21 +189,31 @@ public class ContextMenuWrapper {
 
     }
 
-    public void installOnKeyPress(Region r, Predicate<KeyEvent> keyEventCheck) {
-        r.addEventHandler(KeyEvent.KEY_RELEASED, event -> {
-            if (keyEventCheck != null && keyEventCheck.test(event)) {
-                event.consume();
+    public void installOnRequest(Region r) {
+        installOnMouseClick(r, mouseEvent -> mouseEvent.getButton() == MouseButton.SECONDARY, true);
+        installOnMenuKey(r);
+    }
+
+    public void installOnMenuKey(Region r) {
+        InputHelper.onMenuKey(r, false, event -> {
+            // Text fields have their own menu and don't consume Shift+F10
+            if (event.getTarget() instanceof TextInputControl) {
+                return;
             }
-        });
-        r.addEventHandler(KeyEvent.KEY_PRESSED, event -> {
-            if (keyEventCheck != null) {
-                if (keyEventCheck.test(event)) {
-                    var showing = isShowing();
-                    hideAll();
-                    if (!showing && show(r, Side.BOTTOM)) {
-                        event.consume();
-                    }
-                }
+
+            if (hideAll()) {
+                event.consume();
+                return;
+            }
+
+            var focused = event.getTarget() instanceof Node n ? n : r;
+            var bounds = focused.localToScreen(focused.getBoundsInLocal());
+            if (bounds == null) {
+                return;
+            }
+
+            if (show(r, bounds.getMinX() + bounds.getWidth() / 4, bounds.getCenterY())) {
+                event.consume();
             }
         });
     }

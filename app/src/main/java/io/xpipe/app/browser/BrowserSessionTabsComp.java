@@ -10,6 +10,7 @@ import io.xpipe.app.core.AppFontSizes;
 import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.core.AppLayoutModel;
 import io.xpipe.app.core.mode.AppOperationMode;
+import io.xpipe.app.platform.InputHelper;
 import io.xpipe.app.platform.LabelGraphic;
 import io.xpipe.app.platform.Listeners;
 import io.xpipe.app.platform.MenuHelper;
@@ -29,6 +30,7 @@ import javafx.collections.ListChangeListener;
 import javafx.css.PseudoClass;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.geometry.Side;
 import javafx.scene.control.*;
 import javafx.scene.control.skin.TabPaneSkin;
 import javafx.scene.input.*;
@@ -69,10 +71,23 @@ public class BrowserSessionTabsComp extends SimpleRegionBuilder {
                 && (!(tab.getUserData() instanceof BrowserSessionTab tabModel) || tabModel.canImmediatelyClose());
     }
 
-    private static void setupKeyEvents(TabPane tabs) {
+    private void setupKeyEvents(TabPane tabs) {
         tabs.addEventHandler(KeyEvent.KEY_PRESSED, keyEvent -> {
             var current = tabs.getSelectionModel().getSelectedItem();
             if (current == null) {
+                return;
+            }
+
+            if (tabs.isFocused()
+                    && InputHelper.isMenuKey(keyEvent)
+                    && current.getUserData() instanceof BrowserSessionTab tabModel
+                    && tabModel.isCloseable()
+                    && tabs.lookup("#" + current.getId() + " .tab-container") instanceof Region container) {
+                if (!ContextMenuWrapper.hideAll()) {
+                    new ContextMenuWrapper(() -> createContextMenu(tabs, current, tabModel))
+                            .show(container, Side.BOTTOM);
+                }
+                keyEvent.consume();
                 return;
             }
 

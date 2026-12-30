@@ -89,7 +89,7 @@ public class StoreEntryListComp extends SimpleRegionBuilder {
             StoreCreationMenu.addButtons(menu.getItems(), false);
             return menu;
         });
-        content.apply(struc -> cm.installOnMouseClick(struc, mouseEvent -> mouseEvent.getButton() == MouseButton.SECONDARY, true));
+        content.apply(struc -> cm.installOnRequest(struc));
 
         content.applyStructure(s -> {
             setupBorderScroll(s.getScrollPane());
@@ -281,7 +281,7 @@ public class StoreEntryListComp extends SimpleRegionBuilder {
                         StoreCreationMenu.addButtons(menu.getItems(), false);
                         return menu;
                     });
-                    cm.installOnMouseClick(s, mouseEvent -> mouseEvent.getButton() == MouseButton.SECONDARY, true);
+                    cm.installOnRequest(s);
                 }),
                 Bindings.and(
                         Bindings.not(Bindings.isEmpty(

@@ -18,12 +18,14 @@ import javafx.beans.property.*;
 import javafx.beans.value.ChangeListener;
 import javafx.beans.value.ObservableStringValue;
 import javafx.css.PseudoClass;
+import javafx.event.EventHandler;
 import javafx.geometry.Pos;
 import javafx.geometry.Side;
 import javafx.scene.AccessibleRole;
 import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -150,7 +152,20 @@ class BrowserFileListNameCell extends TableCell<BrowserEntry, String> {
                 event.consume();
             }
         });
-        return List.of(right, space);
+        var menuKey = InputHelper.onMenuKey(tableView, true, event -> {
+            if (fileList.getEditing().getValue() != null) {
+                return;
+            }
+
+            var selected = fileList.getSelection();
+            if (selected.size() > 0 && selected.getLast() == getTableRow().getItem()) {
+                if (!ContextMenuWrapper.hideAll()) {
+                    contextMenu.show(textDisplay, Side.RIGHT);
+                }
+                event.consume();
+            }
+        });
+        return List.of(right, space, menuKey);
     }
 
     private void setupRename(BrowserFileListModel fileList, TextField textField) {

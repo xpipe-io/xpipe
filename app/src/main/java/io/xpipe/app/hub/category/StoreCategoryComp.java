@@ -109,7 +109,7 @@ public class StoreCategoryComp extends SimpleRegionBuilder {
                 })
                 .disable(Bindings.isEmpty(category.getChildren().getList()))
                 .style("expand-button")
-                .describe(d -> d.nameKey("expand")
+                .describe(d -> d.expandName(category.getExpanded())
                         .shortcut(new KeyCodeCombination(KeyCode.SPACE))
                         .showTooltips(false));
 
@@ -212,7 +212,7 @@ public class StoreCategoryComp extends SimpleRegionBuilder {
         });
 
         h.apply(struc -> {
-            contextMenu.installOnMouseClick(struc, mouseEvent -> mouseEvent.getButton() == MouseButton.SECONDARY, true);
+            contextMenu.installOnRequest(struc);
         });
         h.apply(struc -> {
             struc.addEventHandler(KeyEvent.KEY_PRESSED, event -> {

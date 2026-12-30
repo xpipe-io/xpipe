@@ -142,7 +142,7 @@ public abstract class StoreEntryComp extends SimpleRegionBuilder {
         r.setMaxWidth(10000);
         r.setFocusTraversable(true);
         RegionDescriptor.builder()
-                .name(getWrapper().getShownName())
+                .name(createAccessibleName())
                 .description(getWrapper().getShownDescription())
                 .showTooltips(false)
                 .build()
@@ -169,7 +169,7 @@ public abstract class StoreEntryComp extends SimpleRegionBuilder {
             mouseEvent.consume();
         });
 
-        contextMenu.installOnMouseClick(r, mouseEvent -> mouseEvent.getButton() == MouseButton.SECONDARY, true);
+        contextMenu.installOnRequest(r);
 
         if (OsType.ofLocal() != OsType.WINDOWS) {
             AppFontSizes.base(r);
@@ -180,6 +180,25 @@ public abstract class StoreEntryComp extends SimpleRegionBuilder {
     }
 
     protected abstract Region createContent();
+
+    private ObservableValue<String> createAccessibleName() {
+        var w = getWrapper();
+        return Bindings.createStringBinding(
+                () -> {
+                    var name = w.getShownName().getValue();
+                    var validity = w.getValidity().getValue();
+                    var stateKey = w.getEffectiveBusy().get()
+                            ? "loading"
+                            : validity == DataStoreEntry.Validity.LOAD_FAILED
+                                    ? "failedToLoad"
+                                    : validity == DataStoreEntry.Validity.INCOMPLETE ? "incomplete" : null;
+                    return stateKey != null ? name + ", " + AppI18n.get(stateKey) : name;
+                },
+                w.getShownName(),
+                w.getValidity(),
+                w.getEffectiveBusy(),
+                AppI18n.activeLanguage());
+    }
 
     protected void applyState(Node node) {
         Listeners.subscribeWeak(node, getWrapper().getValidity(), (n, val) -> {
