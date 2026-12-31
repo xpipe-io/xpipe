@@ -57,13 +57,19 @@ public class RemoteDesktopDockView implements WindowDockListener {
         }
     }
 
+    // The request arrives with a delay, and would take the focus back if the user has switched windows since
     public synchronized void focus() {
-        if (selected != null && selected.isExternal()) {
+        var p = parent.get();
+        if (selected != null && selected.isExternal() && p != null && p.isForeground()) {
             selected.getProcess().focus();
         }
     }
 
     public synchronized void select(RemoteDesktopDockEntry p) {
+        select(p, true);
+    }
+
+    private synchronized void select(RemoteDesktopDockEntry p, boolean activate) {
         if (p != null && !entries.contains(p)) {
             return;
         }
@@ -76,16 +82,16 @@ public class RemoteDesktopDockView implements WindowDockListener {
         var previous = selected;
         selected = p;
         if (p != null) {
-            show(p);
+            show(p, activate);
         }
         if (previous != null) {
             hide(previous);
         }
     }
 
-    private synchronized void show(RemoteDesktopDockEntry e) {
+    private synchronized void show(RemoteDesktopDockEntry e, boolean activate) {
         var p = parent.get();
-        if (p != null) {
+        if (p != null && activate) {
             p.moveToFront();
         }
 
@@ -93,7 +99,7 @@ public class RemoteDesktopDockView implements WindowDockListener {
             return;
         }
 
-        if (p != null) {
+        if (p != null && activate) {
             p.activate();
         }
 
@@ -103,7 +109,9 @@ public class RemoteDesktopDockView implements WindowDockListener {
         controllable.removeIcon();
         controllable.own(parent.get());
         controllable.removeStyle(true);
-        controllable.focus();
+        if (activate || (p != null && p.isForeground())) {
+            controllable.focus();
+        }
         updatePositions();
     }
 
@@ -133,7 +141,8 @@ public class RemoteDesktopDockView implements WindowDockListener {
         if (e.equals(selected)) {
             var index = entries.indexOf(e);
             var fallback = index == 0 ? (entries.size() > 1 ? entries.get(1) : null) : entries.get(index - 1);
-            select(fallback);
+            // A session can also end on its own while the user works in another window or the dock is minimized
+            select(fallback, false);
         }
         entries.remove(e);
     }
@@ -157,7 +166,7 @@ public class RemoteDesktopDockView implements WindowDockListener {
 
     public synchronized void onWindowShow() {
         if (selected != null) {
-            show(selected);
+            show(selected, true);
         }
     }
 

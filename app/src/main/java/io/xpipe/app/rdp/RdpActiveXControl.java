@@ -127,6 +127,8 @@ final class RdpActiveXControl {
             // Scale the existing desktop until the server has applied a resolution update, otherwise there are
             // scrollbars. A spanned desktop already has the size of the window
             advanced.put("SmartSizing", !multimon);
+            // Otherwise the control takes the focus from any window of the application once it has connected
+            advanced.put("GrabFocusOnConnect", false);
 
             RdpActiveXOptions.apply(
                     s.getOptions(),

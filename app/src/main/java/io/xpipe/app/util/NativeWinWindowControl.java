@@ -231,6 +231,10 @@ public class NativeWinWindowControl {
         User32.INSTANCE.SetForegroundWindow(windowHandle);
     }
 
+    public boolean isForeground() {
+        return windowHandle.equals(User32.INSTANCE.GetForegroundWindow());
+    }
+
     public boolean setWindowBackdrop(DwmSystemBackDropType backdrop) {
         var r = Dwm.INSTANCE.DwmSetWindowAttribute(
                 windowHandle,

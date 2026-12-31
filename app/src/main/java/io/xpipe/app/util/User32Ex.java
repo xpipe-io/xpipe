@@ -34,4 +34,8 @@ public interface User32Ex extends W32APIOptions {
     int GetDpiForWindow(WinDef.HWND hWnd);
 
     boolean AdjustWindowRectExForDpi(WinDef.RECT rect, int style, boolean menu, int exStyle, int dpi);
+
+    WinDef.HWND GetFocus();
+
+    boolean IsChild(WinDef.HWND parent, WinDef.HWND hWnd);
 }

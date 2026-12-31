@@ -89,6 +89,7 @@ public final class RdpActiveXHost {
     private RdpActiveXControl control;
     private RdpActiveXSession session;
     private boolean redrawPending;
+    private boolean closing;
 
     private RdpActiveXHost(Path library, RdpActiveXStandaloneWindow standalone, int width, int height, int scale) {
         this.library = library;
@@ -172,10 +173,45 @@ public final class RdpActiveXHost {
 
     public void focus() {
         post(() -> {
-            if (!isControlFullScreen()) {
+            // A container that is not docked yet is a hidden top level window, which would take the foreground
+            if (!isControlFullScreen() && (standalone != null || isDocked())) {
                 User32.INSTANCE.SetFocus(axWindow);
             }
         });
+    }
+
+    private boolean isDocked() {
+        return (User32.INSTANCE.GetWindowLong(window, User32.GWL_STYLE) & WinUser.WS_CHILD) != 0;
+    }
+
+    // Otherwise the keyboard hook of the control stays installed and swallows all key input of the application
+    private void releaseFocus() {
+        var target = isDocked() ? User32.INSTANCE.GetAncestor(window, WinUser.GA_PARENT) : dockParent;
+        var focus = User32Ex.INSTANCE.GetFocus();
+        if (target == null || focus == null) {
+            return;
+        }
+
+        if (focus.equals(window)
+                || User32Ex.INSTANCE.IsChild(window, focus)
+                || isDetachedInputWindow(focus)
+                || isFullScreenWindow(User32.INSTANCE.GetAncestor(focus, WinUser.GA_ROOT))) {
+            User32.INSTANCE.SetFocus(target);
+        }
+    }
+
+    // In full screen, the session of a docked container is in a top level window of the control on this thread
+    private static boolean isFullScreenWindow(WinDef.HWND root) {
+        return root != null
+                && User32.INSTANCE.GetWindowThreadProcessId(root, null) == Kernel32.INSTANCE.GetCurrentThreadId();
+    }
+
+    // The control moves its input window to the desktop window when the server disconnects, where it keeps the focus
+    private static boolean isDetachedInputWindow(WinDef.HWND hwnd) {
+        return (User32.INSTANCE.GetWindowLong(hwnd, User32.GWL_STYLE) & WinUser.WS_CHILD) != 0
+                && User32.INSTANCE
+                        .GetDesktopWindow()
+                        .equals(User32.INSTANCE.GetAncestor(hwnd, WinUser.GA_PARENT));
     }
 
     // The session is shown in the full screen window of the control then. Focusing the container would activate the
@@ -505,7 +541,8 @@ public final class RdpActiveXHost {
                     }
                 }
                 case WM_SETFOCUS -> {
-                    if (!host.isControlFullScreen()) {
+                    // The focus passes through this window when the focused control is destroyed
+                    if (!host.closing && !host.isControlFullScreen()) {
                         User32.INSTANCE.SetFocus(host.axWindow);
                     }
                     return new WinDef.LRESULT(0);
@@ -515,11 +552,14 @@ public final class RdpActiveXHost {
                     return new WinDef.LRESULT(0);
                 }
                 case WinUser.WM_CLOSE -> {
+                    host.closing = true;
                     host.disconnect();
+                    host.releaseFocus();
                     User32.INSTANCE.DestroyWindow(hwnd);
                     return new WinDef.LRESULT(0);
                 }
                 case WinUser.WM_DESTROY -> {
+                    host.closing = true;
                     if (host.standalone != null) {
                         host.standalone.saveState();
                     }
