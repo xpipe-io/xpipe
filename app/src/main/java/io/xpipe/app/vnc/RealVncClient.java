@@ -83,6 +83,16 @@ public abstract class RealVncClient implements ExternalVncClient {
     public static class Linux extends RealVncClient implements ExternalApplicationType.PathApplication {
 
         @Override
+        public boolean isAvailable() {
+            try {
+                return LinuxVncViewers.findRealVnc().isPresent();
+            } catch (Exception e) {
+                ErrorEventFactory.fromThrowable(e).omit().handle();
+                return false;
+            }
+        }
+
+        @Override
         public String getExecutable() {
             return "vncviewer";
         }

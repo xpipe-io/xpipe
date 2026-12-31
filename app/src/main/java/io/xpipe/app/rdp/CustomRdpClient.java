@@ -38,10 +38,20 @@ public class CustomRdpClient implements ExternalApplicationType, ExternalRdpClie
     String command;
 
     @Override
-    public void launch(RdpLaunchConfig configuration) throws Exception {
+    public void checkAvailable() throws Exception {
+        checkCommandSpecified();
+        ExternalApplicationHelper.checkExecutable(command);
+    }
+
+    private void checkCommandSpecified() {
         if (command == null || command.isBlank()) {
             throw ErrorEventFactory.expected(new IllegalStateException("No custom RDP command specified"));
         }
+    }
+
+    @Override
+    public void launch(RdpLaunchConfig configuration) throws Exception {
+        checkCommandSpecified();
 
         var format = command.toLowerCase(Locale.ROOT).contains("$file") ? command : command + " $FILE";
         ExternalApplicationHelper.startAsync(ExternalApplicationHelper.replaceVariableArgument(

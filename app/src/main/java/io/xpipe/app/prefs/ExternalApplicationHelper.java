@@ -5,6 +5,7 @@ import io.xpipe.app.issue.TrackEvent;
 import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.process.ExecutableLookup;
 import io.xpipe.app.process.LocalShell;
+import io.xpipe.app.process.ShellControl;
 import io.xpipe.app.util.FilePath;
 import io.xpipe.app.util.OsType;
 
@@ -36,24 +37,14 @@ public class ExternalApplicationHelper {
             return;
         }
 
-        var split = Arrays.asList(raw.split("\\s+"));
-
-        String exec;
-        String args;
-        // The executable can be quoted with either double or single quotes
-        if (raw.startsWith("\"") || raw.startsWith("'")) {
-            var quote = raw.charAt(0);
-            var end = raw.indexOf(quote, 1);
-            if (end == -1) {
-                return;
-            }
-            exec = raw.substring(1, end);
-            args = raw.substring(end + 1).strip();
-        } else {
-            exec = split.getFirst();
-            // Keep the original spacing, as it might be part of quoted arguments
-            args = raw.substring(exec.length()).strip();
+        var exec = parseExecutable(raw);
+        if (exec == null) {
+            return;
         }
+
+        var quoted = raw.startsWith("\"") || raw.startsWith("'");
+        // Keep the original spacing, as it might be part of quoted arguments
+        var args = raw.substring(exec.length() + (quoted ? 2 : 0)).strip();
 
         // On Windows, the arguments are passed as-is to the program, which only understands double quotes
         if (OsType.ofLocal() == OsType.WINDOWS) {
@@ -61,6 +52,38 @@ public class ExternalApplicationHelper {
         }
 
         startAsync(CommandBuilder.of().addFile(exec).addIf(!args.isEmpty(), args));
+    }
+
+    private static String parseExecutable(String raw) {
+        // The executable can be quoted with either double or single quotes
+        if (raw.startsWith("\"") || raw.startsWith("'")) {
+            var end = raw.indexOf(raw.charAt(0), 1);
+            return end != -1 ? raw.substring(1, end) : null;
+        }
+
+        return raw.split("\\s+")[0];
+    }
+
+    public static void checkExecutable(String raw) throws Exception {
+        var exec = parseExecutable(raw.strip());
+        if (exec == null || exec.isBlank()) {
+            throw ErrorEventFactory.expected(new IllegalArgumentException("Invalid command: " + raw));
+        }
+
+        try (var sc = LocalShell.getShell().start()) {
+            checkExecutable(sc, exec);
+        }
+    }
+
+    private static void checkExecutable(ShellControl sc, String exec) throws Exception {
+        var execFile = FilePath.of(exec);
+        if (execFile.isAbsolute()) {
+            if (!sc.view().fileExists(execFile)) {
+                throw ErrorEventFactory.expected(new IOException("Executable " + execFile + " does not exist"));
+            }
+        } else {
+            ExecutableLookup.isInPathOrThrow(sc, exec);
+        }
     }
 
     private static final Pattern SINGLE_QUOTED_ARGUMENT = Pattern.compile("'((?:[^']|'')*)'");
@@ -84,14 +107,7 @@ public class ExternalApplicationHelper {
             // Some commands might be joined together without splitting into multiple elements
             // e.g. user-provided commands
             if (!exec.contains(" ")) {
-                var execFile = FilePath.of(exec);
-                if (execFile.isAbsolute()) {
-                    if (!sc.view().fileExists(execFile)) {
-                        throw ErrorEventFactory.expected(new IOException("Executable " + execFile + " does not exist"));
-                    }
-                } else {
-                    ExecutableLookup.isInPathOrThrow(sc, exec);
-                }
+                checkExecutable(sc, exec);
             }
 
             var cmd = sc.getShellDialect().launchAsync(b, true);

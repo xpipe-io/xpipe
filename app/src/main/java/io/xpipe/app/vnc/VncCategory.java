@@ -2,6 +2,7 @@ package io.xpipe.app.vnc;
 
 import io.xpipe.app.comp.BaseRegionBuilder;
 import io.xpipe.app.comp.base.ButtonComp;
+import io.xpipe.app.comp.base.TestButtonComp;
 import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.platform.LabelGraphic;
 import io.xpipe.app.platform.OptionsBuilder;
@@ -49,7 +50,10 @@ public class VncCategory extends AppPrefsCategory {
                     var hbox = new HBox(entryComboBox, websiteLinkButton.build());
                     HBox.setHgrow(entryComboBox, Priority.ALWAYS);
                     hbox.setSpacing(10);
-                    return PrefsCapabilitiesComp.withPaneBelow(hbox, prefs.vncClient);
+                    var vbox = PrefsCapabilitiesComp.withPaneBelow(hbox, prefs.vncClient);
+                    vbox.getChildren()
+                            .add(TestButtonComp.ofAvailability(prefs.vncClient).build());
+                    return vbox;
                 })
                 .build();
         var choice = choiceBuilder.build().buildComp().maxWidth(600);

@@ -97,6 +97,18 @@ public abstract class TigerVncClient implements ExternalVncClient {
     public static class Linux extends TigerVncClient implements ExternalApplicationType.LinuxApplication {
 
         @Override
+        public boolean isAvailable() {
+            try {
+                if (LinuxVncViewers.findTigerVnc().isPresent()) {
+                    return true;
+                }
+            } catch (Exception e) {
+                ErrorEventFactory.fromThrowable(e).omit().handle();
+            }
+            return LinuxApplication.super.isAvailable();
+        }
+
+        @Override
         public void launch(VncLaunchConfig configuration) throws Exception {
             var builder = createBuilder(configuration);
             addCredentialsEnvironment(builder, configuration);

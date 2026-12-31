@@ -2,6 +2,7 @@ package io.xpipe.app.prefs;
 
 import io.xpipe.app.comp.BaseRegionBuilder;
 import io.xpipe.app.comp.base.ButtonComp;
+import io.xpipe.app.comp.base.TestButtonComp;
 import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.platform.LabelGraphic;
 import io.xpipe.app.platform.OptionsBuilder;
@@ -40,7 +41,10 @@ public class RdpCategory extends AppPrefsCategory {
                     hbox.setMaxWidth(600);
                     HBox.setHgrow(entryComboBox, Priority.ALWAYS);
                     hbox.setSpacing(10);
-                    return PrefsCapabilitiesComp.withPaneBelow(hbox, prefs.rdpClientType);
+                    var vbox = PrefsCapabilitiesComp.withPaneBelow(hbox, prefs.rdpClientType);
+                    vbox.getChildren()
+                            .add(TestButtonComp.ofAvailability(prefs.rdpClientType).build());
+                    return vbox;
                 })
                 .build();
 

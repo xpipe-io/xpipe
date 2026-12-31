@@ -37,10 +37,20 @@ public class CustomVncClient implements ExternalVncClient {
     }
 
     @Override
-    public void launch(VncLaunchConfig configuration) throws Exception {
+    public void checkAvailable() throws Exception {
+        checkCommandSpecified();
+        ExternalApplicationHelper.checkExecutable(command);
+    }
+
+    private void checkCommandSpecified() {
         if (command == null || command.isBlank()) {
             throw ErrorEventFactory.expected(new IllegalStateException("No custom VNC command specified"));
         }
+    }
+
+    @Override
+    public void launch(VncLaunchConfig configuration) throws Exception {
+        checkCommandSpecified();
 
         var address = configuration.getBracketedHost() + ":" + configuration.getPort();
         var format = command.toLowerCase(Locale.ROOT).contains("$address") ? command : command + " $ADDRESS";

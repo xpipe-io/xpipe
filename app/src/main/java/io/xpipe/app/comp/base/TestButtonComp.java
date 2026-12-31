@@ -4,6 +4,9 @@ import io.xpipe.app.comp.RegionBuilder;
 import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.platform.LabelGraphic;
+import io.xpipe.app.platform.Listeners;
+import io.xpipe.app.platform.PlatformThread;
+import io.xpipe.app.prefs.PrefsValue;
 import io.xpipe.app.util.FailableSupplier;
 import io.xpipe.app.util.ThreadHelper;
 
@@ -18,6 +21,7 @@ import atlantafx.base.theme.Styles;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 @Getter
@@ -34,15 +38,39 @@ public class TestButtonComp extends RegionBuilder<Button> {
         this.run = run;
     }
 
+    public static TestButtonComp ofAvailability(ObservableValue<? extends PrefsValue> value) {
+        var comp = new TestButtonComp(() -> {
+            var v = value.getValue();
+            if (v == null) {
+                return false;
+            }
+
+            v.checkAvailable();
+            return true;
+        });
+        // The shown result only applies to the tested value
+        comp.apply(button -> Listeners.listenWeak(
+                button,
+                value,
+                (b, ignored) -> PlatformThread.runLaterIfNeeded(
+                        () -> b.getStyleClass().removeAll(Styles.SUCCESS, Styles.DANGER))));
+        return comp;
+    }
+
     @Override
     public Button createSimple() {
         AtomicReference<Region> button = new AtomicReference<>();
+        // Disabling the button instead would move the focus to another node
+        var busy = new AtomicBoolean();
         var testButton = new ButtonComp(name, graphic, () -> {
+            if (!busy.compareAndSet(false, true)) {
+                return;
+            }
+
             ThreadHelper.runAsync(() -> {
                 Platform.runLater(() -> {
                     button.get().getStyleClass().removeAll(Styles.SUCCESS, Styles.DANGER, Styles.ACCENT);
                     button.get().getStyleClass().add(Styles.ACCENT);
-                    button.get().setDisable(true);
                 });
                 try {
                     boolean r;
@@ -50,7 +78,7 @@ public class TestButtonComp extends RegionBuilder<Button> {
                         r = run.get();
                     } finally {
                         Platform.runLater(() -> {
-                            button.get().setDisable(false);
+                            busy.set(false);
                             button.get().getStyleClass().removeAll(Styles.SUCCESS, Styles.DANGER, Styles.ACCENT);
                         });
                     }
