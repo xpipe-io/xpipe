@@ -5,6 +5,7 @@ import io.xpipe.app.browser.action.BrowserActionProvider;
 import io.xpipe.app.browser.file.BrowserEntry;
 import io.xpipe.app.browser.file.BrowserFileSystemTabModel;
 import io.xpipe.app.process.CommandBuilder;
+import io.xpipe.app.process.ProcessOutputException;
 import io.xpipe.app.process.ShellControl;
 import io.xpipe.app.process.ShellDialects;
 import io.xpipe.app.util.FilePath;
@@ -33,36 +34,51 @@ public class UnzipActionProvider implements BrowserActionProvider {
         @Override
         public void executeImpl() throws Exception {
             var sc = model.getFileSystem().getShell().orElseThrow();
-            if (sc.getOsType() == OsType.WINDOWS) {
-                sc.enforceDialect(ShellDialects.POWERSHELL, p -> {
+            try {
+                if (sc.getOsType() == OsType.WINDOWS) {
+                    sc.enforceDialect(ShellDialects.POWERSHELL, p -> {
+                        for (BrowserEntry entry : getEntries()) {
+                            runPowershellCommand(p, model, entry);
+                        }
+                        return null;
+                    });
+                } else {
                     for (BrowserEntry entry : getEntries()) {
-                        runPowershellCommand(p, model, entry);
-                    }
-                    return null;
-                });
-            } else {
-                for (BrowserEntry entry : getEntries()) {
-                    var command = CommandBuilder.of()
-                            .add("unzip", "-o")
-                            .addFile(entry.getRawFileEntry().getPath());
-                    if (toDirectory) {
-                        command.add("-d")
-                                .addFile(getTarget(entry.getRawFileEntry().getPath()));
-                    }
-                    try (var cc = sc.command(command)
-                            .withWorkingDirectory(
-                                    model.getTargetDirectoryPath(getEntries().getFirst()))
-                            .start()) {
-                        cc.discardOrThrow();
+                        runUnzipCommand(sc, model, entry);
                     }
                 }
+            } finally {
+                // Some files might have been extracted before a failure
+                model.refreshSync();
             }
-            model.refreshSync();
         }
 
         @Override
         public boolean isMutation() {
             return true;
+        }
+
+        private void runUnzipCommand(ShellControl sc, BrowserFileSystemTabModel model, BrowserEntry entry)
+                throws Exception {
+            var command = CommandBuilder.of()
+                    .add("unzip", "-o")
+                    .addFile(entry.getRawFileEntry().getPath());
+            if (toDirectory) {
+                command.add("-d").addFile(getTarget(entry.getRawFileEntry().getPath()));
+            }
+            try {
+                sc.command(command)
+                        .withWorkingDirectory(
+                                model.getTargetDirectoryPath(getEntries().getFirst()))
+                        .execute();
+            } catch (ProcessOutputException ex) {
+                // Info-ZIP exits with 1 if there were only warnings, but BusyBox does the same for actual errors
+                var onlyWarnings = ex.getExitCode() == 1
+                        && ex.getOutput().lines().anyMatch(s -> s.startsWith("warning"));
+                if (!onlyWarnings) {
+                    throw ex;
+                }
+            }
         }
 
         private void runPowershellCommand(ShellControl sc, BrowserFileSystemTabModel model, BrowserEntry entry)
