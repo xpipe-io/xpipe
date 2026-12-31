@@ -188,6 +188,11 @@ public class ErrorEventFactory {
             b.expected();
         }
 
+        // Only happens with modified or mixed class files, not with a proper build
+        if (ErrorEvent.getThrowableChain(t).stream().anyMatch(e -> e instanceof AbstractMethodError)) {
+            b.expected();
+        }
+
         return b;
     }
 }

@@ -6,6 +6,7 @@ import io.xpipe.app.issue.TrackEvent;
 import com.sun.jna.NativeLibrary;
 import com.sun.jna.Pointer;
 import com.sun.jna.platform.win32.*;
+import com.sun.jna.platform.win32.COM.COMInvokeException;
 import com.sun.jna.platform.win32.COM.Dispatch;
 import com.sun.jna.platform.win32.COM.IDispatch;
 import com.sun.jna.ptr.PointerByReference;
@@ -83,7 +84,18 @@ final class RdpActiveXControl {
     // The window settings are only set for a standalone window
     void connect(RdpActiveXConnectionSettings s, int width, int height, int scale, RdpActiveXWindowSettings window) {
         var multimon = window != null && window.isMultimon();
-        dispatch.put("Server", s.getHost());
+        try {
+            dispatch.put("Server", s.getHost());
+        } catch (COMInvokeException e) {
+            // E_INVALIDARG
+            if (e.getScode() != null && e.getScode() == 0x80070057) {
+                throw ErrorEventFactory.expected(new IllegalArgumentException(
+                        "Invalid RDP host \"" + s.getHost()
+                                + "\". It must be a host name or IP address without a port, as the port is configured separately",
+                        e));
+            }
+            throw e;
+        }
         if (s.getUsername() != null) {
             dispatch.put("UserName", s.getUsername());
         }

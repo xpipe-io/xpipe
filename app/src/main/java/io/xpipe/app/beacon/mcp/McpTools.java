@@ -146,7 +146,11 @@ public final class McpTools {
                     continue;
                 }
 
-                var info = StoreViewState.get().getEntryWrapper(e).getShownInformation().getValue();
+                // New entries only get their wrapper later on the platform thread
+                var info = StoreViewState.get()
+                        .getEntryWrapperIfPresent(e)
+                        .map(w -> w.getShownInformation().getValue())
+                        .orElse(null);
                 var map = new LinkedHashMap<String, Object>();
                 map.put("name", e.getName());
                 map.put("id", e.getUuid().toString());
