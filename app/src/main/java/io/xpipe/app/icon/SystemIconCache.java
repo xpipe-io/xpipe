@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.security.MessageDigest;
 import java.util.*;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import javax.imageio.ImageIO;
 
@@ -244,7 +245,21 @@ public class SystemIconCache {
         }
     }
 
+    private static boolean hasStrayPathData(Path path) throws IOException {
+        // Character references can be whitespace, so they are not treated as stray data
+        var content = Files.readString(path, StandardCharsets.ISO_8859_1);
+        return Pattern.compile("\\s(?:d|path)\\s*=\\s*(?:\"[^\"]*?[zZ][\\s,]*+[^a-zA-Z\\s,&\"]"
+                        + "|'[^']*?[zZ][\\s,]*+[^a-zA-Z\\s,&'])")
+                .matcher(content)
+                .find();
+    }
+
     private static BufferedImage rasterize(Path path, int px) throws IOException {
+        // jsvg loops until the heap is full if a closed path is followed by anything other than a command
+        if (hasStrayPathData(path)) {
+            return null;
+        }
+
         SVGLoader loader = new SVGLoader();
         URL svgUrl = path.toUri().toURL();
         SVGDocument svgDocument = loader.load(svgUrl);

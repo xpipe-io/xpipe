@@ -6,6 +6,7 @@ import io.xpipe.app.core.AppI18n;
 import io.xpipe.app.core.AppImages;
 import io.xpipe.app.icon.SystemIcon;
 import io.xpipe.app.icon.SystemIconManager;
+import io.xpipe.app.platform.GlobalBooleanProperty;
 import io.xpipe.app.platform.LabelGraphic;
 import io.xpipe.app.platform.PlatformThread;
 import io.xpipe.app.util.BooleanScope;
@@ -40,7 +41,7 @@ public class StoreIconChoiceComp extends ModalOverlayContentComp {
     private final String defaultIcon;
 
     @Getter
-    private final BooleanProperty busy = new SimpleBooleanProperty();
+    private final BooleanProperty busy = new GlobalBooleanProperty();
 
     public StoreIconChoiceComp(
             Property<SystemIcon> selected,
