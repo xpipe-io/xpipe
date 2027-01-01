@@ -273,7 +273,12 @@ public class RemoteDesktopWindow {
             var before = model.getEntries();
             var index = before.indexOf(toRestart);
             close(toRestart, false);
-            toRestart.getEntry().getProvider().launch(toRestart.getEntry()).run();
+            try {
+                toRestart.getEntry().getProvider().launch(toRestart.getEntry()).run();
+            } finally {
+                // The launch can fail, be cancelled, or open the session outside of the dock
+                closeIfEmpty();
+            }
 
             // The new session is added at the end, so put it back where the old one was
             if (index != -1) {

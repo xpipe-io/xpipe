@@ -8,6 +8,8 @@ import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.value.ObservableValue;
+import javafx.scene.control.ComboBoxBase;
+import javafx.scene.control.TextInputControl;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCombination;
 import javafx.scene.layout.Region;
@@ -74,11 +76,24 @@ public class RegionDescriptor {
             Tooltip.install(r, tt);
         }
 
-        if (accessibleText != null) {
-            r.accessibleTextProperty().bind(PlatformThread.sync(accessibleText));
-        }
-        if (getDescription() != null) {
-            r.accessibleHelpProperty().bind(PlatformThread.sync(getDescription()));
+        // The accessible text would be reported instead of the value of these inputs
+        var nameAsHelp = accessibleText != null && (r instanceof TextInputControl || r instanceof ComboBoxBase<?>);
+        if (nameAsHelp) {
+            var help = Bindings.createStringBinding(
+                    () -> {
+                        var desc = getDescription() != null ? getDescription().getValue() : null;
+                        return desc != null ? accessibleText.getValue() + "\n\n" + desc : accessibleText.getValue();
+                    },
+                    accessibleText,
+                    getDescription() != null ? getDescription() : new ReadOnlyObjectWrapper<>());
+            r.accessibleHelpProperty().bind(PlatformThread.sync(help));
+        } else {
+            if (accessibleText != null) {
+                r.accessibleTextProperty().bind(PlatformThread.sync(accessibleText));
+            }
+            if (getDescription() != null) {
+                r.accessibleHelpProperty().bind(PlatformThread.sync(getDescription()));
+            }
         }
         if (getFocusTraversal() != null) {
             switch (getFocusTraversal()) {

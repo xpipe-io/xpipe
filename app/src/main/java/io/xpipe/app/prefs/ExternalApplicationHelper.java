@@ -25,7 +25,17 @@ public class ExternalApplicationHelper {
         // Legacy variables were not upper case
         return Pattern.compile("\"" + name + "\"|'" + name + "'|" + name, Pattern.CASE_INSENSITIVE)
                 .matcher(format)
-                .replaceAll(Matcher.quoteReplacement(substitute));
+                .replaceAll(m -> {
+                    // For cmd, single quotes inside of double quotes belong to the argument, e.g. a PowerShell command
+                    var keepQuotes = m.group().startsWith("'")
+                            && LocalShell.getDialect() == ShellDialects.CMD
+                            && isInsideDoubleQuotes(format, m.start());
+                    return Matcher.quoteReplacement(keepQuotes ? "'" + substitute + "'" : substitute);
+                });
+    }
+
+    private static boolean isInsideDoubleQuotes(String s, int index) {
+        return s.substring(0, index).chars().filter(c -> c == '"').count() % 2 == 1;
     }
 
     public static void startAsync(String raw) throws Exception {

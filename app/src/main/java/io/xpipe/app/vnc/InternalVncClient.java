@@ -5,6 +5,7 @@ import io.xpipe.app.storage.DataStorage;
 import io.xpipe.app.util.DocumentationLink;
 import io.xpipe.app.util.RemoteDesktopDockEntry;
 import io.xpipe.app.util.RemoteDesktopWindow;
+import io.xpipe.app.util.ThreadHelper;
 
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import lombok.Builder;
@@ -24,6 +25,8 @@ public class InternalVncClient implements ExternalVncClient {
         var ref = new AtomicReference<RemoteDesktopDockEntry>();
         var session = ProcModuleProvider.get().createVncSession(configuration.getEntry(), () -> {
             w.close(ref.get(), false);
+            // Async, as a failed mouse or key input reports the error on the platform thread
+            ThreadHelper.runAsync(w::closeIfEmpty);
         });
         ref.set(w.trackInternal(
                 DataStorage.get()
