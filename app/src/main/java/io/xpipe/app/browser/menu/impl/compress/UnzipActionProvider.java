@@ -97,16 +97,20 @@ public class UnzipActionProvider implements BrowserActionProvider {
 
         private void runPowershellCommand(ShellControl sc, BrowserFileSystemTabModel model, BrowserEntry entry)
                 throws Exception {
-            var command = CommandBuilder.of().add("Expand-Archive", "-Force");
+            var workingDirectory = model.getTargetDirectoryPath(getEntries().getFirst());
+            // Without a destination, a directory with the name of the archive would be created
+            var target = toDirectory ? getTarget(entry.getRawFileEntry().getPath()) : workingDirectory;
             if (toDirectory) {
-                var target = getTarget(entry.getRawFileEntry().getPath());
-                command.add("-DestinationPath").addCmdletFile(target);
+                // The destination is matched as a wildcard, which only works for an escaped path if it already exists
+                sc.view().mkdir(target);
             }
-            command.add("-LiteralPath").addCmdletFile(entry.getRawFileEntry().getPath());
-            sc.command(command)
-                    .withWorkingDirectory(
-                            model.getTargetDirectoryPath(getEntries().getFirst()))
-                    .execute();
+            var command = CommandBuilder.of()
+                    .add("Expand-Archive", "-Force", "-DestinationPath")
+                    .add(s -> "([WildcardPattern]::Escape("
+                            + s.getShellDialect().cmdletFileArgument(target) + "))")
+                    .add("-LiteralPath")
+                    .addCmdletFile(entry.getRawFileEntry().getPath());
+            sc.command(command).withWorkingDirectory(workingDirectory).execute();
         }
     }
 }

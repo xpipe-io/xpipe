@@ -38,9 +38,8 @@ public class CustomRdpClient implements ExternalApplicationType, ExternalRdpClie
     String command;
 
     @Override
-    public void checkAvailable() throws Exception {
+    public void checkAvailable() {
         checkCommandSpecified();
-        ExternalApplicationHelper.checkExecutable(command);
     }
 
     private void checkCommandSpecified() {

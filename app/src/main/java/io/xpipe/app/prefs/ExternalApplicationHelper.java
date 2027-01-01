@@ -51,8 +51,8 @@ public class ExternalApplicationHelper {
             args = convertSingleQuotedArguments(args);
         }
 
+        // Custom commands are not checked, as they can contain variables or omit the extension
         try (var sc = LocalShell.getShell().start()) {
-            checkExecutable(sc, exec);
             startAsync(sc, exec, CommandBuilder.of().addFile(exec).addIf(!args.isEmpty(), args));
         }
     }
@@ -65,17 +65,6 @@ public class ExternalApplicationHelper {
         }
 
         return raw.split("\\s+")[0];
-    }
-
-    public static void checkExecutable(String raw) throws Exception {
-        var exec = parseExecutable(raw.strip());
-        if (exec == null || exec.isBlank()) {
-            throw ErrorEventFactory.expected(new IllegalArgumentException("Invalid command: " + raw));
-        }
-
-        try (var sc = LocalShell.getShell().start()) {
-            checkExecutable(sc, exec);
-        }
     }
 
     private static void checkExecutable(ShellControl sc, String exec) throws Exception {

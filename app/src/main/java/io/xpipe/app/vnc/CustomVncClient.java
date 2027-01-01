@@ -37,9 +37,8 @@ public class CustomVncClient implements ExternalVncClient {
     }
 
     @Override
-    public void checkAvailable() throws Exception {
+    public void checkAvailable() {
         checkCommandSpecified();
-        ExternalApplicationHelper.checkExecutable(command);
     }
 
     private void checkCommandSpecified() {

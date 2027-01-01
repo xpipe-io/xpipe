@@ -9,6 +9,10 @@ import lombok.extern.jackson.Jacksonized;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
 
 @Builder
 @Jacksonized
@@ -49,5 +53,17 @@ public class ScreenSharingVncClient implements ExternalApplicationType.MacApplic
     @Override
     public String getApplicationName() {
         return "Screen Sharing";
+    }
+
+    @Override
+    public Optional<Path> findApp() throws Exception {
+        // The location depends on the macOS version
+        for (var dir : List.of("/System/Applications/Utilities", "/System/Library/CoreServices/Applications")) {
+            var app = Path.of(dir, getApplicationName() + ".app");
+            if (Files.exists(app)) {
+                return Optional.of(app);
+            }
+        }
+        return ExternalApplicationType.MacApplication.super.findApp();
     }
 }
