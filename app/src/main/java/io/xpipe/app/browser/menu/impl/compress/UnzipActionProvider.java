@@ -62,7 +62,7 @@ public class UnzipActionProvider implements BrowserActionProvider {
                 throws Exception {
             var command = CommandBuilder.of()
                     .add("unzip", "-o")
-                    .addFile(entry.getRawFileEntry().getPath());
+                    .addFile(getArchiveArgument(sc, entry.getRawFileEntry().getPath()));
             if (toDirectory) {
                 command.add("-d").addFile(getTarget(entry.getRawFileEntry().getPath()));
             }
@@ -81,6 +81,20 @@ public class UnzipActionProvider implements BrowserActionProvider {
             }
         }
 
+        // Info-ZIP matches the file name as a wildcard, but not its directory. Others like BusyBox take it literally
+        private FilePath getArchiveArgument(ShellControl sc, FilePath archive) throws Exception {
+            var name = archive.getFileName();
+            var escaped = name.replaceAll("[\\[*?]", "[$0]");
+            if (escaped.equals(name)) {
+                return archive;
+            }
+
+            var version = sc.command(CommandBuilder.of().add("unzip", "-v")).readStdoutIfPossible();
+            return version.isPresent() && version.get().contains("Info-ZIP")
+                    ? archive.getParent().join(escaped)
+                    : archive;
+        }
+
         private void runPowershellCommand(ShellControl sc, BrowserFileSystemTabModel model, BrowserEntry entry)
                 throws Exception {
             var command = CommandBuilder.of().add("Expand-Archive", "-Force");
@@ -88,7 +102,7 @@ public class UnzipActionProvider implements BrowserActionProvider {
                 var target = getTarget(entry.getRawFileEntry().getPath());
                 command.add("-DestinationPath").addCmdletFile(target);
             }
-            command.add("-Path").addCmdletFile(entry.getRawFileEntry().getPath());
+            command.add("-LiteralPath").addCmdletFile(entry.getRawFileEntry().getPath());
             sc.command(command)
                     .withWorkingDirectory(
                             model.getTargetDirectoryPath(getEntries().getFirst()))

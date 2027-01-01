@@ -51,7 +51,10 @@ public class ExternalApplicationHelper {
             args = convertSingleQuotedArguments(args);
         }
 
-        startAsync(CommandBuilder.of().addFile(exec).addIf(!args.isEmpty(), args));
+        try (var sc = LocalShell.getShell().start()) {
+            checkExecutable(sc, exec);
+            startAsync(sc, exec, CommandBuilder.of().addFile(exec).addIf(!args.isEmpty(), args));
+        }
     }
 
     private static String parseExecutable(String raw) {
@@ -78,7 +81,10 @@ public class ExternalApplicationHelper {
     private static void checkExecutable(ShellControl sc, String exec) throws Exception {
         var execFile = FilePath.of(exec);
         if (execFile.isAbsolute()) {
-            if (!sc.view().fileExists(execFile)) {
+            // Windows also starts programs without the extension
+            var exists = sc.view().fileExists(execFile)
+                    || (OsType.ofLocal() == OsType.WINDOWS && sc.view().fileExists(FilePath.of(exec + ".exe")));
+            if (!exists) {
                 throw ErrorEventFactory.expected(new IOException("Executable " + execFile + " does not exist"));
             }
         } else {
@@ -105,25 +111,28 @@ public class ExternalApplicationHelper {
             }
 
             // Some commands might be joined together without splitting into multiple elements
-            // e.g. user-provided commands
             if (!exec.contains(" ")) {
                 checkExecutable(sc, exec);
             }
 
-            var cmd = sc.getShellDialect().launchAsync(b, true);
-            if (b.isSensitive()) {
-                TrackEvent.withDebug("Executing local application")
-                        .tag("executable", exec)
-                        .handle();
-            } else {
-                TrackEvent.withDebug("Executing local application")
-                        .tag("command", b.buildFull(sc))
-                        .tag("adjusted", cmd.buildFull(sc))
-                        .handle();
-            }
-            try (var c = sc.command(cmd).start()) {
-                c.discardOrThrow();
-            }
+            startAsync(sc, exec, b);
+        }
+    }
+
+    private static void startAsync(ShellControl sc, String exec, CommandBuilder b) throws Exception {
+        var cmd = sc.getShellDialect().launchAsync(b, true);
+        if (b.isSensitive()) {
+            TrackEvent.withDebug("Executing local application")
+                    .tag("executable", exec)
+                    .handle();
+        } else {
+            TrackEvent.withDebug("Executing local application")
+                    .tag("command", b.buildFull(sc))
+                    .tag("adjusted", cmd.buildFull(sc))
+                    .handle();
+        }
+        try (var c = sc.command(cmd).start()) {
+            c.discardOrThrow();
         }
     }
 }
