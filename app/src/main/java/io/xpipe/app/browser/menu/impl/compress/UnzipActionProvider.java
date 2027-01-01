@@ -72,9 +72,13 @@ public class UnzipActionProvider implements BrowserActionProvider {
                                 model.getTargetDirectoryPath(getEntries().getFirst()))
                         .execute();
             } catch (ProcessOutputException ex) {
-                // Info-ZIP exits with 1 if there were only warnings, but BusyBox does the same for actual errors
+                // Info-ZIP exits with 1 for warnings, but also for skipped files. BusyBox does the same for actual errors
                 var onlyWarnings = ex.getExitCode() == 1
-                        && ex.getOutput().lines().anyMatch(s -> s.startsWith("warning"));
+                        && ex.getOutput()
+                                .lines()
+                                .anyMatch(s -> s.startsWith("warning")
+                                        || s.strip().startsWith("continuing with"))
+                        && ex.getOutput().lines().noneMatch(s -> s.strip().startsWith("skipping:"));
                 if (!onlyWarnings) {
                     throw ex;
                 }
@@ -83,15 +87,18 @@ public class UnzipActionProvider implements BrowserActionProvider {
 
         // Info-ZIP matches the file name as a wildcard, but not its directory. Others like BusyBox take it literally
         private FilePath getArchiveArgument(ShellControl sc, FilePath archive) throws Exception {
-            var name = archive.getFileName();
-            var escaped = name.replaceAll("[\\[*?]", "[$0]");
-            if (escaped.equals(name)) {
+            // FilePath also splits at backslashes, which can be part of the name here
+            var path = archive.toString();
+            var nameStart = path.lastIndexOf('/') + 1;
+            var name = path.substring(nameStart);
+            if (!name.matches(".*[\\[*?].*")) {
                 return archive;
             }
 
             var version = sc.command(CommandBuilder.of().add("unzip", "-v")).readStdoutIfPossible();
+            var escaped = name.replace("\\", "\\\\").replaceAll("[\\[*?]", "[$0]");
             return version.isPresent() && version.get().contains("Info-ZIP")
-                    ? archive.getParent().join(escaped)
+                    ? FilePath.of(path.substring(0, nameStart) + escaped)
                     : archive;
         }
 
@@ -104,12 +111,15 @@ public class UnzipActionProvider implements BrowserActionProvider {
                 // The destination is matched as a wildcard, which only works for an escaped path if it already exists
                 sc.view().mkdir(target);
             }
+            // Most errors are only reported as a failure with Stop, which would skip printing the exit code if not caught
             var command = CommandBuilder.of()
-                    .add("Expand-Archive", "-Force", "-DestinationPath")
+                    .add("try", "{", "Expand-Archive", "-Force", "-ErrorAction", "Stop", "-DestinationPath")
+                    // Windows PowerShell does not escape backticks itself
                     .add(s -> "([WildcardPattern]::Escape("
-                            + s.getShellDialect().cmdletFileArgument(target) + "))")
+                            + s.getShellDialect().cmdletFileArgument(target) + ".Replace('`','``')))")
                     .add("-LiteralPath")
-                    .addCmdletFile(entry.getRawFileEntry().getPath());
+                    .addCmdletFile(entry.getRawFileEntry().getPath())
+                    .add("}", "catch", "{$host.ui.WriteErrorLine($_);try {throw \"Extraction failed\"} catch {}}");
             sc.command(command).withWorkingDirectory(workingDirectory).execute();
         }
     }

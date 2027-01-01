@@ -199,6 +199,10 @@ public class SystemIconCache {
     private static ImageColorScheme rasterizeSizes(Path path, Path dir, String name, boolean dark) {
         TrackEvent.trace("Rasterizing image " + path.getFileName().toString());
         try {
+            if (isUnsupported(path)) {
+                return ImageColorScheme.TRANSPARENT;
+            }
+
             ImageColorScheme c = null;
             for (var size : sizes) {
                 var image = rasterize(path, size);
@@ -227,6 +231,10 @@ public class SystemIconCache {
 
     private static void rasterizeSizesInverted(Path path, Path dir, String name, boolean dark) throws IOException {
         try {
+            if (isUnsupported(path)) {
+                return;
+            }
+
             for (var size : sizes) {
                 var image = rasterize(path, size);
                 if (image == null) {
@@ -245,8 +253,9 @@ public class SystemIconCache {
         }
     }
 
-    private static boolean hasStrayPathData(Path path) throws IOException {
-        // Character references can be whitespace, so they are not treated as stray data
+    private static boolean isUnsupported(Path path) throws IOException {
+        // jsvg loops until the heap is full if a closed path is followed by anything other than a command
+        // Character references can be whitespace, so they are not matched
         var content = Files.readString(path, StandardCharsets.ISO_8859_1);
         return Pattern.compile("\\s(?:d|path)\\s*=\\s*(?:\"[^\"]*?[zZ][\\s,]*+[^a-zA-Z\\s,&\"]"
                         + "|'[^']*?[zZ][\\s,]*+[^a-zA-Z\\s,&'])")
@@ -255,11 +264,6 @@ public class SystemIconCache {
     }
 
     private static BufferedImage rasterize(Path path, int px) throws IOException {
-        // jsvg loops until the heap is full if a closed path is followed by anything other than a command
-        if (hasStrayPathData(path)) {
-            return null;
-        }
-
         SVGLoader loader = new SVGLoader();
         URL svgUrl = path.toUri().toURL();
         SVGDocument svgDocument = loader.load(svgUrl);

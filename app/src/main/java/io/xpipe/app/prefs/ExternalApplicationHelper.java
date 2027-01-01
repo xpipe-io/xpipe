@@ -6,6 +6,7 @@ import io.xpipe.app.process.CommandBuilder;
 import io.xpipe.app.process.ExecutableLookup;
 import io.xpipe.app.process.LocalShell;
 import io.xpipe.app.process.ShellControl;
+import io.xpipe.app.process.ShellDialects;
 import io.xpipe.app.util.FilePath;
 import io.xpipe.app.util.OsType;
 
@@ -18,13 +19,13 @@ import java.util.regex.Pattern;
 public class ExternalApplicationHelper {
 
     public static String replaceVariableArgument(String format, String variable, String value, boolean quoteLiteral) {
-        // Support for legacy variables that were not upper case
-        variable = variable.toUpperCase(Locale.ROOT);
-        format = format.replace("$" + variable.toLowerCase(Locale.ROOT), "$" + variable.toUpperCase(Locale.ROOT));
         var substitute = quoteLiteral ? LocalShell.getDialect().literalArgument(value) : value;
-        // Check if the variable is already quoted
-        var quotedFormatString = format.contains("\"$" + variable + "\"");
-        return format.replace(quotedFormatString ? ("\"$" + variable + "\"") : ("$" + variable), substitute);
+        // Also replaces existing quotes, as the shell would otherwise evaluate the value outside of them
+        var name = Pattern.quote("$" + variable);
+        // Legacy variables were not upper case
+        return Pattern.compile("\"" + name + "\"|'" + name + "'|" + name, Pattern.CASE_INSENSITIVE)
+                .matcher(format)
+                .replaceAll(Matcher.quoteReplacement(substitute));
     }
 
     public static void startAsync(String raw) throws Exception {
@@ -46,8 +47,8 @@ public class ExternalApplicationHelper {
         // Keep the original spacing, as it might be part of quoted arguments
         var args = raw.substring(exec.length() + (quoted ? 2 : 0)).strip();
 
-        // On Windows, the arguments are passed as-is to the program, which only understands double quotes
-        if (OsType.ofLocal() == OsType.WINDOWS) {
+        // Only cmd doesn't handle single quotes itself. PowerShell would evaluate expressions inside double quotes
+        if (LocalShell.getDialect() == ShellDialects.CMD) {
             args = convertSingleQuotedArguments(args);
         }
 
