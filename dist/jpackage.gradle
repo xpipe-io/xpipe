@@ -29,6 +29,37 @@ dependencies {
     }
 }
 
+def javafxJmodsDir = file("$projectDir/javafx/$platformName/$arch")
+tasks.register('downloadJavafxJmods', DefaultTask) {
+    doLast {
+        def versionFile = file("$javafxJmodsDir/version")
+        if (versionFile.exists() && versionFile.text.strip() == productionJavafxVersion) {
+            return
+        }
+
+        def assetName = "openjfx-${productionJavafxVersion}_${platformName}-${arch == 'x86_64' ? 'x64' : 'aarch64'}_bin-jmods.zip"
+        def archive = layout.buildDirectory.file('javafx.zip')
+        download.run {
+            src "https://github.com/xpipe-io/jfx-xpipe/releases/download/${productionJavafxVersion}/${assetName}".replace('+', '%2B')
+            dest archive
+            overwrite true
+        }
+
+        // This also deletes the version file, so an interrupted extraction is not seen as complete
+        delete(javafxJmodsDir)
+        copy {
+            from zipTree(archive)
+            include '**/*.jmod'
+            // Incubator modules are not used
+            exclude '**/jfx.incubator.*'
+            eachFile { path = name }
+            includeEmptyDirs = false
+            into javafxJmodsDir
+        }
+        versionFile.text = productionJavafxVersion
+    }
+}
+
 // Mac does not like a zero major version
 def macVersion = canonicalVersionString
 if (Integer.parseInt(macVersion.substring(0, 1)) == 0) {
@@ -62,7 +93,7 @@ jlink {
     if (customJavaFxJmodsPath != null) {
         addExtraModulePath(customJavaFxJmodsPath.toString())
     } else if (useBundledJavaFx && !bundledJdkJavaFx) {
-        addExtraModulePath(layout.projectDirectory.dir("javafx/${platformName}/${arch}").toString())
+        addExtraModulePath(javafxJmodsDir.toString())
     }
 
     if (useBundledJna) {
@@ -130,6 +161,9 @@ jlink {
 tasks.named('jlink').configure {
     dependsOn(configurations.runtimeClasspath)
     dependsOn(extLibrariesTasks)
+    if (customJavaFxJmodsPath == null && useBundledJavaFx && !bundledJdkJavaFx) {
+        dependsOn(downloadJavafxJmods)
+    }
 }
 
 // Newer jlink versions fail if multiple modules contain the same resource directory

@@ -17,8 +17,7 @@ out
 bin
 .DS_Store
 ComponentsGenerated.wxs
-!dist/javafx/**/lib
-!dist/javafx/**/bin
+dist/javafx/
 xcuserdata/
 *.dylib
 project.xcworkspace

@@ -424,7 +424,9 @@ project.ext {
     jpackageReleaseCliArguments = getCliJPackageReleaseJvmArgs()
 
     // JavaFX config
+    // Dev builds use the maven artifacts, production builds the jmods of the jfx-xpipe release with this version
     devJavafxVersion = '28-ea+12'
+    productionJavafxVersion = '28-xpipe+21'
     platformName = getPlatformName()
     useBundledJavaFx = fullVersion
     bundledJdkJavaFx = ModuleFinder.ofSystem().find("javafx.base").isPresent()
