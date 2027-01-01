@@ -18,6 +18,11 @@ public class ElevatedExecCallbackExchange extends BeaconInterface<ElevatedExecCa
     }
 
     @Override
+    public boolean acceptInShutdown() {
+        return true;
+    }
+
+    @Override
     public boolean requiresCompletedStartup() {
         return false;
     }

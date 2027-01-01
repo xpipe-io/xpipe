@@ -39,6 +39,12 @@ public class ElevatedExec {
             return secret;
         }
 
+        // This would show an UAC prompt while exiting
+        if (AppOperationMode.isInShutdown()) {
+            throw ErrorEventFactory.expected(
+                    new IllegalStateException("Elevated operations can't be started while XPipe is shutting down"));
+        }
+
         var bytes = new byte[32];
         new SecureRandom().nextBytes(bytes);
         secret = HexFormat.of().formatHex(bytes);
@@ -163,7 +169,8 @@ public class ElevatedExec {
     public static Optional<ElevatedExec> getNextElevatedExec() {
         // Return regularly so that the daemon can check whether its parent is still alive
         var deadline = Instant.now().plus(POLL_TIMEOUT);
-        while (!AppOperationMode.isInShutdown() && Instant.now().isBefore(deadline)) {
+        // Sessions are also stopped with elevated operations in shutdown, so always check at least once
+        do {
             Optional<ElevatedExec> e;
             synchronized (execs) {
                 e = execs.stream().filter(x -> x.isScheduled()).findFirst();
@@ -174,7 +181,7 @@ public class ElevatedExec {
             } else {
                 ThreadHelper.sleep(100);
             }
-        }
+        } while (!AppOperationMode.isInShutdown() && Instant.now().isBefore(deadline));
         return Optional.empty();
     }
 

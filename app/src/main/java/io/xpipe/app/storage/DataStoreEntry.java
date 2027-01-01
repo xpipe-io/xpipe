@@ -869,14 +869,13 @@ public class DataStoreEntry extends DataStorageElement {
         }
     }
 
-    public boolean finalizeEntryAsync() {
+    public Optional<Thread> finalizeEntryAsync() {
         if (getStore() instanceof ExpandedLifecycleStore) {
-            ThreadHelper.runAsync(() -> {
+            return Optional.of(ThreadHelper.runAsync(() -> {
                 finalizeEntry();
-            });
-            return true;
+            }));
         } else {
-            return false;
+            return Optional.empty();
         }
     }
 

@@ -17,6 +17,8 @@ import lombok.Setter;
 import lombok.SneakyThrows;
 
 import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -155,17 +157,18 @@ public abstract class DataStorage {
         return getStoreCategoryIfPresent(ALL_IDENTITIES_CATEGORY_UUID).orElseThrow();
     }
 
+    @SneakyThrows
     private void dispose() {
         save(true, true);
-        var finalizing = false;
+        var finalizing = new ArrayList<Thread>();
         for (DataStoreEntry entry : getStoreEntries()) {
-            // Prevent blocking of shutdown
-            if (entry.finalizeEntryAsync()) {
-                finalizing = true;
-            }
+            entry.finalizeEntryAsync().ifPresent(finalizing::add);
         }
-        if (finalizing) {
-            ThreadHelper.sleep(1000);
+
+        // Prevent blocking of shutdown
+        var deadline = Instant.now().plusSeconds(5);
+        for (Thread thread : finalizing) {
+            thread.join(Duration.between(Instant.now(), deadline));
         }
     }
 

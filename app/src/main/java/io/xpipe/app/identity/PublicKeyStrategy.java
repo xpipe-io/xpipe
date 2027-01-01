@@ -16,7 +16,7 @@ public interface PublicKeyStrategy {
     final class Fixed implements PublicKeyStrategy {
 
         public static Fixed of(String publicKey) {
-            return publicKey != null ? new Fixed(publicKey) : null;
+            return publicKey != null && !publicKey.isBlank() ? new Fixed(publicKey) : null;
         }
 
         private final String publicKey;

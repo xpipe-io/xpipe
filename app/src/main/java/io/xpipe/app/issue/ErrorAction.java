@@ -65,10 +65,10 @@ public interface ErrorAction {
 
         @Override
         public boolean handle(ErrorEvent event) {
+            // Check the property manually to also handle cases where AppProperties init fails
             if (!event.isReportable()
-                    || (AppProperties.get() != null
-                            && (AppProperties.get().isDevelopmentEnvironment()
-                                    || !AppProperties.get().isFullVersion()))
+                    || !Boolean.getBoolean("io.xpipe.app.fullVersion")
+                    || (AppProperties.get() != null && AppProperties.get().isDevelopmentEnvironment())
                     || (LicenseProvider.get() != null && !LicenseProvider.get().shouldReportError())) {
                 return true;
             }
