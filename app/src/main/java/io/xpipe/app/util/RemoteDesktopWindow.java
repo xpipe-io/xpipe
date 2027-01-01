@@ -57,9 +57,9 @@ public class RemoteDesktopWindow {
     private State state;
 
     @Getter
-    private Stage stage;
+    private volatile Stage stage;
 
-    private NativeWinWindowControl nativeWinWindowControl;
+    private volatile NativeWinWindowControl nativeWinWindowControl;
 
     @Getter
     private final RemoteDesktopDockView model;
@@ -101,17 +101,22 @@ public class RemoteDesktopWindow {
 
             ThreadHelper.runAsync(() -> {
                 AppCache.update("remoteDesktopWindowState", state);
-                model.onClose();
+                model.closeAll();
                 updateState();
-                closeIfNecessary();
+                closeIfEmpty();
             });
         });
 
-        stage.setOnHiding(event -> {
+        stage.setOnHidden(event -> {
             ThreadHelper.runAsync(() -> {
-                model.onClose();
+                synchronized (this) {
+                    // The window can already be shown again for a new session
+                    if (stage.isShowing()) {
+                        return;
+                    }
+                    model.closeAll();
+                }
                 updateState();
-                closeIfNecessary();
             });
             event.consume();
         });
@@ -128,11 +133,13 @@ public class RemoteDesktopWindow {
         AppThemeHandler.initThemeHandlers(stage);
 
         stage.outputScaleXProperty().addListener((observable, oldValue, newValue) -> {
-            for (var entry : model.getEntries()) {
-                if (entry.isExternal()) {
-                    entry.getProcess().updateScale(newValue.doubleValue());
+            ThreadHelper.runAsync(() -> {
+                for (var entry : model.getEntries()) {
+                    if (entry.isExternal()) {
+                        entry.getProcess().updateScale(getScreenScale());
+                    }
                 }
-            }
+            });
         });
 
         setupWindowListeners();
@@ -230,11 +237,29 @@ public class RemoteDesktopWindow {
         });
     }
 
+    public void detach() {
+        var entry = getSelected().getValue();
+        if (entry == null || !entry.isExternal()) {
+            return;
+        }
+
+        ThreadHelper.runFailableAsync(() -> {
+            // The dock window can only close afterwards, as that would destroy the session window with it
+            if (!entry.getProcess().detach()) {
+                return;
+            }
+
+            model.untrack(entry);
+            updateState();
+            closeIfEmpty();
+        });
+    }
+
     public void close(RemoteDesktopDockEntry entry, boolean closeWindowIfNeeded) {
         model.closeWindow(entry);
         if (closeWindowIfNeeded) {
             updateState();
-            closeIfNecessary();
+            closeIfEmpty();
         }
     }
 
@@ -266,8 +291,30 @@ public class RemoteDesktopWindow {
     public RemoteDesktopDockEntry trackInternal(
             String name, String icon, DataStoreColor color, DataStoreEntry e, RemoteDesktopDockContentEntry entry) {
         var toTrack = new RemoteDesktopDockEntry(name, icon, color, e, null, entry);
-        model.track(toTrack);
+        track(toTrack);
         return toTrack;
+    }
+
+    private void track(RemoteDesktopDockEntry entry) {
+        // This can take a while for an internal session, so it should not block other ones
+        if (!model.init(entry)) {
+            closeIfEmpty();
+            return;
+        }
+
+        synchronized (this) {
+            // The window can close while a session is connecting, e.g. when the last tab is closed or detached
+            if (!stage.isShowing()) {
+                try {
+                    show();
+                } catch (Throwable t) {
+                    // The session would stay connected without any way to close it
+                    model.closeSession(entry);
+                    throw t;
+                }
+            }
+            model.track(entry);
+        }
     }
 
     /**
@@ -276,7 +323,7 @@ public class RemoteDesktopWindow {
     public RemoteDesktopDockEntry trackNative(
             String name, String icon, DataStoreColor color, DataStoreEntry e, ControllableWindowProcess process) {
         var entry = new RemoteDesktopDockEntry(name, icon, color, e, process, null);
-        model.track(entry);
+        track(entry);
         return entry;
     }
 
@@ -310,13 +357,20 @@ public class RemoteDesktopWindow {
             return;
         }
 
-        model.clearDead();
+        var removed = model.clearDead();
         DerivedObservableList.wrap(processes, true).setContent(model.getEntries());
         selected.set(model.getSelected());
+        if (removed) {
+            // Async, as the timer should not wait for a window that is being shown
+            ThreadHelper.runAsync(this::closeIfEmpty);
+        }
     }
 
-    private void closeIfNecessary() {
-        if (processes.isEmpty()) {
+    // The window is shown before a session is tracked, so it doesn't close by itself while it is empty. Must not be
+    // called on the platform thread, as that one is needed by a thread showing the window
+    public synchronized void closeIfEmpty() {
+        // The list of processes is only updated later for a new session
+        if (stage != null && model.getEntries().isEmpty()) {
             PlatformThread.runLaterIfNeededBlocking(() -> {
                 stage.hide();
             });

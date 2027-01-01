@@ -34,6 +34,9 @@ public final class RdpActiveXHost {
     private static final int WM_EXITSIZEMOVE = 0x0232;
     private static final int WM_MOVE = 0x0003;
 
+    // The session uses the lower timer ids
+    private static final long TIMER_SHOW_DETACHED = 100;
+
     private static final String HOST_CLASS = "XPipeRdpActiveXHost";
 
     private static final Map<Long, RdpActiveXHost> HOSTS = new ConcurrentHashMap<>();
@@ -59,8 +62,6 @@ public final class RdpActiveXHost {
     private final Queue<Runnable> tasks = new ConcurrentLinkedQueue<>();
     private final CompletableFuture<Void> ready = new CompletableFuture<>();
     private final Path library;
-    // Otherwise the window is docked or not shown at all
-    private final RdpActiveXStandaloneWindow standalone;
     private final int width;
     private final int height;
     private final int scale;
@@ -74,17 +75,26 @@ public final class RdpActiveXHost {
     @Getter
     private volatile boolean loggedIn;
 
+    // Only set once the window has left the dock completely
+    @Getter
+    private volatile boolean detached;
+
     private volatile boolean abandoned;
 
-    private volatile WinDef.HWND dockParent;
+    // Requested by the dock and applied on the host thread
     private volatile Rect screenBounds;
     private volatile boolean visible;
-    private volatile boolean undocked;
 
     @Setter
     private volatile Runnable loginListener;
 
-    // Only touched on the host thread
+    // The remaining fields are only touched on the host thread
+
+    // Otherwise the window is docked or not shown at all. Set later for a docked window that is detached
+    private RdpActiveXStandaloneWindow standalone;
+
+    private WinDef.HWND dockParent;
+    private boolean undocked;
     private WinDef.HWND axWindow;
     private RdpActiveXControl control;
     private RdpActiveXSession session;
@@ -173,8 +183,9 @@ public final class RdpActiveXHost {
 
     public void focus() {
         post(() -> {
-            // A container that is not docked yet is a hidden top level window, which would take the foreground
-            if (!isControlFullScreen() && (standalone != null || isDocked())) {
+            // A container that is not docked is a top level window, which would take the foreground. It is either
+            // not docked yet and hidden, or was detached since the request
+            if (!isControlFullScreen() && isDocked()) {
                 User32.INSTANCE.SetFocus(axWindow);
             }
         });
@@ -227,7 +238,113 @@ public final class RdpActiveXHost {
         }
     }
 
+    // For a caller that destroys the dock window afterwards. That would destroy this window with it, before it has
+    // handed over the focus. Must not be called on the host thread
+    public void closeAndWait() {
+        close();
+        var w = window;
+        var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+        while (w != null && User32.INSTANCE.IsWindow(w) && System.nanoTime() < deadline) {
+            ThreadHelper.sleep(5);
+        }
+    }
+
+    // Waits for the thread of the dock window, so it must not be called with a lock that this thread needs
+    public boolean detach(RdpActiveXWindowSettings settings) throws Exception {
+        var done = new CompletableFuture<Boolean>();
+        var posted = post(() -> {
+            try {
+                done.complete(applyDetach(settings));
+            } catch (Throwable t) {
+                done.completeExceptionally(t);
+            }
+        });
+        if (!posted) {
+            return false;
+        }
+
+        try {
+            await(done, 15);
+        } catch (Exception e) {
+            // The session can end in the meantime
+            if (closed) {
+                return false;
+            }
+            throw e;
+        }
+        return done.get();
+    }
+
+    private boolean applyDetach(RdpActiveXWindowSettings settings) {
+        // In full screen, the window has already left the dock
+        if (standalone != null || closing || (!undocked && !isDocked())) {
+            return false;
+        }
+
+        var parent = dockParent;
+        var style = User32.INSTANCE.GetWindowLong(window, User32.GWL_STYLE);
+        var extendedStyle = User32.INSTANCE.GetWindowLong(window, User32.GWL_EXSTYLE);
+        var bounds = new WinDef.RECT();
+        User32.INSTANCE.GetWindowRect(window, bounds);
+        // From here on, the dock doesn't change the window anymore
+        standalone = new RdpActiveXStandaloneWindow(settings);
+        try {
+            if (!undocked) {
+                releaseFocus();
+                User32.INSTANCE.ShowWindow(window, WinUser.SW_HIDE);
+                User32.INSTANCE.SetParent(window, null);
+            }
+            dockParent = null;
+            standalone.adopt(HOST_CLASS, window, bounds);
+            session.setScale(standalone.getSessionScale());
+            layout();
+        } catch (Throwable t) {
+            undoDetach(parent, style, extendedStyle);
+            throw t;
+        }
+        // Otherwise it is shown once the session leaves full screen
+        if (!undocked) {
+            standalone.show();
+        }
+        detached = true;
+        return true;
+    }
+
+    private void undoDetach(WinDef.HWND parent, int style, int extendedStyle) {
+        standalone.dispose();
+        standalone = null;
+        User32.INSTANCE.SetWindowLong(window, User32.GWL_EXSTYLE, extendedStyle);
+        User32.INSTANCE.SetWindowLong(window, User32.GWL_STYLE, style & ~WinUser.WS_VISIBLE);
+        applyAttach(parent);
+        // The frame of the window is only removed with this
+        User32.INSTANCE.SetWindowPos(
+                window,
+                null,
+                0,
+                0,
+                0,
+                0,
+                WinUser.SWP_NOMOVE
+                        | WinUser.SWP_NOSIZE
+                        | WinUser.SWP_NOZORDER
+                        | WinUser.SWP_NOACTIVATE
+                        | WinUser.SWP_FRAMECHANGED);
+        applyScreenBounds();
+        applyVisible();
+    }
+
+    // The requests of the dock are posted, as the caller holds the dock lock. The host thread only applies them if the
+    // window is still docked, and they can't interfere with a detach or a full screen change there. An async window
+    // call could still arrive after the window was detached
     public void attach(WinDef.HWND parent) {
+        post(() -> applyAttach(parent));
+    }
+
+    private void applyAttach(WinDef.HWND parent) {
+        if (standalone != null) {
+            return;
+        }
+
         dockParent = parent;
         if (undocked || parent.equals(User32.INSTANCE.GetAncestor(window, WinUser.GA_PARENT))) {
             return;
@@ -250,56 +367,81 @@ public final class RdpActiveXHost {
     // the session is shown in its own full screen window. That would bring the dock window in front of the session, so
     // the container leaves the dock for that time
     void setUndocked(boolean value) {
-        if (standalone != null || value == undocked) {
+        if (value == undocked) {
             return;
         }
 
         undocked = value;
+        // A detached window only has to be hidden, as it would stay behind the full screen window otherwise
+        if (standalone != null) {
+            if (value) {
+                User32.INSTANCE.ShowWindow(window, WinUser.SW_HIDE);
+            } else {
+                // If the server ended the session, the window closes before that, so it doesn't appear and take the
+                // focus
+                User32Ex.INSTANCE.SetTimer(window, TIMER_SHOW_DETACHED, 150, null);
+            }
+            return;
+        }
+
         if (value) {
             User32.INSTANCE.ShowWindow(window, WinUser.SW_HIDE);
             User32.INSTANCE.SetParent(window, null);
             var style = User32.INSTANCE.GetWindowLong(window, User32.GWL_STYLE);
             User32.INSTANCE.SetWindowLong(window, User32.GWL_STYLE, (style & ~WinUser.WS_CHILD) | WinUser.WS_POPUP);
         } else if (dockParent != null) {
-            attach(dockParent);
+            applyAttach(dockParent);
         }
 
         // The coordinates are kept when the parent changes, but are relative to another origin then. The window also
         // has to stay on its screen, as the session gets the size of that one in full screen
-        var bounds = screenBounds;
-        if (bounds != null) {
-            setScreenBounds(bounds.getX(), bounds.getY(), bounds.getW(), bounds.getH());
-        }
-        if (!value && visible) {
-            setVisible(true);
+        applyScreenBounds();
+        applyVisible();
+    }
+
+    private void showDetached() {
+        if (!undocked && !closing) {
+            standalone.show();
         }
     }
 
     public void setScreenBounds(int x, int y, int w, int h) {
         screenBounds = new Rect(x, y, w, h);
-        var point = new WinDef.POINT(x, y);
+        post(this::applyScreenBounds);
+    }
+
+    private void applyScreenBounds() {
+        var bounds = screenBounds;
+        if (standalone != null || bounds == null) {
+            return;
+        }
+
+        var point = new WinDef.POINT(bounds.getX(), bounds.getY());
         var parent = User32.INSTANCE.GetAncestor(window, WinUser.GA_PARENT);
         if (parent != null) {
             User32Ex.INSTANCE.ScreenToClient(parent, point);
         }
-        // Async, as the call would otherwise wait for the host thread while the caller holds the dock lock
         User32.INSTANCE.SetWindowPos(
                 window,
                 null,
                 point.x,
                 point.y,
-                w,
-                h,
-                WinUser.SWP_NOACTIVATE | WinUser.SWP_NOZORDER | WinUser.SWP_ASYNCWINDOWPOS);
+                bounds.getW(),
+                bounds.getH(),
+                WinUser.SWP_NOACTIVATE | WinUser.SWP_NOZORDER);
     }
 
     public void setVisible(boolean visible) {
         this.visible = visible;
-        if (undocked) {
+        post(this::applyVisible);
+    }
+
+    private void applyVisible() {
+        if (undocked || standalone != null) {
             return;
         }
 
-        User32Ex.INSTANCE.ShowWindowAsync(window, visible ? WinUser.SW_SHOWNA : WinUser.SW_HIDE);
+        User32.INSTANCE.ShowWindow(window, visible ? WinUser.SW_SHOWNA : WinUser.SW_HIDE);
     }
 
     void markLoggedIn() {
@@ -412,23 +554,31 @@ public final class RdpActiveXHost {
     // A docked session has no window of its own to cover the screen, so the control opens one for it. It is left again
     // with the connection bar or the shortcut of the control
     public void enterFullScreen() {
-        post(() -> {
-            if (standalone != null) {
-                applyFullScreen(true);
-            } else {
-                session.setFullScreen(true);
-            }
-        });
+        post(() -> applyFullScreen(true));
     }
 
     private void applyFullScreen(boolean value) {
-        if (standalone == null || !standalone.setFullScreen(value)) {
+        if (isFullScreenHandledByControl()) {
+            // The session would keep its resolution otherwise, as the one of a minimized window is not updated
+            if (value && standalone != null && isMinimized()) {
+                User32.INSTANCE.ShowWindow(window, WinUser.SW_RESTORE);
+            }
+            session.setFullScreen(value);
+            return;
+        }
+
+        if (!standalone.setFullScreen(value)) {
             return;
         }
 
         session.setFullScreen(value);
         layout();
         standalone.saveState();
+    }
+
+    // This can't change for a detached window, as the control rejects ContainerHandledFullScreen while connected
+    boolean isFullScreenHandledByControl() {
+        return standalone == null || detached;
     }
 
     // Null if the window is not a standalone one
@@ -548,7 +698,12 @@ public final class RdpActiveXHost {
                     return new WinDef.LRESULT(0);
                 }
                 case WM_TIMER -> {
-                    host.session.onTimer(wParam.longValue());
+                    if (wParam.longValue() == TIMER_SHOW_DETACHED) {
+                        User32Ex.INSTANCE.KillTimer(hwnd, TIMER_SHOW_DETACHED);
+                        host.showDetached();
+                    } else {
+                        host.session.onTimer(wParam.longValue());
+                    }
                     return new WinDef.LRESULT(0);
                 }
                 case WinUser.WM_CLOSE -> {
@@ -560,15 +715,20 @@ public final class RdpActiveXHost {
                 }
                 case WinUser.WM_DESTROY -> {
                     host.closing = true;
-                    if (host.standalone != null) {
-                        host.standalone.saveState();
+                    try {
+                        if (host.standalone != null) {
+                            host.standalone.saveState();
+                        }
+                        // Destroying the parent window destroys this one without a prior WM_CLOSE
+                        host.disconnect();
+                    } finally {
+                        // Otherwise the host thread would keep running without a window
+                        host.closed = true;
+                        User32.INSTANCE.PostQuitMessage(0);
+                        // Wake up the pump in case the quit message is consumed by a nested loop
+                        User32.INSTANCE.PostThreadMessage(
+                                Kernel32.INSTANCE.GetCurrentThreadId(), WM_APP + 1, null, null);
                     }
-                    // Destroying the parent window destroys this one without a prior WM_CLOSE
-                    host.disconnect();
-                    host.closed = true;
-                    User32.INSTANCE.PostQuitMessage(0);
-                    // Wake up the pump in case the quit message is consumed by a nested loop
-                    User32.INSTANCE.PostThreadMessage(Kernel32.INSTANCE.GetCurrentThreadId(), WM_APP + 1, null, null);
                     return new WinDef.LRESULT(0);
                 }
                 default -> {}

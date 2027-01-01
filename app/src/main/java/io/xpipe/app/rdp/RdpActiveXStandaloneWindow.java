@@ -104,6 +104,59 @@ final class RdpActiveXStandaloneWindow {
         return window;
     }
 
+    // Takes over a window that was docked at the screen bounds until now. It keeps its size if possible
+    void adopt(String windowClass, WinDef.HWND docked, WinDef.RECT dockedBounds) {
+        window = docked;
+
+        // Otherwise the window would not be shown in the taskbar
+        User32.INSTANCE.SetWindowLong(window, User32.GWL_EXSTYLE, 0);
+        User32.INSTANCE.SetWindowLong(window, User32.GWL_STYLE, WINDOWED_STYLE);
+        User32Ex.INSTANCE.SetWindowText(window, settings.getTitle());
+
+        // The window has to be on the screen already, as its DPI is only known then
+        User32.INSTANCE.SetWindowPos(
+                window,
+                null,
+                dockedBounds.left,
+                dockedBounds.top,
+                dockedBounds.right - dockedBounds.left,
+                dockedBounds.bottom - dockedBounds.top,
+                WinUser.SWP_NOZORDER | WinUser.SWP_NOACTIVATE | WinUser.SWP_FRAMECHANGED);
+        scale = getDpi() / 96.0;
+
+        var work = RdpActiveXMonitors.getWorkArea(window);
+        User32Ex.INSTANCE.AdjustWindowRectExForDpi(dockedBounds, WINDOWED_STYLE, false, 0, getDpi());
+        var outerWidth = dockedBounds.right - dockedBounds.left;
+        var outerHeight = dockedBounds.bottom - dockedBounds.top;
+        // Otherwise the window would cover the dock completely
+        var offset = (int) Math.round(32 * scale);
+        var left = dockedBounds.left + offset;
+        var top = dockedBounds.top + offset;
+        // E.g. if the dock was maximized
+        if (outerWidth > (work.right - work.left) * 9 / 10 || outerHeight > (work.bottom - work.top) * 9 / 10) {
+            var bounds = getDefaultBounds(work);
+            outerWidth = bounds.right - bounds.left;
+            outerHeight = bounds.bottom - bounds.top;
+            left = bounds.left;
+            top = bounds.top;
+        }
+        // The default size can still be too large with the frame, e.g. for 1080p at 300%
+        outerWidth = Math.min(outerWidth, work.right - work.left);
+        outerHeight = Math.min(outerHeight, work.bottom - work.top);
+        User32.INSTANCE.SetWindowPos(
+                window,
+                null,
+                Math.clamp(left, work.left, work.right - outerWidth),
+                Math.clamp(top, work.top, work.bottom - outerHeight),
+                outerWidth,
+                outerHeight,
+                WinUser.SWP_NOZORDER | WinUser.SWP_NOACTIVATE);
+        updateClientSize();
+        offsetFromOthers(windowClass);
+        knownBounds = getWindowBounds();
+        setIcon();
+    }
+
     void saveState() {
         var stored = RdpActiveXWindowState.load();
         var state = stored != null ? stored.toBuilder() : RdpActiveXWindowState.builder();

@@ -150,6 +150,20 @@ public class RemoteDesktopDockComp extends SimpleRegionBuilder {
         buttons.setSpacing(6);
         bar.getItems().add(buttons);
 
+        var detachButton = new ButtonComp(
+                AppI18n.observable("detachTab"), new LabelGraphic.IconGraphic("mdi2o-open-in-new"), () -> {
+                    w.detach();
+                });
+        detachButton.visible(Bindings.createBooleanBinding(
+                () -> {
+                    var selected = w.getSelected().getValue();
+                    return selected != null
+                            && selected.isExternal()
+                            && selected.getProcess().supportsDetach();
+                },
+                w.getSelected()));
+        buttons.getChildren().add(detachButton.build());
+
         var fullScreenButton = new ButtonComp(
                 AppI18n.observable("fullScreen"), new LabelGraphic.IconGraphic("mdi2f-fullscreen"), () -> {
                     var selected = w.getSelected().getValue();

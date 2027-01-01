@@ -12,6 +12,9 @@ import java.util.List;
 @Builder
 public class RdpActiveXConnectionSettings {
 
+    // The title of the window that the control opens for full screen, unless the session window handles that itself
+    String title;
+
     String host;
     int port;
     String username;

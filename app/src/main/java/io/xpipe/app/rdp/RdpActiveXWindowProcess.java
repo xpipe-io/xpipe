@@ -9,14 +9,16 @@ import io.xpipe.app.util.ThreadHelper;
 public class RdpActiveXWindowProcess extends ControllableWindowProcess {
 
     private final RdpActiveXHost host;
+    private final String title;
     private final boolean followScale;
     private final NativeWinWindowControl windowControl;
     private boolean attached;
     private boolean shouldShow;
 
-    public RdpActiveXWindowProcess(RdpActiveXHost host, boolean followScale) {
+    public RdpActiveXWindowProcess(RdpActiveXHost host, String title, boolean followScale) {
         super(ProcessHandle.current());
         this.host = host;
+        this.title = title;
         this.followScale = followScale;
         this.windowControl = new NativeWinWindowControl(host.getWindow());
         // The listener is called on the host thread, which may be needed by a thread holding the lock
@@ -44,6 +46,25 @@ public class RdpActiveXWindowProcess extends ControllableWindowProcess {
     @Override
     public void enterFullScreen() {
         host.enterFullScreen();
+    }
+
+    @Override
+    public boolean supportsDetach() {
+        return true;
+    }
+
+    @Override
+    public boolean isDetached() {
+        return host.isDetached();
+    }
+
+    // Not synchronized, as the host waits for the platform thread, which can be waiting for the lock
+    @Override
+    public boolean detach() throws Exception {
+        return host.detach(RdpActiveXWindowSettings.builder()
+                .title(title)
+                .followDpi(followScale)
+                .build());
     }
 
     @Override
@@ -117,7 +138,7 @@ public class RdpActiveXWindowProcess extends ControllableWindowProcess {
 
     @Override
     public void close() {
-        host.close();
+        host.closeAndWait();
     }
 
     @Override

@@ -61,6 +61,19 @@ public abstract class ControllableWindowProcess {
 
     public void enterFullScreen() {}
 
+    public boolean supportsDetach() {
+        return false;
+    }
+
+    public boolean isDetached() {
+        return false;
+    }
+
+    // Turns the docked window into an independent one. Returns false if that is not possible in its current state
+    public boolean detach() throws Exception {
+        return false;
+    }
+
     public void updateBoundsState() {
         if (!isActive()) {
             return;

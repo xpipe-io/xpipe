@@ -134,12 +134,24 @@ public class WindowsAppMsrdcRdpClient extends MicrosoftRdpClient {
                 .resolve("Packages", "MicrosoftCorporationII.Windows365_8wekyb3d8bbwe"));
     }
 
+    // The data directory alone doesn't guarantee that a launch finds the package, but this is too slow for isAvailable
+    @Override
+    public void checkAvailable() throws Exception {
+        if (locateAppxInstall().isEmpty()) {
+            throw createNotFoundException();
+        }
+    }
+
+    private static UnsupportedOperationException createNotFoundException() {
+        return ErrorEventFactory.expected(
+                new UnsupportedOperationException("Unable to find installation of Windows App"));
+    }
+
     @Override
     public void launch(RdpLaunchConfig configuration) throws Exception {
         if (!prepareCopy()) {
             Hyperlinks.open(getWebsite());
-            throw ErrorEventFactory.expected(
-                    new UnsupportedOperationException("Unable to find installation of Windows App"));
+            throw createNotFoundException();
         }
 
         super.launch(configuration);

@@ -14,13 +14,13 @@ public class RemoteDesktopDockView implements WindowDockListener {
     private final List<RemoteDesktopDockEntry> entries = new ArrayList<>();
 
     @Getter
-    private RemoteDesktopDockEntry selected;
+    private volatile RemoteDesktopDockEntry selected;
 
     private final UnaryOperator<Rect> windowBoundsFunction;
     private final Supplier<NativeWinWindowControl> parent;
 
     @Getter
-    private Rect viewBounds;
+    private volatile Rect viewBounds;
 
     public RemoteDesktopDockView(UnaryOperator<Rect> windowBoundsFunction, Supplier<NativeWinWindowControl> parent) {
         this.windowBoundsFunction = windowBoundsFunction;
@@ -31,30 +31,43 @@ public class RemoteDesktopDockView implements WindowDockListener {
         return new ArrayList<>(entries);
     }
 
-    public synchronized void clearDead() {
+    // Returns true if an entry was removed
+    public synchronized boolean clearDead() {
+        var removed = false;
         for (RemoteDesktopDockEntry entry : new ArrayList<>(entries)) {
+            // Detaching can still finish after it has timed out
+            if (entry.isExternal() && entry.getProcess().isDetached()) {
+                untrack(entry);
+                removed = true;
+                continue;
+            }
+
             var dead = (entry.isExternal() && !entry.getProcess().isRunning())
                     || (entry.isInternal() && !entry.getInternal().isRunning());
             if (dead) {
                 closeWindow(entry);
+                removed = true;
             }
         }
+        return removed;
     }
 
-    public void track(RemoteDesktopDockEntry p) {
+    // Returns false if the entry can't be tracked
+    public boolean init(RemoteDesktopDockEntry p) {
         try {
             if (p.isInternal()) {
                 p.getInternal().init();
             }
+            return true;
         } catch (Exception e) {
             ErrorEventFactory.fromThrowable(e).handle();
-            return;
+            return false;
         }
+    }
 
-        synchronized (this) {
-            entries.add(p);
-            select(p);
-        }
+    public synchronized void track(RemoteDesktopDockEntry p) {
+        entries.add(p);
+        select(p);
     }
 
     // The request arrives with a delay, and would take the focus back if the user has switched windows since
@@ -131,11 +144,24 @@ public class RemoteDesktopDockView implements WindowDockListener {
             return;
         }
 
+        closeSession(e);
+        untrack(e);
+    }
+
+    // Also for an entry that is not tracked
+    public void closeSession(RemoteDesktopDockEntry e) {
         var p = e.getProcess();
         if (e.isExternal() && p.isRunning()) {
             p.close();
         } else if (e.isInternal()) {
             e.getInternal().close();
+        }
+    }
+
+    // Removes the entry without closing its session
+    public synchronized void untrack(RemoteDesktopDockEntry e) {
+        if (!entries.contains(e)) {
+            return;
         }
 
         if (e.equals(selected)) {
@@ -182,7 +208,10 @@ public class RemoteDesktopDockView implements WindowDockListener {
         });
     }
 
-    public synchronized void onClose() {
+    // The window closes the sessions itself, as it can already be shown again for a new one when this is called
+    public void onClose() {}
+
+    public synchronized void closeAll() {
         for (RemoteDesktopDockEntry entry : new ArrayList<>(entries)) {
             closeWindow(entry);
         }

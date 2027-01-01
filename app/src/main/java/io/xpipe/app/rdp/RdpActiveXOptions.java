@@ -143,6 +143,10 @@ final class RdpActiveXOptions {
     }
 
     private Optional<Integer> parseInt(String key) {
+        return parseInt(options, key);
+    }
+
+    static Optional<Integer> parseInt(RdpConfig options, String key) {
         return options.get(key).flatMap(v -> {
             try {
                 return Optional.of(Integer.parseInt(v.getValue().strip()));

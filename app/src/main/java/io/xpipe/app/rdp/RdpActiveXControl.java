@@ -17,7 +17,9 @@ import java.util.stream.Collectors;
 
 final class RdpActiveXControl {
 
-    static RdpActiveXControl create(Path library) {
+    // The controls are not made for several instances that start at the same time. Creating two at once can crash the
+    // process in rdclientax.dll, so this uses the same lock as the connect
+    static synchronized RdpActiveXControl create(Path library) {
         // Resolve the dependencies of the library from its own directory
         if (Kernel32.INSTANCE.LoadLibraryEx(library.toString(), null, 0x8) == null) {
             throw new IllegalStateException("Unable to load " + library + ": " + Kernel32.INSTANCE.GetLastError());
@@ -104,11 +106,13 @@ final class RdpActiveXControl {
         }
         dispatch.put("DesktopWidth", width);
         dispatch.put("DesktopHeight", height);
-        if (window != null) {
-            dispatch.put("FullScreenTitle", window.getTitle());
-            if (window.isFullScreen() && !multimon) {
-                dispatch.put("FullScreen", true);
-            }
+        if (s.getTitle() != null) {
+            // Only used for the window that the control opens for the full screen of a docked session. The control
+            // limits it to MAX_PATH - 1 characters
+            dispatch.put("FullScreenTitle", s.getTitle().substring(0, Math.min(s.getTitle().length(), 259)));
+        }
+        if (window != null && window.isFullScreen() && !multimon) {
+            dispatch.put("FullScreen", true);
         }
         if (scale != 100) {
             putExtendedProperty("DesktopScaleFactor", scale);
@@ -172,7 +176,11 @@ final class RdpActiveXControl {
             invokeInterface("{c1e6743a-41c1-4a74-832a-0dd06c1c7a0e}", 3, s.getPassword());
         }
 
-        dispatch.call("Connect");
+        // The control registers its window classes in the first connect of the process. A second one at the same time
+        // fails with ERROR_CLASS_ALREADY_EXISTS
+        synchronized (RdpActiveXControl.class) {
+            dispatch.call("Connect");
+        }
     }
 
     void startProgram(String program, String arguments) {

@@ -120,14 +120,21 @@ public abstract class MicrosoftRdpClient implements ExternalRdpClient {
 
         window.show();
         var bounds = window.getDockBounds();
-        var host = connect(configuration, bounds.getW(), bounds.getH(), window.getScreenScale(), false);
+        RdpActiveXHost host;
+        try {
+            host = connect(configuration, bounds.getW(), bounds.getH(), window.getScreenScale(), false);
+        } catch (Throwable t) {
+            // Otherwise the window would stay open without any session
+            window.closeIfEmpty();
+            throw t;
+        }
         var entry = configuration.getEntry();
         window.trackNative(
                 configuration.getTitle(),
                 entry.getEffectiveIconFile(),
                 DataStorage.get().getEffectiveColor(entry),
                 entry,
-                new RdpActiveXWindowProcess(host, useSystemDisplayScale));
+                new RdpActiveXWindowProcess(host, configuration.getTitle(), useSystemDisplayScale));
     }
 
     private void launchStandalone(RdpLaunchConfig configuration, RdpDisplayMode mode) throws Exception {
@@ -250,6 +257,7 @@ public abstract class MicrosoftRdpClient implements ExternalRdpClient {
         var hasUser = configuration.getUsername() != null;
         var password = configuration.getPassword();
         var settings = RdpActiveXConnectionSettings.builder()
+                .title(configuration.getTitle())
                 .host(configuration.getHost())
                 .port(configuration.getPort())
                 .username(hasUser ? configuration.getUsernameWithoutDomain() : null)

@@ -38,7 +38,7 @@ final class RdpActiveXSession implements RdpActiveXEvents.Listener {
     private long loginFallbackNanos;
     private boolean showWhenConnected;
     private boolean pollFailureReported;
-    // In a window of the control, which it only opens for a docked session
+    // In a window of the control, which it only opens for a session that was docked when it connected
     private boolean controlFullScreen;
     private boolean multimon;
     private boolean resizeFailureReported;
@@ -87,13 +87,18 @@ final class RdpActiveXSession implements RdpActiveXEvents.Listener {
     // Like mstsc, the session still follows the window size unless it is scaled or not resized dynamically, as
     // saved .rdp files always contain a resolution
     private void applyConfiguredResolution(RdpConfig options) {
-        var width = getOption(options, "desktopwidth");
-        var height = getOption(options, "desktopheight");
+        if (options == null) {
+            return;
+        }
+
+        var width = RdpActiveXOptions.parseInt(options, "desktopwidth").orElse(-1);
+        var height = RdpActiveXOptions.parseInt(options, "desktopheight").orElse(-1);
         if (width <= 0 || height <= 0) {
             return;
         }
 
-        if (getOption(options, "smart sizing") != 1 && getOption(options, "dynamic resolution") != 0) {
+        if (RdpActiveXOptions.parseInt(options, "smart sizing").orElse(-1) != 1
+                && RdpActiveXOptions.parseInt(options, "dynamic resolution").orElse(-1) != 0) {
             return;
         }
 
@@ -103,20 +108,6 @@ final class RdpActiveXSession implements RdpActiveXEvents.Listener {
         remoteHeight = sentHeight;
         fixedResolution = true;
         host.layout();
-    }
-
-    private static int getOption(RdpConfig options, String key) {
-        if (options == null) {
-            return -1;
-        }
-
-        try {
-            return options.get(key)
-                    .map(v -> Integer.parseInt(v.getValue().strip()))
-                    .orElse(-1);
-        } catch (NumberFormatException e) {
-            return -1;
-        }
     }
 
     // Programs can only be started in a logged in session
@@ -254,7 +245,7 @@ final class RdpActiveXSession implements RdpActiveXEvents.Listener {
 
     @Override
     public void onEnterFullScreen() {
-        controlFullScreen = host.getWindowSettings() == null;
+        controlFullScreen = host.isFullScreenHandledByControl();
         host.setUndocked(controlFullScreen);
         onResize();
     }

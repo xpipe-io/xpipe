@@ -31,6 +31,8 @@ public interface User32Ex extends W32APIOptions {
 
     boolean ShowWindowAsync(WinDef.HWND hWnd, int cmd);
 
+    boolean SetWindowText(WinDef.HWND hWnd, String text);
+
     int GetDpiForWindow(WinDef.HWND hWnd);
 
     boolean AdjustWindowRectExForDpi(WinDef.RECT rect, int style, boolean menu, int exStyle, int dpi);
