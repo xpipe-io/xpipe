@@ -7,6 +7,7 @@ import io.xpipe.app.prefs.PrefsCapabilities;
 import io.xpipe.app.prefs.PrefsCapability;
 import io.xpipe.app.prefs.PrefsCapabilityProvider;
 import io.xpipe.app.process.LocalShell;
+import io.xpipe.app.process.ProcessOutputException;
 import io.xpipe.app.process.ShellControl;
 import io.xpipe.app.secret.InPlaceSecretValue;
 import io.xpipe.app.util.Checkable;
@@ -172,8 +173,13 @@ public interface PasswordManager<K extends PasswordManagerKey> extends PrefsCapa
             }
             return r;
         } catch (Exception e) {
-            ErrorEventFactory.preconfigure(
-                    ErrorEventFactory.fromThrowable(e).description("Unable to retrieve password manager entry " + key));
+            var event =
+                    ErrorEventFactory.fromThrowable(e).description("Unable to retrieve password manager entry " + key);
+            // The CLI failed, e.g. because of a locked vault, a missing login or an unknown key
+            if (e instanceof ProcessOutputException) {
+                event.expected();
+            }
+            ErrorEventFactory.preconfigure(event);
             throw e;
         }
     }

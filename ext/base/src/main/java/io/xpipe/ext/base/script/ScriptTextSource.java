@@ -218,6 +218,20 @@ public interface ScriptTextSource {
         @Override
         public void checkComplete() throws ValidationException {
             Validators.nonNull(url);
+            if (!isValidUrl()) {
+                throw new ValidationException(AppI18n.get("scriptTextSourceUrlInvalid", url));
+            }
+        }
+
+        // The HTTP client throws for all other URLs
+        private boolean isValidUrl() {
+            try {
+                var uri = URI.create(url);
+                return ("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
+                        && uri.getHost() != null;
+            } catch (IllegalArgumentException e) {
+                return false;
+            }
         }
 
         @Override

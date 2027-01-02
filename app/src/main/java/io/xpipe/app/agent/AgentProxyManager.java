@@ -85,15 +85,26 @@ public class AgentProxyManager {
             return LocalShell.getShell();
         }
 
+        var name = DataStorage.get().getStoreEntryDisplayName(proxy.get());
+        ShellControl sc;
         try {
-            return proxy.getStore().getOrStartSession();
+            sc = proxy.getStore().getOrStartSession();
         } catch (ProcessOutputException ex) {
             // The connection error on its own doesn't indicate that it belongs to the proxy and not the target system
-            throw ProcessOutputException.withPrefix(
-                    "Failed to connect to the agent proxy "
-                            + DataStorage.get().getStoreEntryDisplayName(proxy.get()),
-                    ex);
+            throw ProcessOutputException.withPrefix("Failed to connect to the agent proxy " + name, ex);
         }
+
+        var dumbMode = sc.getShellDialect().getDumbMode();
+        if (!dumbMode.supportsAnyPossibleInteraction()) {
+            var message = "The agent proxy " + name + " can't be used to run agents as it does not have a supported shell";
+            try {
+                dumbMode.throwIfUnsupported();
+            } catch (UnsupportedOperationException ex) {
+                message += ": " + ex.getMessage();
+            }
+            throw ErrorEventFactory.expected(new IllegalStateException(message));
+        }
+        return sc;
     }
 
     public static boolean supportsLocalSandbox(ShellControl sc) {

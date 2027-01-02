@@ -24,9 +24,11 @@ public class InternalVncClient implements ExternalVncClient {
         w.show();
         var ref = new AtomicReference<RemoteDesktopDockEntry>();
         var session = ProcModuleProvider.get().createVncSession(configuration.getEntry(), () -> {
-            w.close(ref.get(), false);
-            // Async, as a failed mouse or key input reports the error on the platform thread
-            ThreadHelper.runAsync(w::closeIfEmpty);
+            // A failed mouse or key input reports the error on the platform thread, which must not take the dock locks
+            ThreadHelper.runAsync(() -> {
+                w.close(ref.get(), false);
+                w.closeIfEmpty();
+            });
         });
         ref.set(w.trackInternal(
                 DataStorage.get()
