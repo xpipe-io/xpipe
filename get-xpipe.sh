@@ -104,7 +104,7 @@ install() {
     if [ -f "/etc/debian_version" ]; then
       info "Installing file $file with apt"
       sudo apt update
-      DEBIAN_FRONTEND=noninteractive sudo apt install "$file"
+      sudo DEBIAN_FRONTEND=noninteractive apt install "$file"
     elif [ -x "$(command -v zypper)" ]; then
       info "Installing file $file with zypper"
       sudo zypper --no-gpg-checks --gpg-auto-import-keys install "$file"

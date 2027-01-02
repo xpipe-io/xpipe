@@ -41,18 +41,6 @@ tasks.register('createGithubChangelog', DefaultTask) {
     }
 }
 
-tasks.register('createDiscordChangelog', DefaultTask) {
-    doLast {
-        def template = file("$projectDir/changelog_format/discord.md").text
-        def argument = incrementalChangelogFile.exists() ? incrementalChangelogFile.text : changelogFile.text
-        def text = template.formatted(productName, versionString, argument, productName, kebapProductName)
-        def dir = layout.buildDirectory.dir("dist/release").get()
-        mkdir(dir)
-        def target = dir.file("discord-changelog.md").asFile
-        target.text = text
-    }
-}
-
 def distDir = layout.buildDirectory.get().dir('dist')
 tasks.register('createChecksums', Checksum) {
     inputFiles.setFrom(fileTree(distDir.dir('artifacts')))

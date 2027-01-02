@@ -391,7 +391,6 @@ project.ext {
             file("$rootDir/dist/changelog/${versionString}.md") :
             file("$rootDir/dist/changelog/${canonicalVersionString}.md")
     incrementalChangelogFile = file("$rootDir/dist/changelog/${canonicalVersionString}_incremental.md")
-    announce = System.getenv('SKIP_ANNOUNCEMENT') == null || !Boolean.parseBoolean(System.getenv('SKIP_ANNOUNCEMENT'))
 
     // Signing config
     signingKeyId = project.hasProperty('signingKeyId') ? project.property("signingKeyId") : (System.getenv('GPG_KEY_ID') != null ? System.getenv('GPG_KEY_ID') : "")
