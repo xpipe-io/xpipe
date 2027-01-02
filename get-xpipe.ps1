@@ -91,7 +91,11 @@ function Request-File {
     )
 
     Write-Host "Downloading $url to $file"
-    (Get-Downloader $url).DownloadFile($url, $file)
+    try {
+        (Get-Downloader $url).DownloadFile($url, $file)
+    } catch {
+        throw "Download failed: $($_.Exception.Message)"
+    }
 }
 
 
@@ -138,8 +142,6 @@ if ($XPipeVersion) {
     $XPipeDownloadUrl = "$XPipeRepoUrl/releases/latest/download"
 }
 
-Uninstall
-
 #endregion Pre-check
 
 #region Setup
@@ -168,13 +170,16 @@ Request-File -Url $XPipeDownloadUrl -File $file
 
 #endregion Download
 
+# Only uninstall once the new version is available
+Uninstall
+
 #region Install XPipe
 
 Write-Host "Installing $ProductName ..."
 
 # Wait for completion
 # The file variable can contain spaces, so we have to accommodate for that
-Start-Process -FilePath "msiexec" -Wait -ArgumentList "/i", "`"$file`"", "/quiet"
+Start-Process -FilePath "msiexec" -Wait -ArgumentList "/i", "`"$file`"", "/quiet", "/norestart"
 
 # Update current process PATH environment variable
 $env:Path=(
@@ -195,7 +200,6 @@ if (Test-Path "$env:LOCALAPPDATA\$ProductName\xpipe.exe" -PathType Leaf) {
 }
 
 #endregion Install XPipe
-
 # SIG # Begin signature block
 # MII2LQYJKoZIhvcNAQcCoII2HjCCNhoCAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG

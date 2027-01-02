@@ -3,6 +3,7 @@ package io.xpipe.app.update;
 import io.xpipe.app.core.*;
 import io.xpipe.app.issue.ErrorEventFactory;
 import io.xpipe.app.issue.TrackEvent;
+import io.xpipe.app.process.LocalShell;
 import io.xpipe.app.process.ShellScript;
 import io.xpipe.app.util.LocalExec;
 import io.xpipe.app.util.OsType;
@@ -52,9 +53,13 @@ public enum AppDistributionType implements Translatable {
     AUR("aur", true, () -> {
         var pkg = AppNames.ofCurrent().getKebapName();
         return new CommandUpdater(ShellScript.lines(
+                "runupdate() {",
+                getAurKeyImportCommand(),
                 "echo \"+ git -c core.autocrlf=false clone https://aur.archlinux.org/" + pkg + " . && makepkg -si\"",
                 "cd $(mktemp -d) && git -c core.autocrlf=false clone https://aur.archlinux.org/" + pkg
                         + " . && makepkg -si --noconfirm",
+                "}",
+                "runupdate",
                 "if [ \"$?\" != 0 ]; then echo \"Update failed ...\"; read key; fi",
                 AppRestart.getTerminalRestartCommand()));
     }),
@@ -86,6 +91,28 @@ public enum AppDistributionType implements Translatable {
         this.id = id;
         this.supportsUrls = supportsUrls;
         this.updateHandlerSupplier = updateHandlerSupplier;
+    }
+
+    // makepkg fails if the release signing key is not in the user keyring
+    private static String getAurKeyImportCommand() {
+        return getKeyImportCommand(
+                "gpg --list-keys 562E5DB9A14497782C008834BBDA885ADD3E0AD0",
+                "curl -fsSL https://xpipe.io/signatures/0xDD3E0AD0.asc | gpg --import");
+    }
+
+    static String getKeyImportCommand(String checkCommand, String importCommand) {
+        var message = AppI18n.get("updateImportKey", "562E5DB9A14497782C008834BBDA885ADD3E0AD0");
+        return String.format("""
+                             if ! { %s; } >/dev/null 2>&1; then
+                               %s
+                               printf "[Y/n] "
+                               read -r answer || return 1
+                               case "$answer" in
+                                 [nN]*) return 1 ;;
+                               esac
+                               echo "+ %s"
+                               %s || return 1
+                             fi""", checkCommand, LocalShell.getDialect().getEchoCommand(message, false), importCommand, importCommand);
     }
 
     public static void init() {

@@ -232,9 +232,14 @@ public class AppInstaller {
 
             @Override
             public void installLocal(Path file) {
+                // Since Fedora 45, rpm rejects packages if their signing key is not imported, even with --force
+                var importKey = AppDistributionType.getKeyImportCommand(
+                        "rpm --eval '%{_pkgverify_level}' | grep -qvE '^(all|signature)$' || rpmkeys --checksig \"" + file + "\"",
+                        "sudo rpm --import https://xpipe.io/signatures/0xDD3E0AD0.asc");
                 var command = new ShellScript(String.format("""
                                                             runinstaller() {
                                                                 echo "Installing downloaded .rpm installer ..."
+                                                                %s
                                                                 echo "+ sudo rpm -U -v --force \\"%s\\""
                                                                 sudo rpm -U -v --force "%s" || return 1
                                                                 %s || return 1
@@ -246,7 +251,7 @@ public class AppInstaller {
                                                               echo "Update failed ..."
                                                               read key
                                                             fi
-                                                            """, file, file, AppRestart.getTerminalRestartCommand()));
+                                                            """, importKey, file, file, AppRestart.getTerminalRestartCommand()));
                 AppOperationMode.executeAfterShutdown(() -> {
                     TerminalLaunch.builder()
                             .title(AppNames.ofCurrent().getName() + " Updater")

@@ -218,6 +218,17 @@ tasks.named('jlink').configure {
 tasks.register('prepareMacOSResources', DefaultTask) {
     doLast {
         file("${layout.buildDirectory.get()}/macos_resources").mkdirs()
+        def urlTypes = urlSchemes.isEmpty() ? '' : """<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>io.xpipe.URLScheme</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				${urlSchemes.collect { "<string>$it</string>" }.join('\n\t\t\t\t')}
+			</array>
+		</dict>
+	</array>""".toString()
         copy {
             from replaceVariablesInFile("$projectDir/jpackage/Info.plist",
                                         Map.of('__NAME__',
@@ -227,6 +238,8 @@ tasks.register('prepareMacOSResources', DefaultTask) {
                                                macVersion,
                                                '__BUNDLE__',
                                                jpackageMacOsBundleName,
+                                               '__URL_TYPES__',
+                                               urlTypes,
                                                '__COPYRIGHT__',
                                                copyright))
             into file("${layout.buildDirectory.get()}/macos_resources")

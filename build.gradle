@@ -417,6 +417,10 @@ project.ext {
     cliJvmRunArgs = getCliJvmArgs()
     useBundledJna = fullVersion
 
+    // Only releases register URL handlers, as a PTB would compete with them. The msi and nix package check this on their own
+    urlSchemes = isStage ? [] : ['xpipe', 'ssh', 'sftp', 's3']
+    desktopFileMimeType = isStage ? '' : 'MimeType=' + urlSchemes.collect { 'x-scheme-handler/' + it }.join(';')
+
     // JPackage config
     jpackageExecutableName = "xpiped"
     jpackageMacOsBundleName = isStage ? groupName + '.ptb-app' : groupName + '.app'

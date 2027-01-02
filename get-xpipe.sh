@@ -124,6 +124,11 @@ install() {
     fi
     ;;
   Darwin)
+    # Older pkgs are skipped by the installer if a newer version is still present
+    local uninstaller="/Applications/$product_name.app/Contents/Resources/scripts/uninstall.sh"
+    if [ -n "$version" ] && [ -f "$uninstaller" ]; then
+      sudo "$uninstaller"
+    fi
     sudo installer -verboseR -pkg "$file" -target /
     ;;
   *)
@@ -176,13 +181,6 @@ check_architecture() {
 # return if sourced (for testing the functions above)
 return 0 2>/dev/null
 
-arch=$(check_architecture)
-exit_status="$?"
-if [ "$exit_status" != 0 ]; then
-  error "Sorry! $product_name currently does not support your processor architecture."
-  exit "$exit_status"
-fi
-
 repo="https://github.com/xpipe-io/xpipe"
 aur="https://aur.archlinux.org/xpipe.git"
 product_name="XPipe"
@@ -208,6 +206,13 @@ while getopts 'sv:' OPTION; do
   esac
 done
 
+arch=$(check_architecture)
+exit_status="$?"
+if [ "$exit_status" != 0 ]; then
+  error "Sorry! $product_name currently does not support your processor architecture."
+  exit "$exit_status"
+fi
+
 if [ "$(uname -s)" = "Linux" ]; then
   if [ -x "$(command -v pacman)" ]; then
     info "Installing from AUR at $aur"
@@ -226,6 +231,8 @@ if [ "$(uname -s)" = "Linux" ]; then
       exit 1
     fi
     cd "$aur_dir" || exit 1
+    # makepkg fails if the release signing key is not in the user keyring
+    curl -fsSL https://xpipe.io/signatures/0xDD3E0AD0.asc | gpg --import
     makepkg -si
     if [ "$?" != 0 ]; then
       error "Installation failed."

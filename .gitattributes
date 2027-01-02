@@ -1,5 +1,7 @@
 * text=auto eol=lf
 *.sh text eol=lf
 *.bat text eol=crlf
+# Contains a signature, which any line ending conversion would break
+get-xpipe.ps1 -text
 *.png binary
 *.xcf binary
